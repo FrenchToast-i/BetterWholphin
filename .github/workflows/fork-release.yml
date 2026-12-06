@@ -59,15 +59,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-        # assembleDefaultDebug rides along in the same job so the tag's release also carries the
-        # APK the debug package's updater asks for: BuildConfig.DEBUG selects `Wholphin-debug.apk`.
-        run: ./gradlew assembleDefaultRelease assembleDefaultDebug
+        # Release only: this step has to reach `Publish` quickly, and a run where the shared debug
+        # build cancelled the job in this step published no release at all while the updater kept
+        # pointing at the previous one. The debug APK is added after the release is published.
+        run: ./gradlew assembleDefaultRelease
 
       - name: Name the APKs the updater looks for
         run: |
           # Release: Wholphin-default-release-1.8.0-0-gabc1234-60-arm64-v8a.apk => Wholphin-arm64-v8a.apk
           # The universal build drops the ABI suffix: Wholphin.apk
-          # Debug:   Wholphin-default-debug-...-universal.apk => Wholphin-debug.apk
           # A legacy `Wholphin-release.apk` is accepted by getDownloadUrl, so the universal release
           # is also shipped under that name.
           rename() {
@@ -83,18 +83,14 @@ jobs:
             rename "$line" release app/build/outputs/apk
           done
           cp app/build/outputs/apk/Wholphin.apk app/build/outputs/apk/Wholphin-release.apk
-          for line in app/build/outputs/apk/default/debug/*.apk; do
-            rename "$line" debug app/build/outputs/apk
-          done
           ls -l app/build/outputs/apk/*.apk
 
       - name: Verify signature
         run: |
           find app/build/outputs/apk -maxdepth 1 -name 'Wholphin*.apk' -print0 |
             xargs -0 -n1 "$ANDROID_SDK_ROOT/build-tools/37.0.0/apksigner" verify --print-certs
-          # The debug APKs are debug-signed and the updater's signature check is Android's own; this
-          # check exists to catch an unsigned release, which cannot install over an earlier one.
-          find app/build/outputs/apk -maxdepth 1 -name 'Wholphin*.apk' -not -name '*-debug.apk' -print0 |
+          # This exists to catch an unsigned release, which cannot install over an earlier one.
+          find app/build/outputs/apk -maxdepth 1 -name 'Wholphin*.apk' -print0 |
             xargs -0 -n1 echo "checked"
 
       - name: Publish
@@ -106,4 +102,17 @@ jobs:
             --verify-tag \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
-                          app/build/outputs/apk/Wholphin*.apk --clobber
+            app/build/outputs/apk/Wholphin*.apk --clobber
+
+      # Last, and optional: a debug package's updater looks for `Wholphin-debug.apk`, which no
+      # release package ever does. Its failure must not cost the published release.
+      - name: Add the debug APK
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ./gradlew assembleDefaultDebug
+          output="app/build/outputs/apk/default/debug/Wholphin-default-debug-universal.apk"
+          ls app/build/outputs/apk/default/debug/*.apk
+          cp "$output" app/build/outputs/apk/Wholphin-debug.apk
+          gh release upload "$GITHUB_REF_NAME" app/build/outputs/apk/Wholphin-debug.apk --clobber

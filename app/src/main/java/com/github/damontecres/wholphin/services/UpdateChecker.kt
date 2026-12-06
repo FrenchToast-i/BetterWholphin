@@ -223,8 +223,14 @@ class UpdateChecker
                     val downloadUrl =
                         result.jsonObject["assets"]
                             ?.jsonArray
+                            // A release with no installable file is reported as "no update" rather
+                            // than offered as an update whose download does nothing.
                             ?.let { assets -> getDownloadUrl(assets, BuildConfig.DEBUG) }
                     Timber.v("version=$version, downloadUrl=$downloadUrl")
+                    if (version != null && downloadUrl == null) {
+                        Timber.w("Update $version has no installable APK; ignoring it")
+                        return@use null
+                    }
                     if (version != null) {
                         val notes =
                             if (body.isNotNullOrBlank()) {
