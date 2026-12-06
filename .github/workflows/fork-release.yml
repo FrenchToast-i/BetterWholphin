@@ -104,7 +104,7 @@ jobs:
             --verify-tag \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
-            app/build/outputs/apk/Wholphin*.apk --clobber
+            app/build/outputs/apk/Wholphin*.apk
 
       # Last, and optional: a debug package's updater looks for `Wholphin-debug.apk`, which no
       # release package ever does. Its failure must not cost the published release.
