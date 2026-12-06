@@ -647,6 +647,32 @@ a setting it never opens.
   into three different reds. `LiveRed` is tuned for fills; small red sentences need
   `LiveRedText`.
 
+### Switching between games
+
+- **A game switch happens inside the player, not back on the page.** `PlaybackViewModel
+  .switchToChannel` fetches the channel and runs the same `play()` a tune does; `createPlayer`
+  keeps the existing player when the backend has not changed, so a switch is one PlaybackInfo
+  request and a `setMediaItem`. Navigating to `Destination.Playback` instead would tear down the
+  player, the display mode and the session for every flip, which is the difference between
+  flicking through four NFL games and waiting on four channel loads.
+- **Up opens the game strip; the ball key on the transport opens it too.** From fullscreen, Up is
+  the press a viewer already makes to reach the controls, and on a channel that is carrying a set
+  of games it is spent on the thing they actually want. With nothing to switch between it still
+  means "show the controls". The remote's channel up/down keys step one game, wrapping, without
+  opening anything.
+- The strip stays open after a switch: the next flip is the point, and closing and reopening the
+  deck between games would double every press. It keeps itself awake with
+  `showControls(Long.MAX_VALUE)`; Back puts the transport away instead of returning to it, because
+  a play button left under a thumb that was flipping games is a control nobody asked for.
+- `LiveGameSwitch` holds the ordering and is unit tested: the strip is in guide order rather than
+  rotating around the current game (a list that reshuffles moves the next card under the finger
+  after every switch), the channel on the screen is added when the guide did not call it sport so
+  there is always a way back, and `startIndex` lands on the *next* game so open + select is one
+  switch.
+- A live deck has **no seek bar**: the window is live, so the timecodes read from a meaningless
+  range and the knob cannot move. The live mark takes the header slot that a file uses for "Ends
+  at", and the transport is what is left.
+
 ## Live TV details worth keeping
 
 - **The guide draws gaps as gaps.** A tuner publishes one listing per fixture, so most of a

@@ -30,6 +30,7 @@ fun ExpandableDiscoverButtons(
     canCancel: Boolean,
     availability: SeerrAvailability,
     trailers: List<Trailer>?,
+    availableTextRes: Int = R.string.go_to,
     requestOnClick: () -> Unit,
     cancelOnClick: () -> Unit,
     goToOnClick: () -> Unit,
@@ -56,9 +57,9 @@ fun ExpandableDiscoverButtons(
                 SeerrAvailability.PROCESSING,
                 -> R.string.pending
 
-                SeerrAvailability.PARTIALLY_AVAILABLE,
-                SeerrAvailability.AVAILABLE,
-                -> R.string.go_to
+                SeerrAvailability.PARTIALLY_AVAILABLE -> R.string.go_to
+
+                SeerrAvailability.AVAILABLE -> availableTextRes
 
                 // TODO
                 SeerrAvailability.DELETED -> R.string.delete

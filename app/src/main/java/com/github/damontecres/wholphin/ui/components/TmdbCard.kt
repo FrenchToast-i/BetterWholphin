@@ -347,6 +347,7 @@ fun TmdbDetailDialog(
     onFindInLibrary: ((TmdbItem) -> Unit)? = null,
     requestState: TmdbRequestUiState = TmdbRequestUiState(),
     onRequest: (() -> Unit)? = null,
+    onStream: (() -> Unit)? = null,
     onOpenInLibrary: (() -> Unit)? = null,
     /** Whether this title is already in the viewer's discovery list. */
     inWatchlist: Boolean = false,
@@ -426,7 +427,19 @@ fun TmdbDetailDialog(
                     // One sentence about the server's answer. It sits above the controls because
                     // it explains what the control will do: a Request button with no context
                     // reads as a download that may or may not be allowed here.
-                    tmdbRequestMessage(requestState.phase)?.let { message ->
+                    val message =
+                        if (requestState.canPlayStream) {
+                            if (requestState.streamFailed) {
+                                R.string.tmdb_stream_unavailable
+                            } else if (requestState.status?.availability == SeerrAvailability.PENDING) {
+                                R.string.tmdb_stream_hint_pending
+                            } else {
+                                R.string.tmdb_stream_hint
+                            }
+                        } else {
+                            tmdbRequestMessage(requestState.phase)
+                        }
+                    message?.let { message ->
                         Text(
                             text = stringResource(message),
                             style = if (glass) GlassType.meta else MaterialTheme.typography.bodyMedium,
@@ -437,28 +450,19 @@ fun TmdbDetailDialog(
                     val status = requestState.status
                     val showRequest = status != null && !status.isAvailable && requestState.phase != TmdbRequestPhase.LOADING
                     val showOpen = requestState.canOpenInLibrary && onOpenInLibrary != null
-                    val litAction = (showRequest && requestState.canRequestNow) || showOpen
-                    LaunchedEffect(litAction) {
-                        if (!litAction || primaryClaimed) return@LaunchedEffect
-                        primaryClaimed = true
-                        // The dialog window assigns its own initial focus as it gains focus, and
-                        // at that moment the only focusable child is the secondary action: the
-                        // status has not arrived yet. A single request loses that race, so
-                        // re-assert across the next few frames until the lit action holds focus.
-                        repeat(3) {
-                            withFrameNanos { }
-                            primaryFocus.requestFocus()
-                            delay(80)
-                            if (primaryHasFocus) return@LaunchedEffect
-                        }
-                    }
+                    // One action for one answer: a title in flight plays from the stream server,
+                    // so its Request pill is not drawn beside a Stream pill that does the same
+                    // thing sooner. IDs in this file must stay plain letters and digits: one
+                    // resource named "jellyfin" broke R.string for the whole app.
+                    val showStream = requestState.canPlayStream && onStream != null && onOpenInLibrary != null
+                    val litAction = (showRequest && requestState.canRequestNow) || (showStream && requestState.canStreamNow) || showOpen
                     if (showRequest || showOpen || onFindInLibrary != null) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(top = 18.dp),
                         ) {
-                            if (showRequest && status != null) {
+                            if (showRequest && status != null && !showStream) {
                                 val text =
                                     when {
                                         requestState.submitting -> stringResource(R.string.tmdb_requesting)
@@ -488,6 +492,32 @@ fun TmdbDetailDialog(
                                     glassProminent = glass && enabled,
                                 ) {
                                     Text(text = text)
+                                }
+                            }
+                            if (showStream) {
+                                Button(
+                                    onClick = { if (requestState.canStreamNow) onStream?.invoke() },
+                                    enabled = requestState.canStreamNow,
+                                    modifier =
+                                        if (requestState.canStreamNow) {
+                                            Modifier
+                                                .focusRequester(primaryFocus)
+                                                .onFocusChanged { primaryHasFocus = it.isFocused }
+                                        } else {
+                                            Modifier
+                                        },
+                                    glassProminent = glass && requestState.canStreamNow,
+                                ) {
+                                    Text(
+                                        text =
+                                            stringResource(
+                                                when {
+                                                    requestState.streaming -> R.string.loading
+                                                    requestState.streamFailed -> R.string.tmdb_stream_unavailable
+                                                    else -> R.string.tmdb_stream
+                                                },
+                                            ),
+                                    )
                                 }
                             }
                             if (showOpen) {
@@ -542,7 +572,7 @@ fun TmdbDetailDialog(
                                     // this is the step that turns discovery into something
                                     // watchable. Saving is a bookmark beside it, not the
                                     // dialog's purpose, so it stays secondary.
-                                    glassProminent = glass && !showRequest && !showOpen,
+                                    glassProminent = glass && !showRequest && !showOpen && !showStream,
                                     // Beside a lit action this is the secondary choice, and a
                                     // secondary control inside a glass dialog must still be
                                     // glass: the classic focused container is `onSurface`, which
@@ -596,8 +626,14 @@ fun TmdbDetailDialogHost(
         item = item,
         onDismissRequest = onDismissRequest,
         onFindInLibrary = onFindInLibrary,
-        requestState = if (seerrEnabled) requestState else TmdbRequestUiState(),
+        requestState = if (seerrEnabled) requestState else TmdbRequestUiState(streamConfigured = requestState.streamConfigured),
         onRequest = if (seerrEnabled) ({ viewModel.request(item) }) else null,
+        onStream = {
+            viewModel.stream(item) { sources ->
+                onDismissRequest()
+                viewModel.playStream(sources, item)
+            }
+        },
         onOpenInLibrary = {
             onDismissRequest()
             viewModel.openInLibrary(item)
@@ -621,9 +657,13 @@ private fun tmdbRequestMessage(phase: TmdbRequestPhase): Int? =
         TmdbRequestPhase.SUBMITTING,
         -> null
 
+        TmdbRequestPhase.STREAMING -> null
+
         TmdbRequestPhase.FAILED -> R.string.tmdb_request_failed
         TmdbRequestPhase.REQUESTABLE -> R.string.tmdb_request_hint
         TmdbRequestPhase.DISABLED -> R.string.tmdb_request_disabled
+        // An in-flight title that can be streamed says so instead: the hint explains where the
+        // picture comes from, which the pending sentence would contradict.
         TmdbRequestPhase.REQUESTED -> R.string.tmdb_request_pending
         TmdbRequestPhase.PROCESSING -> R.string.tmdb_request_processing
         TmdbRequestPhase.PARTIAL -> R.string.tmdb_request_partial

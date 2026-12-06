@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -58,10 +59,14 @@ import com.github.damontecres.wholphin.services.PlayerFactory
 import com.github.damontecres.wholphin.services.PlaylistCreationResult
 import com.github.damontecres.wholphin.services.PlaylistCreator
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.model.SeerrAvailability
+import com.github.damontecres.wholphin.services.PlaybackNetworkGateway
+import com.github.damontecres.wholphin.services.StreamServerService
 import com.github.damontecres.wholphin.services.RefreshRateService
 import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.SleepTimerPlan
 import com.github.damontecres.wholphin.services.StreamChoiceService
+import com.github.damontecres.wholphin.services.StreamResult
 import com.github.damontecres.wholphin.services.UNLIMITED_BITRATE
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.formatBitrate
@@ -112,6 +117,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
+import org.jellyfin.sdk.api.client.extensions.liveTvApi
 import org.jellyfin.sdk.api.client.extensions.mediaInfoApi
 import org.jellyfin.sdk.api.client.extensions.mediaSegmentsApi
 import org.jellyfin.sdk.api.client.extensions.sessionApi
@@ -120,10 +126,16 @@ import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.api.client.extensions.videosApi
 import org.jellyfin.sdk.api.sockets.subscribe
 import org.jellyfin.sdk.model.DeviceInfo
+import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.GetProgramsDto
 import org.jellyfin.sdk.model.api.ImageType
+import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.MediaSegmentType
+import org.jellyfin.sdk.model.api.MediaProtocol
 import org.jellyfin.sdk.model.api.MediaSourceInfo
+import org.jellyfin.sdk.model.api.MediaSourceType
+import org.jellyfin.sdk.model.api.MediaStreamProtocol
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.PlayMethod
@@ -141,6 +153,7 @@ import timber.log.Timber
 import java.time.LocalDateTime
 import java.util.Date
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -174,6 +187,23 @@ private const val PARTY_SEEK_TOLERANCE_MS = 2_000L
 private const val LIVE_RETRY_DELAY_MS = 1_500L
 
 /**
+ * How often a streamed title asks whether the library has its copy yet.
+ *
+ * Short enough that the hand-over lands within a few seconds of the file being playable, and
+ * still only two Seerr reads a minute.
+ */
+private const val STREAM_LIBRARY_POLL_MS = 15_000L
+
+/** How long a hand-over may wait for the library's copy to open before going back to the stream. */
+private const val STREAM_HANDOVER_GRACE_MS = 15_000L
+
+/** How many live games the switcher asks the guide for. A dozen is a full Sunday. */
+private const val LIVE_GAMES_LIMIT = 40
+
+/** How far ahead the switcher looks for a game that has just started its pre-game show. */
+private const val LIVE_GAMES_AHEAD_HOURS = 4L
+
+/**
  * This [ViewModel] is responsible for playing media including moving through playlists (including next up episodes)
  */
 @HiltViewModel(assistedFactory = PlaybackViewModel.Factory::class)
@@ -199,6 +229,8 @@ class PlaybackViewModel
         private val screensaverService: ScreensaverService,
         private val musicService: MusicService,
         private val watchPartyService: WatchPartyService,
+        private val streamUpgradeService: StreamUpgradeService,
+        private val streamServerService: StreamServerService,
         @Assisted private val destination: Destination,
     ) : ViewModel(),
         Player.Listener,
@@ -284,6 +316,39 @@ class PlaybackViewModel
         private var stoppingForSleepTimer = false
 
         val currentUserDto = serverRepository.currentUserDtoFlow
+
+        /**
+         * A requested title playing from the personal stream server, if this is one.
+         *
+         * Null for every ordinary session, which is what keeps the library's own playback path
+         * untouched: the stream branch is entered only when the destination says so.
+         */
+        private val streamDestination: Destination.PlaybackStream? =
+            destination as? Destination.PlaybackStream
+
+        /** The handle this session holds on the player's network while the stream is on screen. */
+        private var streamToken: Long? = null
+
+        /** The source on screen out of the server's list, and its own headers. */
+        private var streamSource: StreamResult.Playable.Source? = null
+
+        /** How many of the server's fallback sources have been tried, so a failure moves on. */
+        private var streamSourceTried = 0
+
+        /** The library item the stream started on, so the hand-over knows when it has a new one. */
+        private var streamEpisodeId: UUID? = null
+
+        /** True from the moment a hand-over starts, so it is made exactly once. */
+        private var switchingToLibrary = false
+
+        /** Where the stream was when the hand-over began, so a failed copy can resume there. */
+        private var handoverPositionMs = 0L
+
+        /** True once the library's copy is open and ready; a failed open goes back to the stream. */
+        private var handoverReady = false
+
+        /** The poll that asks whether the library has its copy yet. */
+        private var streamUpgradeJob: Job? = null
 
         @VisibleForTesting
         val initJob: Job
@@ -461,6 +526,14 @@ class PlaybackViewModel
             }
         }
 
+        /**
+         * Whether the picture is the personal server's stream rather than the library's copy.
+         *
+         * False from the moment a hand-over starts, because the library's request path takes over
+         * and the stream's own switches (audio, subtitles, bitrate) have nothing left to act on.
+         */
+        private fun isStreamingSource(): Boolean = streamDestination != null && !switchingToLibrary
+
         private fun configurePlayer() {
             player.addListener(this)
             (player as? ExoPlayer)?.addAnalyticsListener(this)
@@ -498,6 +571,14 @@ class PlaybackViewModel
             }
             controllerViewState.hideMilliseconds =
                 preferences.appPreferences.playbackPreferences.controllerTimeoutMs
+            if (streamDestination != null) {
+                // The stream is not a library item: it is opened straight from the URL the
+                // personal server answered with, and the shell's request for a copy of it in
+                // the library is already on its way, so playback watches for the copy instead.
+                warmDeviceProfile()
+                playStream(streamDestination)
+                return
+            }
             this.forceTranscoding =
                 (destination as? Destination.Playback)?.forceTranscoding ?: false
             val positionMs: Long
@@ -641,6 +722,404 @@ class PlaybackViewModel
                     }
                 }
             }
+        }
+
+        /**
+         * Play a requested title from the personal stream server.
+         *
+         * The URL is played as it was given. It is not logged and not written to the continuity
+         * store (a player is not a place), and the player's network is told this host while the
+         * stream owns the screen so no request to it carries the library's credential.
+         *
+         * @param startPositionMs where to begin, for a stream resumed after a failed hand-over.
+         * @param follow whether to keep watching for the library's copy; false when resuming,
+         * because the copy was just found unplayable and the next poll is left to a later session.
+         */
+        /**
+         * The source's own headers, when it named any.
+         *
+         * A requested title's source can need a header of its own (the server hands one out with
+         * each source). It travels in [Destination.PlaybackStream.headers] as `name=value` for
+         * the first source and, for the rest, as [Destination.PlaybackStream.fallbackUrls]' own
+         * index in [Source.urls]. It is sent only to that source's URL, by media3 itself.
+         */
+        private fun streamHeaders(
+            d: Destination.PlaybackStream,
+            headers: List<Pair<String, String>>,
+        ): MediaItem.RequestMetadata? =
+            if (headers.isEmpty()) {
+                null
+            } else {
+                MediaItem.RequestMetadata
+                    .Builder()
+                    .setExtras(
+                        Bundle().apply {
+                            putStringArray(
+                                "androidx.media3.exoplayer.Renderer.requestHeaders",
+                                headers.map { (name, value) -> "$name=$value" }.toTypedArray(),
+                            )
+                        },
+                    ).build()
+            }
+
+        /**
+         * The sources a stream destination lists, the first one first.
+         *
+         * The destination carries its first source's headers in [Destination.PlaybackStream.headers]
+         * and the rest as plain URLs; this puts them back in the order the server gave.
+         */
+        private fun Destination.PlaybackStream.sources(): List<StreamResult.Playable.Source> {
+            val pairs =
+                headers
+                    .mapNotNull { header ->
+                        val name = header.substringBefore('=', missingDelimiterValue = "")
+                        if (name.isBlank()) null else name to header.substringAfter('=')
+                    }
+            return listOf(StreamResult.Playable.Source(url, pairs)) +
+                fallbackUrls.map { StreamResult.Playable.Source(it) }
+        }
+
+        private suspend fun playStream(
+            d: Destination.PlaybackStream,
+            startPositionMs: Long = 0L,
+            follow: Boolean = true,
+        ) {
+            val base = streamServerService.baseUrl()
+            if (base == null) {
+                _state.update {
+                    it.copy(loading = LoadingState.Error(context.getString(R.string.tmdb_stream_unavailable)))
+                }
+                return
+            }
+            streamToken = PlaybackNetworkGateway.beginStream(base)
+            addCloseable {
+                streamToken?.let(PlaybackNetworkGateway::endStream)
+                streamToken = null
+                streamUpgradeJob?.cancel()
+            }
+            // The library's metadata, when there is any yet: the page, its backdrop and its
+            // controls are drawn from a real item, while the picture comes from the server.
+            val libraryItem = streamLibraryItem(d)
+            val item = libraryItem ?: streamPlaceholderItem(d)
+            currentItem = PlaylistItem.Media(item)
+            itemId = item.id
+            val source = d.sources().first()
+            streamSource = source
+            streamSourceTried = 0
+            liveDirectUrl = source.url
+            // A resumed stream keeps the player it already has: rebuilding it would cost the
+            // whole setup again in the middle of a failed hand-over.
+            createPlayer(false, false)
+            val mediaItem =
+                MediaItem
+                    .Builder()
+                    .setMediaId(item.id.toString())
+                    .setMediaMetadata(item.toMediaMetadata(null))
+                    .setUri(source.url.toUri())
+                    .apply {
+                        // The server's playlists are HLS; a direct file is sniffed from its URL.
+                        if (source.url.contains(".m3u8", ignoreCase = true)) {
+                            setMimeType(MimeTypes.APPLICATION_M3U8)
+                        }
+                        streamHeaders(d, source.headers)?.let { setRequestMetadata(it) }
+                    }.build()
+            _state.update {
+                it.copy(
+                    loading = LoadingState.Success,
+                    isLiveTv = false,
+                    liveDirectSource = false,
+                    liveDirectSourceAvailable = false,
+                    currentPlayback =
+                        CurrentPlayback(
+                            item = item,
+                            tracks = listOf(),
+                            backend = currentPlayer.value!!.backend,
+                            playMethod = PlayMethod.DIRECT_PLAY,
+                            playSessionId = null,
+                            liveStreamId = null,
+                            // A source carrying the stream server's URL, so anything that reads
+                            // the session's source (the queue, the debug deck) describes the
+                            // picture that is actually on screen. Its stream lists are empty on
+                            // purpose: the server's tracks are not Jellyfin's to name or switch.
+                            mediaSourceInfo = streamMediaSource(d, item),
+                            audioIndex = TrackIndex.DISABLED,
+                            subtitleIndex = TrackIndex.DISABLED,
+                        ),
+                )
+            }
+            playbackStartedAtMs = SystemClock.elapsedRealtime()
+            withContext(WholphinDispatchers.Main) {
+                player.setMediaItem(mediaItem)
+                if (startPositionMs > 0L) player.seekTo(startPositionMs)
+                player.prepare()
+                player.play()
+            }
+            if (follow) followLibraryCopy(d)
+        }
+
+        /**
+         * The session's view of the stream.
+         *
+         * The library item's own source when there is one — it names the title's run time and
+         * tracks, which the overlay reads — and otherwise a bare remote source: a single URL
+         * that is seen in one piece rather than a file the server can probe.
+         */
+        private fun streamMediaSource(
+            d: Destination.PlaybackStream,
+            item: BaseItem,
+        ): MediaSourceInfo =
+            item.data.mediaSources?.firstOrNull()
+                ?: MediaSourceInfo(
+                    protocol =
+                        if (d.url.contains(".m3u8", ignoreCase = true)) {
+                            MediaProtocol.HTTP
+                        } else {
+                            MediaProtocol.FILE
+                        },
+                    id = "stream",
+                    path = d.url,
+                    type = MediaSourceType.DEFAULT,
+                    container = if (d.url.contains(".m3u8", ignoreCase = true)) "hls" else item.data.container,
+                    size = null,
+                    name = item.data.name,
+                    isRemote = true,
+                    eTag = null,
+                    runTimeTicks = null,
+                    readAtNativeFramerate = false,
+                    ignoreDts = false,
+                    ignoreIndex = false,
+                    genPtsInput = false,
+                    supportsTranscoding = false,
+                    supportsDirectStream = false,
+                    supportsDirectPlay = true,
+                    isInfiniteStream = false,
+                    requiresOpening = false,
+                    requiresClosing = false,
+                    requiresLooping = false,
+                    supportsProbing = false,
+                    transcodingSubProtocol = MediaStreamProtocol.HTTP,
+                    hasSegments = false,
+                )
+
+        /**
+         * The library's own metadata for the title being streamed.
+         *
+         * For a film that is the Jellyfin copy Seerr has already begun creating; for an episode
+         * it is one episode of the show, found by season and number.
+         */
+        private suspend fun streamLibraryItem(d: Destination.PlaybackStream): BaseItem? =
+            try {
+                findLibraryItem(d)?.let { BaseItem(api.userLibraryApi.getItem(it).content) }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w("Could not load the library copy of a streamed title: %s", ex.javaClass.simpleName)
+                null
+            }
+
+        /** Where the library's file for this stream is, once there is one. */
+        private suspend fun findLibraryItem(d: Destination.PlaybackStream): UUID? =
+            streamUpgradeService.findLibraryItem(
+                tmdbId = d.tmdbId,
+                isMovie = d.season == null && d.episode == null,
+                title = d.title,
+                season = d.season,
+                episode = d.episode,
+            )
+
+        /**
+         * What the page draws when the library has nothing for this title yet.
+         *
+         * A requested film may have no Jellyfin item at all until the download creates one, but
+         * the page still needs a title for its overlay, its media session and its notifications.
+         * The item is in memory only: it is never written to the library or to the continuity
+         * store.
+         */
+        private fun streamPlaceholderItem(d: Destination.PlaybackStream): BaseItem {
+            val kind = if (d.season != null || d.episode != null) BaseItemKind.EPISODE else BaseItemKind.MOVIE
+            val name =
+                if (d.season != null && d.episode != null) {
+                    "${d.title} · S${d.season}E${d.episode}"
+                } else {
+                    d.title
+                }
+            return BaseItem(
+                BaseItemDto(
+                    id = stableStreamId(d.tmdbId, d.season, d.episode),
+                    name = name,
+                    type = kind,
+                ),
+            )
+        }
+
+        /**
+         * Watch for the library copy and make the hand-over.
+         *
+         * The copy is found once when the stream starts (Seerr has usually created a stub by the
+         * time a title is requested) and then re-checked once a minute while playing, because the
+         * file landing is what makes it playable. The switch itself happens at 0:00 on the stream
+         * (see [StreamUpgrade]): the library copy then begins exactly where the viewer is.
+         */
+        private fun followLibraryCopy(d: Destination.PlaybackStream) {
+            if (!d.followLibrary) return
+            streamUpgradeJob =
+                viewModelScope.launch(WholphinDispatchers.IO) {
+                    while (isActive && !switchingToLibrary) {
+                        delay(STREAM_LIBRARY_POLL_MS)
+                        // The Seerr read is the one that costs a request, so it is asked first and
+                        // only once there is a file to look for.
+                        val isMovie = d.season == null && d.episode == null
+                        val available = streamUpgradeService.availabilityFor(d.tmdbId, isMovie = isMovie)
+                        if (available == SeerrAvailability.AVAILABLE) {
+                            val id = findLibraryItem(d)
+                            if (id != null && id != streamEpisodeId) {
+                                maybeUpgradeToLibrary(id)
+                            }
+                        }
+                    }
+                }
+        }
+
+        /** Where a leaving stream page should reopen the library's copy, and from when. */
+        data class LibraryResume(
+            val itemId: UUID,
+            val positionMs: Long,
+        )
+
+        /**
+         * The library item a leaving stream page should reopen, once the library has its copy.
+         *
+         * The page calls this as it is disposed. Leaving a session that is still on the stream
+         * re-opens the copy where the picture was, so the viewer comes back to the library's own
+         * entry rather than to the stream. Returns null for an ordinary session, for a hand-over
+         * that has already happened (the page is then the library's), and while there is no copy.
+         */
+        fun leaveStreamForLibrary(): LibraryResume? {
+            val stream = streamDestination ?: return null
+            if (switchingToLibrary || !stream.followLibrary) return null
+            val id = streamUpgradeService.libraryItemId.value ?: return null
+            if (id == streamEpisodeId) return null
+            val position = runCatching { player.currentPosition }.getOrDefault(0L).coerceAtLeast(0L)
+            return LibraryResume(id, position)
+        }
+
+        /** Where the picture is now, for carrying a session from one source to the other. */
+        private suspend fun currentStreamPositionMs(): Long =
+            runCatching { onMain { player.currentPosition } }.getOrDefault(0L).coerceAtLeast(0L)
+
+        /**
+         * Make the hand-over, once the library's copy is really there.
+         *
+         * Seerr calls a title available before its file is readable, and the Jellyfin item exists
+         * from the moment the request created it, so both are checked and the copy must list a
+         * source before anything switches: handing over to an empty item is what a black screen
+         * looks like.
+         */
+        private suspend fun maybeUpgradeToLibrary(libraryId: UUID) {
+            if (switchingToLibrary) return
+            if (!StreamUpgrade.shouldUpgrade(streamUpgradeService.availability.value, libraryId, streamUpgradeService.isPlayable(libraryId))) {
+                return
+            }
+            upgradeToLibrary(libraryId, position = StreamUpgrade.handoverPositionMs(currentStreamPositionMs()))
+        }
+
+        /**
+         * Start the library's own copy, on top of the stream, from the moment both share.
+         *
+         * The library's file is opened at the stream's timestamp and prepared under the still
+         * playing stream, so the serve of its first bytes happens while the old picture is up. If
+         * it does not become ready within a few seconds it is given up and the stream resumes at
+         * the same instant: a copy that never opens must not cost the viewer their film.
+         */
+        private fun upgradeToLibrary(
+            libraryId: UUID,
+            position: Long,
+        ) {
+            if (switchingToLibrary) return
+            switchingToLibrary = true
+            streamUpgradeJob?.cancel()
+            handoverPositionMs = position
+            handoverReady = false
+            viewModelScope.launch(WholphinDispatchers.Main + ExceptionHandler()) {
+                Timber.i("Handing a streamed title over to the library copy")
+                // The Jellyfin item becomes the session's item, so its progress, its next-up and
+                // its controls are the library's from here on.
+                val saved = currentItem
+                runCatching { api.userLibraryApi.getItem(libraryId) }.onSuccess { response ->
+                    val libraryItem = BaseItem(response.content)
+                    currentItem = PlaylistItem.Media(libraryItem)
+                    itemId = libraryItem.id
+                    _state.update { it.copy(currentPlayback = it.currentPlayback?.copy(item = libraryItem)) }
+                    changeStreams(
+                        item = libraryItem,
+                        sourceId = null,
+                        audioIndex = null,
+                        subtitleIndex = null,
+                        positionMs = position,
+                        enableDirectPlay = true,
+                        enableDirectStream = true,
+                        forceServer = true,
+                    )
+                    withContext(WholphinDispatchers.Main) {
+                        player.prepare()
+                        player.play()
+                    }
+                    viewModelScope.launch(WholphinDispatchers.Main) {
+                        delay(STREAM_HANDOVER_GRACE_MS)
+                        if (!handoverReady && switchingToLibrary) {
+                            Timber.w("The library copy did not open, returning to the stream")
+                            fallBackToStream()
+                        }
+                    }
+                }.onFailure {
+                    // Still streaming: the viewer has a picture, and the copy can be tried again
+                    // on the next poll or simply when they next press play on it.
+                    currentItem = saved
+                    switchingToLibrary = false
+                }
+            }
+        }
+
+        /**
+         * Move to the next source the server offered, keeping the viewer's place.
+         *
+         * Returns whether there was one. Its own settings replaced the picture (the viewer chose
+         * the library's stream or a direct provider link), so the source list is abandoned rather
+         * than overruling that choice.
+         */
+        private fun advanceStreamSource(
+            d: Destination.PlaybackStream,
+            item: BaseItem,
+        ): Boolean {
+            if (state.value.liveDirectSource) return false
+            val tried = streamSourceTried
+            val next = d.fallbackUrls.drop(tried).firstOrNull() ?: return false
+            streamSourceTried = tried + 1
+            Timber.w("Stream source failed, trying source %s of %s", streamSourceTried, d.handledUrls.size)
+            player.setMediaItem(
+                MediaItem
+                    .Builder()
+                    .setMediaId(item.id.toString())
+                    .setMediaMetadata(item.toMediaMetadata(null))
+                    .setUri(next.toUri())
+                    .apply {
+                        if (next.contains(".m3u8", ignoreCase = true)) {
+                            setMimeType(MimeTypes.APPLICATION_M3U8)
+                        }
+                    }.build(),
+            )
+            player.prepare()
+            player.play()
+            return true
+        }
+
+        /** Resume the personal server's stream, at the moment the failed hand-over left off. */
+        private suspend fun fallBackToStream() {
+            val stream = streamDestination ?: return
+            switchingToLibrary = false
+            handoverReady = false
+            val resume = currentStreamPositionMs().takeIf { it > 0L } ?: handoverPositionMs
+            playStream(stream, startPositionMs = resume, follow = false)
         }
 
         internal fun updateCurrentPlayback(block: (CurrentPlayback?) -> CurrentPlayback?) {
@@ -1251,6 +1730,8 @@ class PlaybackViewModel
             }
 
         fun changeAudioStream(index: Int) {
+            // A stream has no Jellyfin session to re-negotiate tracks with.
+            if (isStreamingSource()) return
             viewModelScope.launchIO {
                 val currentPlayback = state.value.currentPlayback
                 if (currentPlayback != null) {
@@ -1288,6 +1769,7 @@ class PlaybackViewModel
 
         fun changeSubtitleStream(index: Int): Job =
             viewModelScope.launchIO {
+                if (isStreamingSource()) return@launchIO
                 val currentPlayback = state.value.currentPlayback
                 if (currentPlayback != null) {
                     Timber.d("Changing subtitle track to %s", index)
@@ -1323,6 +1805,7 @@ class PlaybackViewModel
 
         fun changeMaxBitrate(newMaxBitrate: Long) {
             viewModelScope.launchIO {
+                if (isStreamingSource()) return@launchIO
                 val currentPlayback = state.value.currentPlayback
                 if (currentPlayback != null) {
                     Timber.d("Changing bitrate to %s", newMaxBitrate)
@@ -1435,6 +1918,10 @@ class PlaybackViewModel
                 // streams for the transcoded version rather than making the button a no-op.
                 val playback = state.value.currentPlayback
                 Timber.i("Retrying %s with transcoding", currentItem.item.id)
+                // The button is a decision for this page, not for one request: without this, the
+                // next title opened from here (another game, the next episode) asked again and a
+                // device that cannot direct-play went back to the error screen.
+                forceTranscoding = true
                 _state.update { it.copy(loading = LoadingState.Loading) }
                 changeStreams(
                     item = currentItem.item,
@@ -1844,6 +2331,152 @@ class PlaybackViewModel
             _state.update { it.copy(nextUp = null) }
         }
 
+        // The games on the air, for the player's own switcher.
+        private val _liveGames = MutableStateFlow<List<LiveGame>>(emptyList())
+        val liveGames: StateFlow<List<LiveGame>> = _liveGames
+
+        /**
+         * Ask the guide which other games are on right now.
+         *
+         * One query, not the whole guide: `isSports` plus a live window is a dozen rows on a
+         * sports tuner, and the strip is only worth having if opening it is quicker than walking
+         * back to the Sports tab. A failure is silent — the deck is an addition to a player that
+         * is already showing a game, so it must never turn tuning into an error.
+         */
+        fun refreshLiveGames() {
+            if (!state.value.isLiveTv) return
+            viewModelScope.launchDefault {
+                try {
+                    val now = LocalDateTime.now()
+                    val result =
+                        api.liveTvApi.getPrograms(
+                            GetProgramsDto(
+                                userId = serverRepository.currentUser?.id,
+                                isSports = true,
+                                minEndDate = now.plusMinutes(1),
+                                maxStartDate = now.plusHours(LIVE_GAMES_AHEAD_HOURS),
+                                sortBy = listOf(ItemSortBy.START_DATE),
+                                enableImages = true,
+                                imageTypeLimit = 1,
+                                limit = LIVE_GAMES_LIMIT,
+                            ),
+                        ).content.items
+                    val games = result.mapNotNull { dto -> dto.toLiveGame() }
+                    _liveGames.value =
+                        LiveGameSwitch.withCurrent(
+                            LiveGameSwitch.onAir(games, now),
+                            currentLiveGame(games),
+                        )
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Could not load the live games")
+                }
+            }
+        }
+
+        /**
+         * Tune another channel without leaving the player.
+         *
+         * This is the whole point of the switcher: `play` reuses the player instance when the
+         * backend has not changed, so a switch is one PlaybackInfo request and a `setMediaItem`
+         * rather than a page teardown, a new player and a fresh display mode. Nothing about the
+         * old channel is kept — a live stream has no position to carry over.
+         */
+        fun switchToChannel(channelId: UUID) {
+            if (channelId == state.value.currentPlayback?.item?.id) return
+            viewModelScope.launchDefault {
+                try {
+                    val item = BaseItem(api.userLibraryApi.getItem(channelId).content)
+                    playlistJob?.cancel()
+                    // Carry the picture's current decision: a device that had to transcode the
+                    // channel it is on needs the same treatment for the next game, or every flip
+                    // lands on the "turn on transcoding" page instead of the game.
+                    val wasTranscoding = state.value.currentPlayback?.playMethod == PlayMethod.TRANSCODE
+                    val played = play(PlaylistItem.Media(item), 0, forceTranscoding = forceTranscoding || wasTranscoding)
+                    if (!played) {
+                        showToast(
+                            context,
+                            context.getString(R.string.live_tv_channel_switch_failed),
+                            Toast.LENGTH_SHORT,
+                        )
+                        return@launchDefault
+                    }
+                    // A channel is its own list of one: leaving the previous game's entry in the
+                    // playlist would offer it as "next up" and auto-play it back.
+                    _state.update {
+                        it.copy(
+                            playlist = Playlist(listOf(PlaylistItem.Media(item))),
+                            playlistIndex = 0,
+                            nextUp = null,
+                        )
+                    }
+                    refreshLiveGames()
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Could not switch to another channel")
+                    showToast(
+                        context,
+                        context.getString(R.string.live_tv_channel_switch_failed),
+                        Toast.LENGTH_SHORT,
+                    )
+                }
+            }
+        }
+
+        private fun BaseItemDto.toLiveGame(): LiveGame? {
+            val channel = channelId ?: return null
+            val start = startDate ?: return null
+            val end = endDate ?: return null
+            val title = (seriesName ?: name)?.replace(Regex("\\s+"), " ")?.trim()
+            if (title.isNullOrBlank()) return null
+            return LiveGame(
+                channelId = channel,
+                title = title,
+                channelName = channelName,
+                start = start,
+                end = end,
+                imageUrl =
+                    imageUrlService.getItemImageUrl(
+                        id,
+                        ImageType.PRIMARY,
+                        tag = imageTags?.get(ImageType.PRIMARY),
+                    ),
+            )
+        }
+
+        /**
+         * The card for the channel on the screen, even when the guide did not call it sport.
+         *
+         * A tuner can carry a game its guide does not categorise — a pre-game show, an XMLTV feed
+         * without a sports category — and without this card the strip would offer every other game
+         * but no way back to the one the viewer just left.
+         */
+        private fun currentLiveGame(fetched: List<LiveGame>): LiveGame? {
+            val item = state.value.currentPlayback?.item ?: return null
+            if (item.type != BaseItemKind.TV_CHANNEL) return null
+            fetched.firstOrNull { it.channelId == item.id }?.let { return it }
+            val program = item.data.currentProgram
+            val start = program?.startDate ?: LocalDateTime.now()
+            val end = program?.endDate ?: start.plusHours(1)
+            return LiveGame(
+                channelId = item.id,
+                title = program?.let { it.seriesName ?: it.name } ?: item.title.orEmpty(),
+                channelName = item.data.name,
+                start = start,
+                end = end,
+                imageUrl =
+                    program?.let {
+                        imageUrlService.getItemImageUrl(
+                            it.id,
+                            ImageType.PRIMARY,
+                            tag = it.imageTags?.get(ImageType.PRIMARY),
+                        )
+                    },
+            )
+        }
+
         fun playItemInPlaylist(item: BaseItem) {
             viewModelScope.launchDefault {
                 playlistMutex.withLock {
@@ -1883,6 +2516,28 @@ class PlaybackViewModel
         override fun onPlayerError(error: PlaybackException) {
             Timber.e(error, "Playback error")
             val item = currentItem.item
+            // A stream that fails to open before it shows a frame: if the library has already
+            // made its copy, that copy is the next best thing and switching keeps the film on
+            // the screen; nothing about the stream itself is retried.
+            val streamed = streamDestination
+            if (streamed != null && !switchingToLibrary) {
+                // The server offered more than one source and they are not equally alive. The
+                // next one is tried before the viewer is told the title cannot be played.
+                if (advanceStreamSource(streamed, item)) return
+                viewModelScope.launch(WholphinDispatchers.IO) {
+                    val id = findLibraryItem(streamed)
+                    if (id != null) {
+                        upgradeToLibrary(id, position = StreamUpgrade.handoverPositionMs(currentStreamPositionMs()))
+                    } else {
+                        Timber.w("Every stream source failed (%s tried)", streamed.handledUrls.size)
+                        withContext(WholphinDispatchers.Main) {
+                            showToast(context, context.getString(R.string.tmdb_stream_unavailable), Toast.LENGTH_LONG)
+                            navigationManager.goBack()
+                        }
+                    }
+                }
+                return
+            }
             // A direct provider stream failed. The server relay is the known-good path, so go
             // back to it rather than treating the channel as off air: a dead provider link and
             // a game that has not started are different problems.
@@ -2375,6 +3030,11 @@ class PlaybackViewModel
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             screensaverService.keepScreenOn(isPlaying)
+            // The library's copy is open and running: the hand-over is done, and its page is
+            // the library's from here on.
+            if (isPlaying && switchingToLibrary) {
+                handoverReady = true
+            }
         }
 
         override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {

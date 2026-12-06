@@ -39,6 +39,9 @@ enum class TmdbRequestPhase {
     /** A request is in flight, so its control is held rather than pressed twice. */
     SUBMITTING,
 
+    /** The personal stream server is being asked for a stream for this title. */
+    STREAMING,
+
     /** Seerr is configured but the status could not be read. */
     FAILED,
 
@@ -75,6 +78,17 @@ data class TmdbRequestUiState(
     val loading: Boolean = false,
     val submitting: Boolean = false,
     val failed: Boolean = false,
+    /**
+     * A personal stream server is configured, so an in-flight title can be watched now.
+     *
+     * Asked before the status is read, because whether a stream is worth asking for depends on
+     * nothing but the address being set.
+     */
+    val streamConfigured: Boolean = false,
+    /** The button has been pressed and the server is being asked for a stream. */
+    val streaming: Boolean = false,
+    /** The server answered, and it has no stream for this title. */
+    val streamFailed: Boolean = false,
 ) {
     val phase: TmdbRequestPhase
         get() =
@@ -82,6 +96,7 @@ data class TmdbRequestUiState(
                 loading -> TmdbRequestPhase.LOADING
                 failed -> TmdbRequestPhase.FAILED
                 status == null -> TmdbRequestPhase.HIDDEN
+                streaming -> TmdbRequestPhase.STREAMING
                 submitting -> TmdbRequestPhase.SUBMITTING
                 else ->
                     when (status.availability) {
@@ -121,4 +136,36 @@ data class TmdbRequestUiState(
 
     /** Whether the dialog can open the title in the library instead of requesting it. */
     val canOpenInLibrary: Boolean get() = status?.isAvailable == true && status.jellyfinItemId != null
+
+    /**
+     * Whether the dialog can play this title from the personal stream server.
+     *
+     * The same titles whose control reads "Requested" or "Downloading": that button is the
+     * answer to "nothing is playable yet", and a stream makes it playable now. A pending approval
+     * counts too — the household asked for it, and waiting on a moderator is not a reason to go
+     * without. [canStream] carries the other half of the answer, that the server has something.
+     */
+    val canPlayStream: Boolean
+        get() =
+            streamConfigured &&
+                !canOpenInLibrary &&
+                status != null &&
+                when (status.availability) {
+                    SeerrAvailability.PENDING,
+                    SeerrAvailability.PROCESSING,
+                    SeerrAvailability.PARTIALLY_AVAILABLE,
+                    -> true
+
+                    SeerrAvailability.UNKNOWN,
+                    SeerrAvailability.DELETED,
+                    -> status.canRequest
+
+                    SeerrAvailability.AVAILABLE,
+                    SeerrAvailability.BLOCKLISTED,
+                    -> false
+                }
+
+    /** Whether pressing Stream would start playback rather than merely ask for one. */
+    val canStreamNow: Boolean
+        get() = canPlayStream && !loading && !submitting && !streaming && !streamFailed
 }

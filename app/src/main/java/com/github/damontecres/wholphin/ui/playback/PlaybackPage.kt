@@ -122,6 +122,17 @@ fun PlaybackPage(
 ) {
     LifecycleStartEffect(destination) {
         onStopOrDispose {
+            // A streamed title whose library copy has landed re-opens that copy in its place, so
+            // leaving the player picks up where the picture was rather than asking for the
+            // stream again. The stream page pops itself first; the copy is pushed on top of the
+            // page the viewer came from, at the stream's timestamp. After a hand-over the page is
+            // already the library's copy, and re-opening it would restart the film.
+            viewModel.leaveStreamForLibrary()?.let { resume ->
+                viewModel.release()
+                viewModel.navigationManager.goBack()
+                viewModel.navigationManager.navigateTo(Destination.Playback(resume.itemId, resume.positionMs))
+                return@onStopOrDispose
+            }
             viewModel.release()
         }
     }
@@ -171,11 +182,22 @@ fun PlaybackPageContent(
 
     val prefs = preferences.appPreferences.playbackPreferences
     val scope = rememberCoroutineScope()
+    val liveGames by viewModel.liveGames.collectAsState()
+    // The strip is built from the games that are on, so it is loaded once the channel is up
+    // rather than held from the page that opened it: the player can be reached from the guide,
+    // the sports tab or the Now board, and only the first of those had a list at hand.
+    LaunchedEffect(state.isLiveTv) {
+        if (state.isLiveTv) viewModel.refreshLiveGames()
+    }
     val density = LocalDensity.current
     LaunchedEffect(density) { viewModel.updateDensity(density) }
     val userDto by viewModel.currentUserDto.collectAsState()
 
     var showDebugInfo by remember { mutableStateOf(prefs.showDebugInfo) }
+    // The game strip is a place inside the overlay, so it is opened either by its ball key on the
+    // transport or by Up from fullscreen; the page owns the flag so the key handler outside the
+    // overlay can reach it.
+    var gamesDeck by remember { mutableStateOf(false) }
 
     var playbackDialog by remember { mutableStateOf<PlaybackDialogType?>(null) }
 
@@ -304,6 +326,27 @@ fun PlaybackPageContent(
                 dpadSeekMode = prefs.dpadSeekMode,
                 onSeekToNext = viewModel::playNextUp,
                 onPSeekToPrevious = viewModel::playPrevious,
+                onShowGames = {
+                    val hasGames = viewModel.liveGames.value.size > 1
+                    if (hasGames) {
+                        gamesDeck = true
+                        controllerViewState.showControls(Long.MAX_VALUE)
+                    } else if (state.isLiveTv) {
+                        // The first Up on a channel can land before the guide has answered.
+                        viewModel.refreshLiveGames()
+                    }
+                    hasGames
+                },
+                onChannelStep = { step ->
+                    val next =
+                        LiveGameSwitch.neighbour(
+                            viewModel.liveGames.value,
+                            viewModel.state.value.currentPlayback?.item?.id,
+                            forward = step > 0,
+                        )
+                    next?.let { viewModel.switchToChannel(it.channelId) }
+                    next != null
+                },
             )
         }
 
@@ -541,6 +584,12 @@ fun PlaybackPageContent(
                 onSleepTimerClick = { sleepTimerDialog = true },
                 watchParty = watchParty,
                 onWatchPartyClick = { watchPartyDialog = true },
+                isLive = state.isLiveTv,
+                games = liveGames,
+                currentChannelId = state.currentPlayback?.item?.id,
+                gamesOpen = gamesDeck,
+                onGamesOpenChange = { gamesDeck = it },
+                onSelectGame = { viewModel.switchToChannel(it.channelId) },
             )
 
             if (watchPartyDialog) {

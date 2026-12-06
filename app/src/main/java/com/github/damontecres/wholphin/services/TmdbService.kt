@@ -308,6 +308,15 @@ data class TmdbItem(
     @SerialName("vote_average") val voteAverage: Double = 0.0,
     @SerialName("release_date") val releaseDate: String? = null,
     @SerialName("first_air_date") val firstAirDate: String? = null,
+    /**
+     * Which episode a show is, for a title reached from a season's posters.
+     *
+     * A show is requested as a whole, so nothing in a dialog started from a series poster knows
+     * an episode; these are filled in by the caller when it does, and the personal stream server
+     * needs both to answer for an episode rather than for the whole show.
+     */
+    val season: Int? = null,
+    val episode: Int? = null,
 ) {
     val displayTitle: String get() = title ?: name.orEmpty()
 

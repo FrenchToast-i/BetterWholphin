@@ -26,6 +26,7 @@ import com.github.damontecres.wholphin.services.Release
 import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.ServerReportService
+import com.github.damontecres.wholphin.services.StreamServerService
 import com.github.damontecres.wholphin.services.UpdateChecker
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.setup.ServerVersionSupported
@@ -57,6 +58,7 @@ class PreferencesViewModel
         private val serverRepository: ServerRepository,
         private val seerrServerRepository: SeerrServerRepository,
         private val accountPreferencesService: AccountPreferencesService,
+        private val streamServerService: StreamServerService,
         private val updateChecker: UpdateChecker,
         private val serverReportService: ServerReportService,
     ) : ViewModel() {
@@ -155,6 +157,10 @@ class PreferencesViewModel
 
         fun setTmdbApiKey(key: String) {
             viewModelScope.launchIO { accountPreferencesService.setTmdbApiKey(key) }
+        }
+
+        fun setStreamServerUrl(url: String) {
+            viewModelScope.launchIO { streamServerService.setUrl(url) }
         }
 
         fun setPin(

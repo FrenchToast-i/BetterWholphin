@@ -7,13 +7,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.MaterialTheme
@@ -39,8 +42,10 @@ import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -48,6 +53,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import timber.log.Timber
 import javax.inject.Inject
+
+/** How often an open requests page re-reads what Seerr is doing with each title. */
+private const val REQUESTS_REFRESH_MS = 20_000L
 
 @HiltViewModel
 class SeerrRequestsViewModel
@@ -59,14 +67,18 @@ class SeerrRequestsViewModel
         private val backdropService: BackdropService,
     ) : ViewModel() {
         val state = MutableStateFlow(SeerrRequestsState.EMPTY)
+        private val refreshTicker = MutableStateFlow(0)
 
         init {
             viewModelScope.launchIO {
                 backdropService.clearBackdrop()
             }
             seerrServerRepository.connection
+                .combine(refreshTicker) { connection, _ -> connection }
                 .onEach { user ->
-                    state.update { it.copy(requests = DataLoadingState.Loading) }
+                    if (state.value.requests !is DataLoadingState.Success) {
+                        state.update { it.copy(requests = DataLoadingState.Loading) }
+                    }
                     if (user != null) {
                         val semaphore = Semaphore(3)
                         val mediaRequests =
@@ -111,12 +123,23 @@ class SeerrRequestsViewModel
                             }
                         val results = requests.awaitAll().filterNotNull()
 
-                        state.update { it.copy(requests = DataLoadingState.Success(results)) }
+                        val current = state.value.requests
+                        if (current !is DataLoadingState.Success || current.data != results) {
+                            state.update { it.copy(requests = DataLoadingState.Success(results)) }
+                        }
                     }
                 }.catch { ex ->
                     Timber.e(ex, "Error fetching requests")
-                    state.update { it.copy(requests = DataLoadingState.Error(ex)) }
+                    // A refresh that fails while rows are already on screen keeps them; the
+                    // page should not turn into an error page because one poll was unlucky.
+                    if (state.value.requests !is DataLoadingState.Success) {
+                        state.update { it.copy(requests = DataLoadingState.Error(ex)) }
+                    }
                 }.launchIn(viewModelScope)
+        }
+
+        fun refresh() {
+            refreshTicker.update { it + 1 }
         }
 
         fun updateBackdrop(item: DiscoverItem?) {
@@ -154,6 +177,19 @@ fun SeerrRequestsPage(
 ) {
     val state by viewModel.state.collectAsState(SeerrRequestsState.EMPTY)
     val columns = 6
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        resumed = true
+        onPauseOrDispose { resumed = false }
+    }
+    // A download can land while the viewer is sitting on this page. Poll instead of making
+    // them leave and come back to see the badge change.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(REQUESTS_REFRESH_MS)
+            if (resumed) viewModel.refresh()
+        }
+    }
 
     when (val state = state.requests) {
         is DataLoadingState.Error -> {

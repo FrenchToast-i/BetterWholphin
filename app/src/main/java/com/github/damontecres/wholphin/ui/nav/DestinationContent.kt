@@ -112,6 +112,16 @@ fun DestinationContent(
             }
         }
 
+        is Destination.PlaybackStream -> {
+            // A stream is not a library item, so the external-player handoff has nothing to open
+            // it with; the built-in player plays whatever URL it was given.
+            PlaybackPage(
+                preferences = preferences,
+                destination = destination,
+                modifier = modifier,
+            )
+        }
+
         is Destination.PlaybackList -> {
             if (preferences.appPreferences.playbackPreferences.playerBackend == PlayerBackend.EXTERNAL_PLAYER) {
                 PlayExternalPage(

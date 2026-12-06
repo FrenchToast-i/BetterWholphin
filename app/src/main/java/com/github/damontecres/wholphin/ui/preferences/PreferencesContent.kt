@@ -907,6 +907,43 @@ fun PreferencesContent(
                                     }
                                 }
 
+                                AppPreference.StreamServerUrl -> {
+                                    // A plain address, like the TMDB key: local configuration that
+                                    // is only ever sent to the address it names.
+                                    var showUrlDialog by remember { mutableStateOf(false) }
+                                    ClickPreference(
+                                        title = stringResource(R.string.stream_server_url),
+                                        onClick = { showUrlDialog = true },
+                                        summary = stringResource(R.string.stream_server_url_summary),
+                                        interactionSource = interactionSource,
+                                        modifier = focusModifier,
+                                    )
+                                    if (showUrlDialog) {
+                                        StringInputDialog(
+                                            input =
+                                                StringInput(
+                                                    title = stringResource(R.string.stream_server_url),
+                                                    value = effectivePreferences.interfacePreferences.streamServerUrl,
+                                                    keyboardOptions =
+                                                        KeyboardOptions(
+                                                            autoCorrectEnabled = false,
+                                                            imeAction = ImeAction.Done,
+                                                        ),
+                                                    onSubmit = {
+                                                        viewModel.setStreamServerUrl(it)
+                                                        showUrlDialog = false
+                                                    },
+                                                ),
+                                            onSave = {
+                                                viewModel.setStreamServerUrl(it)
+                                                showUrlDialog = false
+                                            },
+                                            onDismissRequest = { showUrlDialog = false },
+                                            elevation = 3.dp,
+                                        )
+                                    }
+                                }
+
                                 else -> {
                                     val value = pref.getter.invoke(effectivePreferences)
                                     ComposablePreference(

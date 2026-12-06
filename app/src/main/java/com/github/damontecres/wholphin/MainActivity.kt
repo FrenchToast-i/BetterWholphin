@@ -652,5 +652,6 @@ class MainActivityViewModel
 private val Destination?.isPlayback: Boolean
     get() =
         this is Destination.Playback ||
+            this is Destination.PlaybackStream ||
             this is Destination.PlaybackList ||
             this is Destination.Slideshow

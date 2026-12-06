@@ -146,6 +146,10 @@ class PlaybackViewModelTests {
             screensaverService = mockScreensaverService,
             musicService = mockMusicService,
             watchPartyService = mockWatchPartyService,
+            // The stream branch is entered only by a stream destination, which no test here
+            // builds; these are the two collaborators it would need.
+            streamUpgradeService = mockk(relaxed = true),
+            streamServerService = mockk(relaxed = true),
             destination = destination,
         )
 

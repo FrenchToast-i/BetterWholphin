@@ -32,6 +32,7 @@ object ContinuityPolicy {
     fun isPlayback(destination: Destination): Boolean =
         when (destination) {
             is Destination.Playback,
+            is Destination.PlaybackStream,
             is Destination.PlaybackList,
             is Destination.Slideshow,
             -> true

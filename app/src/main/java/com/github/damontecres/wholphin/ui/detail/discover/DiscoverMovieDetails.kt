@@ -63,7 +63,6 @@ import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.launch
-import org.jellyfin.sdk.model.api.BaseItemKind
 
 @Composable
 fun DiscoverMovieDetails(
@@ -79,7 +78,7 @@ fun DiscoverMovieDetails(
     val context = LocalContext.current
     LifecycleResumeEffect(Unit) {
         viewModel.init()
-        onPauseOrDispose { }
+        onPauseOrDispose { viewModel.stopStatusPolling() }
     }
     val state by viewModel.state.collectAsState()
     val userConfig by viewModel.userConfig.collectAsState(null)
@@ -135,7 +134,7 @@ fun DiscoverMovieDetails(
                         )
                 },
                 goToOnClick = {
-                    viewModel.goTo(movie.mediaInfo, BaseItemKind.MOVIE)
+                    viewModel.play(movie.mediaInfo)
                 },
                 moreOnClick = {},
                 onLongClickPerson = { index, person -> },
@@ -236,6 +235,7 @@ fun DiscoverMovieDetailsContent(
                                 .padding(top = HeaderUtils.topPadding, bottom = 16.dp),
                     )
                     ExpandableDiscoverButtons(
+                        availableTextRes = R.string.play,
                         availability =
                             SeerrAvailability.from(movie.mediaInfo?.status)
                                 ?: SeerrAvailability.UNKNOWN,

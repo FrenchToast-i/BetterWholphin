@@ -171,6 +171,15 @@ fun PlaybackControls(
     onSleepTimerClick: () -> Unit = {},
     initialFocusRequester: FocusRequester = remember { FocusRequester() },
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    /**
+     * A tuner channel has no timeline to scrub. Drawing the aim bar over it left the viewer with
+     * two timecodes computed from a live window (`-9:13:37:44:07`) and a knob that could not move,
+     * so a live deck carries the transport only.
+     */
+    isLive: Boolean = false,
+    /** Whether there is a set of games to switch between; the ball key is absent without one. */
+    showGames: Boolean = false,
+    onShowGames: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
 
@@ -205,21 +214,23 @@ fun PlaybackControls(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        SeekBar(
-            player = player,
-            controllerViewState = controllerViewState,
-            onSeekProgress = onSeekProgress,
-            interactionSource = seekBarInteractionSource,
-            isEnabled = seekEnabled,
-            intervals = seekBarIntervals,
-            seekBack = seekBack,
-            seekForward = seekForward,
-            sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
-            modifier =
-                Modifier
-                    .padding(vertical = 0.dp)
-                    .fillMaxWidth(.95f),
-        )
+        if (!isLive) {
+            SeekBar(
+                player = player,
+                controllerViewState = controllerViewState,
+                onSeekProgress = onSeekProgress,
+                interactionSource = seekBarInteractionSource,
+                isEnabled = seekEnabled,
+                intervals = seekBarIntervals,
+                seekBack = seekBack,
+                seekForward = seekForward,
+                sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                modifier =
+                    Modifier
+                        .padding(vertical = 0.dp)
+                        .fillMaxWidth(.95f),
+            )
+        }
         Box(
             modifier =
                 Modifier
@@ -229,6 +240,11 @@ fun PlaybackControls(
             LeftPlaybackButtons(
                 onControllerInteraction = onControllerInteraction,
                 onClickPlaybackDialogType = onClickPlaybackDialogType,
+                showGames = showGames,
+                onShowGames = {
+                    onControllerInteraction.invoke()
+                    onShowGames.invoke()
+                },
                 modifier = Modifier.align(Alignment.CenterStart),
             )
 
@@ -399,11 +415,24 @@ fun LeftPlaybackButtons(
     onControllerInteraction: () -> Unit,
     onClickPlaybackDialogType: (PlaybackDialogType) -> Unit,
     modifier: Modifier = Modifier,
+    showGames: Boolean = false,
+    onShowGames: () -> Unit = {},
 ) {
     Row(
         modifier = modifier.focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
     ) {
+        if (showGames) {
+            // A ball rather than a word: the transport's left cluster is the first thing the
+            // D-pad reaches, and on a sports channel the switch is the most useful key there.
+            PlaybackFaButton(
+                enabled = true,
+                iconRes = R.string.fa_football,
+                onClick = onShowGames,
+                onControllerInteraction = onControllerInteraction,
+                modifier = Modifier,
+            )
+        }
         PlaybackButton(
             iconRes = R.drawable.vector_settings,
             onClick = {

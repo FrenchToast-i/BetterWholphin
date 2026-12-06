@@ -660,6 +660,11 @@
     <string name="live_tv_sports_empty_message">Your channels are live, but Jellyfin has no guide data for them yet. Refresh the guide in Jellyfin and the games will appear here — every channel below is ready to watch now.</string>
     <string name="live_tv_sports_none_title">No games in the guide</string>
     <string name="live_tv_sports_none_message">Your Live TV has listings, but none of them are sport in the next two days. A game appears here as soon as your tuner publishes it; every channel below is ready to watch now.</string>
+    <string name="live_tv_games">Games</string>
+    <string name="live_tv_games_count">%1$d on now</string>
+    <string name="live_tv_games_on">WATCHING</string>
+    <string name="live_tv_games_time_left">%1$s · %2$dm left</string>
+    <string name="live_tv_channel_switch_failed">Could not switch to that game</string>
     <string name="favorite_channels_at_beginning">Show favorite channels first</string>
     <string name="sort_channels_recently_watched">Sort channels by recently watched</string>
     <string name="color_code_programs">Color-code programs</string>
@@ -1202,6 +1207,13 @@
     <string name="tmdb_request_disabled">Requests are disabled for your account.</string>
     <string name="tmdb_request_failed">Could not reach Seerr. Try again.</string>
     <string name="tmdb_open_in_library">Open in library</string>
+    <string name="stream_server_url">Stream server</string>
+    <string name="stream_server_url_summary">Optional. Address of a personal stream server. A requested title plays from it until your library has its own copy.</string>
+    <string name="tmdb_stream">Stream</string>
+    <string name="tmdb_stream_hint">Jellyfin is still getting this title. Stream it now; playback switches to your library automatically once it is here.</string>
+    <string name="tmdb_stream_hint_pending">Waiting for a moderator to approve this request. Stream it now; playback switches to your library automatically once it is here.</string>
+    <string name="tmdb_stream_unavailable">No stream for this title yet.</string>
+    <string name="tmdb_stream_switched">Now playing from your library</string>
     <string name="tmdb_watchlist">My List</string>
     <string name="tmdb_watchlist_add">Save</string>
     <string name="tmdb_watchlist_saved">In My List</string>

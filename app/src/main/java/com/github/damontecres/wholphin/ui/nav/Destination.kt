@@ -104,6 +104,40 @@ sealed class Destination(
         constructor(item: BaseItem) : this(item.id, item.resumeMs)
     }
 
+    /**
+     * A requested title, playing from the personal stream server until Jellyfin owns a copy.
+     *
+     * [url] is the stream the server answered with (through its own proxy). [followLibrary] is
+     * true only for a title watched from its first frame, which is the one case where the library
+     * copy can take over without skipping anything.
+     */
+    @Serializable
+    data class PlaybackStream(
+        val url: String,
+        val tmdbId: Int,
+        val title: String,
+        val season: Int? = null,
+        val episode: Int? = null,
+        val followLibrary: Boolean = false,
+        /**
+         * Headers the stream's own source asked for, as `name=value` pairs.
+         *
+         * They are part of this destination so a configuration change does not lose them, and
+         * they are credentials: a stream destination is never written to the continuity store.
+         */
+        val headers: List<String> = emptyList(),
+        /**
+         * The server's other sources, best first, tried in order when one fails to open.
+         *
+         * A personal server's source list is uneven: on a real answer most sources were refused
+         * by the proxy and a few played. Asking for the title again would return the same list in
+         * the same order, so the player carries the rest of it rather than being told twice.
+         */
+        val fallbackUrls: List<String> = emptyList(),
+        /** Every source this title was offered, so a failure can name the last one honestly. */
+        val handledUrls: List<String> = emptyList(),
+    ) : Destination(true)
+
     @Serializable
     data class PlaybackList(
         val itemId: UUID,

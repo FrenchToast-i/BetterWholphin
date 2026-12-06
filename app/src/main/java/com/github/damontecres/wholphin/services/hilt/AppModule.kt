@@ -7,7 +7,10 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.MostRecentServerProvider
 import com.github.damontecres.wholphin.data.MostRecentServerSharedPreferences
 import com.github.damontecres.wholphin.data.ServerRepository
+import com.github.damontecres.wholphin.services.CredentialAction
+import com.github.damontecres.wholphin.services.PlaybackNetworkGateway
 import com.github.damontecres.wholphin.services.SeerrApi
+import com.github.damontecres.wholphin.services.StreamSourcePolicy
 import com.github.damontecres.wholphin.services.WatchPartySocketTap
 import com.github.damontecres.wholphin.util.CoroutineContextApiClientFactory
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -99,6 +102,14 @@ object AppModule {
                 // TODO user agent, timeouts, logging, etc
             }.build()
 
+    /**
+     * The player's HTTP stack, and the app's only authenticated one.
+     *
+     * Every request through it carries the user's access token. The token is stripped from any
+     * request that is not going to the Jellyfin server itself — see [PlaybackNetworkGateway] and
+     * [StreamSourcePolicy]: a title playing from the personal stream server must not hand the
+     * streaming host, its proxy or its segments a credential to the library.
+     */
     @AuthOkHttpClient
     @Provides
     @Singleton
@@ -109,24 +120,34 @@ object AppModule {
         deviceInfo: DeviceInfo,
     ) = okHttpClient
         .newBuilder()
-        .addInterceptor {
-            val request = it.request()
-            val newRequest =
+        .addInterceptor { chain ->
+            val request = chain.request()
+            val key =
+                StreamSourcePolicy.credentialsFor(
+                    url = request.url.toString(),
+                    isWebSocket = false,
+                    header = "Authorization",
+                    streamBase = PlaybackNetworkGateway.streamBase.value,
+                    jellyfinBase = serverRepository.current.value?.server?.url?.trimEnd('/'),
+                )
+            val builder = request.newBuilder()
+            if (key == CredentialAction.Strip) {
+                builder.removeHeader("Authorization")
+            } else {
                 serverRepository.current.value?.user?.accessToken?.let { token ->
-                    request
-                        .newBuilder()
-                        .addHeader(
-                            "Authorization",
-                            AuthorizationHeaderBuilder.buildHeader(
-                                clientName = clientInfo.name,
-                                clientVersion = clientInfo.version,
-                                deviceId = deviceInfo.id,
-                                deviceName = deviceInfo.name,
-                                accessToken = token,
-                            ),
-                        ).build()
+                    builder.addHeader(
+                        "Authorization",
+                        AuthorizationHeaderBuilder.buildHeader(
+                            clientName = clientInfo.name,
+                            clientVersion = clientInfo.version,
+                            deviceId = deviceInfo.id,
+                            deviceName = deviceInfo.name,
+                            accessToken = token,
+                        ),
+                    )
                 }
-            it.proceed(newRequest ?: request)
+            }
+            chain.proceed(builder.build())
         }.build()
 
     @Provides
@@ -192,6 +213,11 @@ object AppModule {
     fun seerrApi(
         @StandardOkHttpClient okHttpClient: OkHttpClient,
     ) = SeerrApi(okHttpClient)
+
+    /** The personal stream server's address while one is on screen, for the player's network. */
+    @Provides
+    @Singleton
+    fun playbackNetworkGateway(): PlaybackNetworkGateway = PlaybackNetworkGateway
 
     @Provides
     @Singleton

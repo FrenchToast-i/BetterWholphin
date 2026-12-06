@@ -1280,6 +1280,25 @@ sealed interface AppPreference<Pref, T> {
                 summary = R.string.tmdb_api_key_summary,
             )
 
+        /**
+         * The personal stream server, used to play a requested title before Jellyfin has it.
+         *
+         * Local configuration like the TMDB key: the address never leaves the device except as a
+         * request to that address. The summary is fixed, so the address is not echoed back.
+         */
+        val StreamServerUrl =
+            AppStringPreference<AppPreferences>(
+                title = R.string.stream_server_url,
+                defaultValue = "",
+                getter = { it.interfacePreferences.streamServerUrl },
+                setter = { prefs, value ->
+                    prefs.updateInterfacePreferences {
+                        streamServerUrl = value.trim().trimEnd('/')
+                    }
+                },
+                summary = R.string.stream_server_url_summary,
+            )
+
         val QuickConnect =
             AppClickablePreference<AppPreferences>(
                 title = R.string.quick_connect,
@@ -1441,6 +1460,7 @@ val basicPreferences =
                         add(AppPreference.SeerrIntegration)
                     }
                     add(AppPreference.TmdbApiKey)
+                    add(AppPreference.StreamServerUrl)
                 },
         ),
         PreferenceGroup(

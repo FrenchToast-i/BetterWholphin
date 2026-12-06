@@ -11,8 +11,10 @@ import com.github.damontecres.wholphin.api.seerr.model.RequestPostRequest
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.DiscoverRating
+import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.RemoteTrailer
 import com.github.damontecres.wholphin.data.model.RequestStatus
+import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.data.model.SeerrPermission
 import com.github.damontecres.wholphin.data.model.Trailer
@@ -21,7 +23,9 @@ import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
+import com.github.damontecres.wholphin.services.jellyfinId
 import com.github.damontecres.wholphin.services.SeerrUserConfig
+import com.github.damontecres.wholphin.services.isInFlight
 import com.github.damontecres.wholphin.ui.equalsNotNull
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchDefault
@@ -40,15 +44,21 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
 import kotlin.coroutines.cancellation.CancellationException
+
+/** How often an in-flight request is re-read while its page is open. */
+private const val REQUEST_STATUS_POLL_MS = 15_000L
 
 @HiltViewModel(assistedFactory = DiscoverMovieViewModel.Factory::class)
 class DiscoverMovieViewModel
@@ -71,6 +81,8 @@ class DiscoverMovieViewModel
         private val _state = MutableStateFlow(DiscoverMovieState())
         val state: StateFlow<DiscoverMovieState> = _state
 
+        private var statusPoll: Job? = null
+
         val userConfig = seerrServerRepository.current.map { it?.config }
         val requestEnabled =
             seerrServerRepository.current.map { it?.requestMovieEnabled ?: false }
@@ -86,6 +98,7 @@ class DiscoverMovieViewModel
                 try {
                     val movie = seerrService.api.moviesApi.movieMovieIdGet(movieId = item.id)
                     _state.update { it.copy(movie = DataLoadingState.Success(movie)) }
+                    startStatusPolling(movie)
                     movie
                 } catch (ex: CancellationException) {
                     throw ex
@@ -105,6 +118,7 @@ class DiscoverMovieViewModel
                     backdropService.submit(discoveredItem)
 
                     updateCanCancel()
+                    startStatusPolling(movie)
 
                     viewModelScope.launchIO {
                         val rating =
@@ -171,6 +185,67 @@ class DiscoverMovieViewModel
                         ?.requests,
                 )
             _state.update { it.copy(canCancelRequest = canCancel) }
+        }
+
+        /**
+         * Re-read the title while Seerr still reports it in flight, so the request chip turns
+         * into Play by itself the moment the download lands. The viewer is looking at exactly
+         * this page while that happens; a frozen "Pending" is the one moment it misleads.
+         */
+        private fun startStatusPolling(movie: MovieDetails) {
+            statusPoll?.cancel()
+            val availability = SeerrAvailability.from(movie.mediaInfo?.status)
+            if (availability == null || !availability.isInFlight) return
+            statusPoll =
+                viewModelScope.launchIO {
+                    while (isActive) {
+                        delay(REQUEST_STATUS_POLL_MS)
+                        val current = state.value.movie.successValue ?: return@launchIO
+                        val currentAvailability = SeerrAvailability.from(current.mediaInfo?.status)
+                        if (currentAvailability == null || !currentAvailability.isInFlight) {
+                            return@launchIO
+                        }
+                        try {
+                            val refreshed = seerrService.api.moviesApi.movieMovieIdGet(movieId = item.id)
+                            if (SeerrAvailability.from(refreshed.mediaInfo?.status) != currentAvailability) {
+                                _state.update { it.copy(movie = DataLoadingState.Success(refreshed)) }
+                                updateCanCancel()
+                            }
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            Timber.w("Could not refresh request state: %s", ex.javaClass.simpleName)
+                        }
+                    }
+                }
+        }
+
+        /** Stops the request poll while the page is not on screen. */
+        fun stopStatusPolling() {
+            statusPoll?.cancel()
+        }
+
+        /**
+         * Starts the title rather than opening its page. The request button asked for this film,
+         * so once Seerr reports the download is here the next press should show it.
+         */
+        fun play(mediaInfo: MediaInfo?) {
+            viewModelScope.launchIO {
+                val id = mediaInfo?.jellyfinId
+                if (id == null) {
+                    showToast(context, "No Jellyfin ID found")
+                    return@launchIO
+                }
+                try {
+                    val item = BaseItem(api.userLibraryApi.getItem(itemId = id).content)
+                    navigationManager.navigateTo(Destination.Playback(item.id, item.resumeMs))
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.e(ex, "Error starting requested movie")
+                    showToast(context, "An error occurred")
+                }
+            }
         }
 
         fun navigateTo(destination: Destination) {

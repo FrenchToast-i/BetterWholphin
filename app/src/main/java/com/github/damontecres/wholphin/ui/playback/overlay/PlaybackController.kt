@@ -39,6 +39,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.WatchParty
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.detail.livetv.LiveBadge
 import com.github.damontecres.wholphin.ui.formatTime
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
@@ -74,6 +75,9 @@ fun PlaybackController(
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     watchParty: WatchParty? = null,
     onWatchPartyClick: () -> Unit = {},
+    isLive: Boolean = false,
+    showGames: Boolean = false,
+    onShowGames: () -> Unit = {},
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -100,6 +104,9 @@ fun PlaybackController(
             onSleepTimerClick = onSleepTimerClick,
             watchParty = watchParty,
             onWatchPartyClick = onWatchPartyClick,
+            isLive = isLive,
+            showGames = showGames,
+            onShowGames = onShowGames,
             modifier = Modifier,
         )
         when (nextState) {
@@ -167,6 +174,9 @@ fun Controller(
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     watchParty: WatchParty? = null,
     onWatchPartyClick: () -> Unit = {},
+    isLive: Boolean = false,
+    showGames: Boolean = false,
+    onShowGames: () -> Unit = {},
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     val verticalOffset by animateDpAsState(
@@ -233,7 +243,12 @@ fun Controller(
                     }
                 }
                 val party = watchParty
-                if (party != null) {
+                if (isLive) {
+                    // "Ends at 11:20" is a file's sentence. A channel's end time belongs to the
+                    // programme, and the readout here is what tells the sofa the picture is on
+                    // the air rather than an hour into a recording.
+                    LiveBadge(modifier = Modifier.padding(end = 32.dp))
+                } else if (party != null) {
                     // A party replaces the end-time readout rather than sitting beside it: the
                     // header row has one spare slot, and "who is in this with me" is the more
                     // useful fact while the room controls the transport. It is also the way back
@@ -289,6 +304,9 @@ fun Controller(
             onClickPlaybackDialogType = onClickPlaybackDialogType,
             sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
             onSleepTimerClick = onSleepTimerClick,
+            isLive = isLive,
+            showGames = showGames,
+            onShowGames = onShowGames,
         )
     }
 }

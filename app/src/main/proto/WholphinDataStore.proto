@@ -247,6 +247,9 @@ message InterfacePreferences {
   // that can actually be finished. Values above 1440 mean after midnight (1470 = 00:30). Zero is
   // "unset" and resolves to the 23:30 default so existing stores do not read as midnight.
   int32 bedtime_minutes = 21;
+  // Base URL of the household's personal stream server, used to play a requested title while
+  // Jellyfin is still fetching it. Stored only on this device; blank means the feature is off.
+  string stream_server_url = 22;
 }
 
 message AdvancedPreferences {

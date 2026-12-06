@@ -7,6 +7,8 @@ import com.github.damontecres.wholphin.data.model.TmdbRequestStatus
 import com.github.damontecres.wholphin.data.model.TmdbRequestUiState
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.TmdbItem
+import com.github.damontecres.wholphin.services.StreamResult
+import com.github.damontecres.wholphin.services.StreamServerService
 import com.github.damontecres.wholphin.services.TmdbRequestService
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
@@ -34,11 +36,15 @@ class TmdbRequestViewModel
     constructor(
         private val requestService: TmdbRequestService,
         private val navigationManager: NavigationManager,
+        private val streamServerService: StreamServerService,
     ) : ViewModel() {
         private val _state = MutableStateFlow(TmdbRequestUiState())
         val state: StateFlow<TmdbRequestUiState> = _state
 
         private var loadJob: Job? = null
+
+        /** The personal server's address, read once here it is needed rather than per poster. */
+        private var streamBase: String? = null
 
         /**
          * Read the server's answer for [item].
@@ -52,11 +58,12 @@ class TmdbRequestViewModel
             _state.value = TmdbRequestUiState(loading = true)
             loadJob =
                 viewModelScope.launchIO {
+                    streamBase = streamServerService.baseUrl()
                     try {
                         val status = requestService.status(item)
                         // A null status means Seerr is not configured; clearing the loading flag
                         // is what tells the dialog to draw exactly what it drew before.
-                        _state.value = TmdbRequestUiState(status = status)
+                        _state.value = TmdbRequestUiState(status = status, streamConfigured = streamBase != null)
                     } catch (ex: CancellationException) {
                         throw ex
                     } catch (ex: Exception) {
@@ -98,6 +105,54 @@ class TmdbRequestViewModel
                     }
                 }
             }
+        }
+
+        /**
+         * Play the title from the personal server while Jellyfin is still fetching it.
+         *
+         * Only the URLs and the headers they need cross from here to the player, best source
+         * first: the answer names where the server got the stream, and that is neither stored nor
+         * shown.
+         */
+        fun stream(
+            item: TmdbItem,
+            onPlayable: (sources: List<StreamResult.Playable.Source>) -> Unit,
+        ) {
+            if (_state.value.streaming) return
+            _state.update { it.copy(streaming = true, streamFailed = false) }
+            viewModelScope.launchIO {
+                when (val result = streamServerService.resolve(item)) {
+                    is StreamResult.Playable -> {
+                        _state.update { it.copy(streaming = false) }
+                        onPlayable(result.sources)
+                    }
+
+                    StreamResult.Unavailable ->
+                        _state.update { it.copy(streaming = false, streamFailed = true) }
+                }
+            }
+        }
+
+        /** Open the resolved stream in the player, which hands over to the library on its own. */
+        fun playStream(
+            sources: List<StreamResult.Playable.Source>,
+            item: TmdbItem,
+        ) {
+            val first = sources.firstOrNull() ?: return
+            navigationManager.navigateTo(
+                Destination.PlaybackStream(
+                    url = first.url,
+                    tmdbId = item.id,
+                    title = item.displayTitle,
+                    season = item.season,
+                    episode = item.episode,
+                    /** Only a title watched from its first frame can cross to the library copy. */
+                    followLibrary = item.season == null && item.episode == null,
+                    headers = first.headers.map { (name, value) -> "$name=$value" },
+                    fallbackUrls = sources.drop(1).map { it.url },
+                    handledUrls = sources.map { it.url },
+                ),
+            )
         }
 
         /** Open a title the server already has, in the library rather than in TMDB. */

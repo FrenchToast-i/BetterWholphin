@@ -59,10 +59,12 @@ import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.playback.AnalyticsState
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.CurrentPlayback
+import com.github.damontecres.wholphin.ui.playback.LiveGame
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.MediaSegmentDto
 import org.jellyfin.sdk.model.api.TrickplayInfo
+import java.util.UUID
 import kotlin.time.Duration
 
 /**
@@ -99,6 +101,13 @@ fun PlaybackOverlay(
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     watchParty: WatchParty? = null,
     onWatchPartyClick: () -> Unit = {},
+    games: List<LiveGame> = emptyList(),
+    currentChannelId: UUID? = null,
+    /** Set from outside when the player's Up key asks for the strip. */
+    gamesOpen: Boolean = false,
+    onGamesOpenChange: (Boolean) -> Unit = {},
+    onSelectGame: (LiveGame) -> Unit = {},
+    isLive: Boolean = false,
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     // Will be used for preview/trick play images
@@ -118,11 +127,25 @@ fun PlaybackOverlay(
 
     // This will be calculated after composition
     var controllerHeight by remember { mutableStateOf(0.dp) }
-    var state by remember(controllerViewState.controlsVisible) {
-        mutableStateOf(if (controllerViewState.controlsVisible) OverlayViewState.CONTROLLER else OverlayViewState.HIDDEN)
-    }
+    // The deck's place is not a copy of controlsVisible: chapters, the queue and the game strip
+    // are places inside the overlay, and coming back from one has to keep the transport on
+    // screen. It follows visibility in both directions instead of being reset by it.
+    var state by remember { mutableStateOf(OverlayViewState.HIDDEN) }
     val onChangeState = { newState: OverlayViewState ->
         state = newState
+    }
+    LaunchedEffect(controllerViewState.controlsVisible) {
+        if (!controllerViewState.controlsVisible) {
+            state = OverlayViewState.HIDDEN
+        } else if (state == OverlayViewState.HIDDEN) {
+            state = OverlayViewState.CONTROLLER
+        }
+    }
+    LaunchedEffect(gamesOpen) {
+        if (gamesOpen && games.isNotEmpty()) state = OverlayViewState.GAMES
+    }
+    LaunchedEffect(state) {
+        if (state != OverlayViewState.GAMES) onGamesOpenChange(false)
     }
 
     Box(
@@ -194,6 +217,9 @@ fun PlaybackOverlay(
                     PlaybackController(
                         item = item,
                         nextState = nextState,
+                        isLive = isLive,
+                        showGames = games.size > 1,
+                        onShowGames = { onChangeState(OverlayViewState.GAMES) },
                         player = player,
                         controllerViewState = controllerViewState,
                         showPlay = showPlay,
@@ -239,6 +265,23 @@ fun PlaybackOverlay(
                                     .fillMaxWidth(),
                         )
                     }
+                }
+
+                OverlayViewState.GAMES -> {
+                    GamesOverlay(
+                        games = games,
+                        currentChannelId = currentChannelId,
+                        onSelectGame = onSelectGame,
+                        // Back from the strip puts the transport away rather than back up: the
+                        // strip is reached from fullscreen, and a play button under a thumb that
+                        // was flipping games is a control nobody asked for.
+                        onClose = { controllerViewState.hideControls() },
+                        controllerViewState = controllerViewState,
+                        modifier =
+                            Modifier
+                                .padding(8.dp)
+                                .fillMaxWidth(),
+                    )
                 }
 
                 OverlayViewState.QUEUE -> {
@@ -382,4 +425,5 @@ enum class OverlayViewState {
     CONTROLLER,
     CHAPTERS,
     QUEUE,
+    GAMES,
 }

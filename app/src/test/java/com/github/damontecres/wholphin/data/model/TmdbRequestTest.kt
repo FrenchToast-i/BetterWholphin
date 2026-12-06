@@ -113,6 +113,93 @@ class TmdbRequestTest {
     }
 
     @Test
+    fun `a title in flight offers its stream instead of a dead request pill`() {
+        val state =
+            TmdbRequestUiState(
+                status = TmdbRequestStatus(SeerrAvailability.PROCESSING, canRequest = true, jellyfinItemId = null),
+                streamConfigured = true,
+            )
+        assertTrue(state.canPlayStream)
+        assertTrue(state.canStreamNow)
+        // Request is what Seerr is already doing; the stream is what the viewer can watch now.
+        assertFalse(state.canRequestNow)
+    }
+
+    @Test
+    fun `a pending request can be watched while it waits for approval`() {
+        val state =
+            TmdbRequestUiState(
+                status = TmdbRequestStatus(SeerrAvailability.PENDING, canRequest = true, jellyfinItemId = null),
+                streamConfigured = true,
+            )
+        assertTrue(state.canPlayStream)
+    }
+
+    @Test
+    fun `an unrequested title still streams rather than waiting for a request`() {
+        val state =
+            TmdbRequestUiState(
+                status = TmdbRequestStatus(SeerrAvailability.UNKNOWN, canRequest = true, jellyfinItemId = null),
+                streamConfigured = true,
+            )
+        assertTrue(state.canPlayStream)
+    }
+
+    @Test
+    fun `a title the viewer may not request is not streamed from here`() {
+        val state =
+            TmdbRequestUiState(
+                status = TmdbRequestStatus(SeerrAvailability.UNKNOWN, canRequest = false, jellyfinItemId = null),
+                streamConfigured = true,
+            )
+        assertFalse(state.canPlayStream)
+    }
+
+    @Test
+    fun `with no stream server the dialog is exactly as it was`() {
+        val state =
+            TmdbRequestUiState(
+                status = TmdbRequestStatus(SeerrAvailability.PROCESSING, canRequest = true, jellyfinItemId = null),
+            )
+        assertFalse(state.canPlayStream)
+    }
+
+    @Test
+    fun `a title already in the library opens there instead of streaming`() {
+        val state =
+            TmdbRequestUiState(
+                status = TmdbRequestStatus(SeerrAvailability.AVAILABLE, canRequest = true, jellyfinItemId = UUID.randomUUID()),
+                streamConfigured = true,
+            )
+        assertFalse(state.canPlayStream)
+        assertTrue(state.canOpenInLibrary)
+    }
+
+    @Test
+    fun `a stream that failed cannot be pressed again`() {
+        val state =
+            TmdbRequestUiState(
+                status = TmdbRequestStatus(SeerrAvailability.PROCESSING, canRequest = true, jellyfinItemId = null),
+                streamConfigured = true,
+                streamFailed = true,
+            )
+        assertTrue(state.canPlayStream)
+        assertFalse(state.canStreamNow)
+    }
+
+    @Test
+    fun `asking for a stream says so`() {
+        val state =
+            TmdbRequestUiState(
+                status = TmdbRequestStatus(SeerrAvailability.PROCESSING, canRequest = true, jellyfinItemId = null),
+                streamConfigured = true,
+                streaming = true,
+            )
+        assertEquals(TmdbRequestPhase.STREAMING, state.phase)
+        assertFalse(state.canStreamNow)
+    }
+
+    @Test
     fun `a failure before the status is known shows the failure and no action`() {
         val state = TmdbRequestUiState(failed = true)
         assertEquals(TmdbRequestPhase.FAILED, state.phase)
