@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -461,32 +462,41 @@ fun getDownloadUrl(
     debug: Boolean,
     supportedABIs: List<String> = Build.SUPPORTED_ABIS.toList(),
 ): String? {
-    val abiSuffix = supportedABIs.firstOrNull().let { if (it != null) "-$it" else "" }
     val releaseSuffix = if (debug) "-debug" else "-release"
+    val names = assets.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }
+    val debugAsset = names.firstOrNull { it == "$ASSET_NAME$releaseSuffix.apk" }
+    if (debug) return assets.find(debugAsset)?.url()
+
+    /*
+     * The release APKs are named `Wholphin-<abi>.apk`, with the universal build at `Wholphin.apk`.
+     * The device's own ABI is asked for first and falls back to the universal build, which runs
+     * everywhere; only then is an unmatched build offered, because the package installer refuses
+     * an APK without the device's native libraries.
+     *
+     * AAPT2 gives a build a single ABI when the APK carries one, so the split suffixes are the
+     * only ones this can match: the release's universal APK names every ABI (`arm64-v8a,
+     * armeabi-v7a`), which is not an asset name and never matched, and every device was told
+     * there was an update with no file to download.
+     */
     val preferredNames =
         buildList {
-            add("$ASSET_NAME${releaseSuffix}$abiSuffix.apk")
-            add("$ASSET_NAME$releaseSuffix.apk")
-            if (!debug) {
-                if (abiSuffix.isNotNullOrBlank()) {
-                    add("$ASSET_NAME$abiSuffix.apk")
-                }
-                add("$ASSET_NAME.apk")
-            }
+            supportedABIs.firstOrNull()?.takeIf { it.isNotNullOrBlank() }?.let { add("$ASSET_NAME-$it.apk") }
+            add("$ASSET_NAME.apk")
         }
-    var preferredAsset: JsonObject? = null
-    outer@ for (name in preferredNames) {
-        for (asset in assets) {
-            val assetName =
-                asset.jsonObject["name"]?.jsonPrimitive?.contentOrNull
-            if (name == assetName) {
-                preferredAsset = asset.jsonObject
-                break@outer
-            }
-        }
-    }
-    return preferredAsset
-        ?.get("browser_download_url")
-        ?.jsonPrimitive
-        ?.contentOrNull
+    // Older releases also carried `Wholphin-release.apk` and debug builds; the installable ones
+    // are the plain and split release names, so a version-suffixed build log or a debug APK is
+    // never chosen for a release install.
+    val plain = Regex("^$ASSET_NAME(-[a-z0-9_]+)?\\.apk$")
+    val lastResort = names.firstOrNull { plain.matches(it) && !it.contains("debug") }
+        ?: names.firstOrNull { plain.matches(it) }
+    return preferredNames.firstNotNullOfOrNull { name -> assets.find(name)?.url() }
+        ?: assets.find(lastResort)?.url()
 }
+
+/** The download URL of an asset, or null when the release has none. */
+private fun JsonElement?.url(): String? = this?.jsonObject?.get("browser_download_url")?.jsonPrimitive?.contentOrNull
+
+private fun JsonArray.find(name: String?): JsonElement? =
+    name?.let { wanted ->
+        firstOrNull { asset -> asset.jsonObject["name"]?.jsonPrimitive?.contentOrNull == wanted }
+    }

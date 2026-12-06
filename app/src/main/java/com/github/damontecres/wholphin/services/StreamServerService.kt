@@ -14,8 +14,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.serialization.json.JsonArray
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
@@ -142,11 +142,18 @@ class StreamServerService
         /**
          * The address inside a `url` field, or null when there is not one.
          *
-         * The server hands out its `url` fields as base64 of `[url, requestHeaders]`, and older
-         * ones as a plain address. Only the first element is read here; the headers are taken
-         * from the `token` field so the household keeps that field authoritative.
+         * A `url` field is either base64 of `[url, requestHeaders]` or a plain address, and a
+         * real answer mixes the two: the base64 entries are the sources with headers, the plain
+         * ones are the ones that need none. A field that is not base64 is its own address; one
+         * that is, but decodes to something that is not a pair, is dropped. Only the first
+         * element is read here; the headers are taken from the `token` field so the household
+         * keeps that field authoritative.
          */
-        internal fun resolvedAddress(raw: String): String? = decodeUrlField(raw)?.first
+        internal fun resolvedAddress(raw: String): String? {
+            val trimmed = raw.trim()
+            if (trimmed.toHttpUrlOrNull() != null) return trimmed
+            return decodeUrlField(trimmed)?.first
+        }
 
         /**
          * The base64-of-JSON form of a `url` field, if that is what this is.
@@ -155,11 +162,24 @@ class StreamServerService
          * free-form header map whose values are not ours to interpret.
          */
         private fun decodeUrlField(raw: String): Pair<String, List<Pair<String, String>>>? {
-            val bytes = runCatching { Base64.getDecoder().decode(raw.trim()) }.getOrNull() ?: return null
+            val bytes = decodeFlavours(raw) ?: return null
             val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull() ?: return null
             val array = runCatching { Json.parseToJsonElement(text) as? JsonArray }.getOrNull() ?: return null
             val url = (array.getOrNull(0) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
             return url?.let { it to emptyList() }
+        }
+
+        /**
+         * The field's bytes, whichever base64 alphabet and padding the server wrote it with.
+         *
+         * Real answers use both: the standard alphabet without padding on some entries, the
+         * url-safe one elsewhere (`-` and `_`). The standard decoder refuses both of those, and a
+         * refused field is a source silently dropped, including the server's best one.
+         */
+        private fun decodeFlavours(raw: String): ByteArray? {
+            val unpadded = raw.trim().trimEnd('=')
+            return runCatching { Base64.getDecoder().decode(unpadded) }.getOrNull()
+                ?: runCatching { Base64.getUrlDecoder().decode(unpadded) }.getOrNull()
         }
 
         /**
@@ -176,24 +196,27 @@ class StreamServerService
         /**
          * Turn the server's answer into a URL the television can open.
          *
-         * A stream the server serves itself is already that URL. One it asks the client to relay
-         * goes through `/api/proxy`: that is how a stream's required headers are supplied and how
-         * segment and key URLs inside an HLS playlist keep naming the stream server rather than
-         * the source, so the player never talks to anything the household did not configure.
+         * Whatever the entry names is played through the server's `/api/proxy`. The answer mixes
+         * the server's own addresses with the ones it found elsewhere, and the ones it serves
+         * itself still carry a play token in the query string: the player asks for the address as
+         * given, so a token-bound playlist opened directly is refused. The proxy is the single
+         * door that applies the required headers and rewrites segment and key URLs to keep naming
+         * the stream server, so the player never talks to anything the household did not
+         * configure. A server that omits the scheme gets plain http, like the base address.
          */
         internal fun playableUrl(
             base: String,
             stream: String,
         ): String {
             val local = StreamSourcePolicy.normalize(base) ?: return stream
-            val direct = stream.trim().toHttpUrlOrNull() ?: return stream
-            val localUrl = local.toHttpUrlOrNull() ?: return stream
-            val sameHost = direct.host.equals(localUrl.host, ignoreCase = true) && direct.port == localUrl.port
-            return if (sameHost) {
-                direct.toString()
-            } else {
-                "$local/api/proxy?url=${URLEncoder.encode(direct.toString(), "UTF-8")}"
-            }
+            val withScheme =
+                if (stream.trim().startsWith("http://", true) || stream.trim().startsWith("https://", true)) {
+                    stream.trim()
+                } else {
+                    "http://${stream.trim()}"
+                }
+            withScheme.toHttpUrlOrNull() ?: return stream
+            return "$local/api/proxy?url=${URLEncoder.encode(withScheme, "UTF-8")}"
         }
     }
 

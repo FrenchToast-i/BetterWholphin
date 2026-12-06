@@ -77,6 +77,25 @@ class StreamServerServiceTest {
         assertEquals(emptyList<Pair<String, String>>(), service.resolved(service.playable(decoded.entries).first())?.headers)
     }
 
+    /**
+     * A real answer mixes the two shapes: most `url` fields are plain addresses with a play token
+     * in the query string, and only a few are base64. Reading plain fields as undecodable dropped
+     * nine of fourteen sources, including the first, so the dialog offered nothing to play.
+     */
+    @Test
+    fun `plain address fields are addresses and base64 fields are decoded`() {
+        val json =
+            answer(
+                """{"url":"https://pp.example/play/aaa?token=t1","type":"hls"}""",
+                entry("https://cdn.example/b64.m3u8"),
+            )
+        val decoded = service.answerFormat.decodeFromString<StreamResponse>(json)
+        assertEquals(
+            listOf("https://pp.example/play/aaa?token=t1", "https://cdn.example/b64.m3u8"),
+            service.playable(decoded.entries).mapNotNull { service.resolvedAddress(it.url!!) },
+        )
+    }
+
     @Test
     fun `an entry with no usable address is skipped`() {
         val json =
@@ -128,16 +147,24 @@ class StreamServerServiceTest {
         assertEquals("$base/api/hls/old/master.m3u8", service.resolved(service.playable(decoded.entries).first())?.url)
     }
 
-    /** A stream the server hosts itself is opened as it is; anything else goes through the proxy. */
+    /**
+     * Every source is opened through the server's proxy. The server's own addresses still carry a
+     * play token, and a token-bound playlist fetched without the server's User-Agent is refused,
+     * so opening own-host playlists directly was a source that always failed.
+     */
     @Test
-    fun `a local stream is direct and a remote one is proxied`() {
+    fun `every source goes through the proxy, and a bare address gains http`() {
         assertEquals(
-            "$base/api/hls/aaa/master.m3u8",
+            "$base/api/proxy?url=${java.net.URLEncoder.encode("$base/api/hls/aaa/master.m3u8", "UTF-8")}",
             service.playableUrl(base, "$base/api/hls/aaa/master.m3u8"),
         )
         assertEquals(
             "$base/api/proxy?url=https%3A%2F%2Fcdn.example%2Fx.m3u8",
             service.playableUrl(base, "https://cdn.example/x.m3u8"),
+        )
+        assertEquals(
+            "$base/api/proxy?url=http%3A%2F%2Ffiles.example%2Fmovie.mp4",
+            service.playableUrl(base, "files.example/movie.mp4"),
         )
     }
 

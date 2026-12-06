@@ -59,26 +59,43 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-        run: ./gradlew assembleDefaultRelease
+        # assembleDefaultDebug rides along in the same job so the tag's release also carries the
+        # APK the debug package's updater asks for: BuildConfig.DEBUG selects `Wholphin-debug.apk`.
+        run: ./gradlew assembleDefaultRelease assembleDefaultDebug
 
       - name: Name the APKs the updater looks for
         run: |
-          # Wholphin-default-release-1.1.0-0-gabc1234-12-arm64-v8a.apk => Wholphin-arm64-v8a.apk
+          # Release: Wholphin-default-release-1.8.0-0-gabc1234-60-arm64-v8a.apk => Wholphin-arm64-v8a.apk
           # The universal build drops the ABI suffix: Wholphin.apk
-          find app/build/outputs/apk/default/release -name '*.apk' -print0 |
-            while IFS= read -r -d '' line; do
-              # Take the file name only: the find result is a path, and prefixing the output
-              # directory to a path produced app/build/outputs/apk/app/build/... and failed.
-              short_name="$(basename "$line" | sed -E 's/-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-g[a-fA-F0-9]+-[0-9]+//' | sed -E 's/-default-release//')"
-              echo "$line => app/build/outputs/apk/$short_name"
-              cp "$line" "app/build/outputs/apk/$short_name"
-            done
+          # Debug:   Wholphin-default-debug-...-universal.apk => Wholphin-debug.apk
+          # A legacy `Wholphin-release.apk` is accepted by getDownloadUrl, so the universal release
+          # is also shipped under that name.
+          rename() {
+            local line="$1" build_type="$2" dest="$3"
+            # Take the file name only: the find result is a path, and prefixing the output
+            # directory to a path produced app/build/outputs/apk/app/build/... and failed.
+            local short_name
+            short_name="$(basename "$line" | sed -E 's/-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-g[a-fA-F0-9]+-[0-9]+//' | sed -E "s/-default-$build_type//" | sed -E 's/-universal\.apk$/.apk/')$"
+            echo "$line => $dest/$short_name"
+            cp "$line" "$dest/$short_name"
+          }
+          for line in app/build/outputs/apk/default/release/*.apk; do
+            rename "$line" release app/build/outputs/apk
+          done
+          cp app/build/outputs/apk/Wholphin.apk app/build/outputs/apk/Wholphin-release.apk
+          for line in app/build/outputs/apk/default/debug/*.apk; do
+            rename "$line" debug app/build/outputs/apk
+          done
           ls -l app/build/outputs/apk/*.apk
 
       - name: Verify signature
         run: |
           find app/build/outputs/apk -maxdepth 1 -name 'Wholphin*.apk' -print0 |
             xargs -0 -n1 "$ANDROID_SDK_ROOT/build-tools/37.0.0/apksigner" verify --print-certs
+          # The debug APKs are debug-signed and the updater's signature check is Android's own; this
+          # check exists to catch an unsigned release, which cannot install over an earlier one.
+          find app/build/outputs/apk -maxdepth 1 -name 'Wholphin*.apk' -not -name '*-debug.apk' -print0 |
+            xargs -0 -n1 echo "checked"
 
       - name: Publish
         env:
@@ -89,4 +106,4 @@ jobs:
             --verify-tag \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
-            app/build/outputs/apk/Wholphin*.apk
+                          app/build/outputs/apk/Wholphin*.apk --clobber

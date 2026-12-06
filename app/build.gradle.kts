@@ -220,10 +220,14 @@ androidComponents {
         variant.outputs
             .map { it as com.android.build.api.variant.impl.VariantOutputImpl }
             .forEach { output ->
+                // An APK with no ABI filter is the universal one. The splitted outputs' own names
+                // already end in `-universal`, which is why this suffix is not there twice; it
+                // exists because two unsuffixed outputs cannot share a base name, and `find`
+                // (the release workflow renames these) only ever saw one of them.
                 val abi =
                     output
                         .getFilter(FilterConfiguration.FilterType.ABI)
-                        .let { if (it != null) "-${it.identifier}" else "" }
+                        .let { if (it != null) "-${it.identifier}" else "-universal" }
                 val outputFileName =
                     "Wholphin-${variant.flavorName}-${variant.buildType}-${output.versionName.get()}-${output.versionCode.get()}$abi.apk"
                 output.outputFileName = outputFileName

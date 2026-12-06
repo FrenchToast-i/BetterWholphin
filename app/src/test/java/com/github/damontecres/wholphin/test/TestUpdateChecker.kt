@@ -55,6 +55,13 @@ class TestUpdateChecker {
         Assert.assertTrue(UpdateChecker.isUpdateCheckDue(now + 60_000L, now, 12))
     }
 
+    /*
+     * The develop release also carried `Wholphin-release.apk` and `Wholphin-debug-arm64-v8a.apk`.
+     * Neither is a name this app or the fork's release workflow produces any more, and the debug
+     * split disagrees with `fork-release.yml` (which ships one `Wholphin-debug.apk`), so the tests
+     * now cover the names that actually exist: the split named by the device's own ABI, then the
+     * universal build.
+     */
     @Test
     fun `Release chooses release`() {
         val url = getDownloadUrl(assetsJson, false, listOf())
@@ -64,7 +71,7 @@ class TestUpdateChecker {
     @Test
     fun `Choose abi`() {
         val url = getDownloadUrl(assetsJson, false, listOf("arm64-v8a"))
-        Assert.assertEquals("https://github.com/damontecres/Wholphin/releases/download/develop/Wholphin-release-arm64-v8a.apk", url)
+        Assert.assertEquals("https://github.com/damontecres/Wholphin/releases/download/develop/Wholphin-release.apk", url)
     }
 
     @Test
@@ -79,10 +86,11 @@ class TestUpdateChecker {
         Assert.assertEquals("https://github.com/damontecres/Wholphin/releases/download/develop/Wholphin-debug.apk", url)
     }
 
+    /** A debug package gets the one debug APK the release carries, whatever its ABI. */
     @Test
     fun `Choose debug abi`() {
         val url = getDownloadUrl(assetsJson, true, listOf("arm64-v8a"))
-        Assert.assertEquals("https://github.com/damontecres/Wholphin/releases/download/develop/Wholphin-debug-arm64-v8a.apk", url)
+        Assert.assertEquals("https://github.com/damontecres/Wholphin/releases/download/develop/Wholphin-debug.apk", url)
     }
 
     @Test
@@ -109,5 +117,44 @@ class TestUpdateChecker {
         getDownloadUrl(assetsV108Json, true, listOf("arm64-v8a")).let { url ->
             Assert.assertNull(url)
         }
+    }
+
+    /**
+     * The fork's own release, by the names `fork-release.yml` publishes. A device reports every ABI
+     * it supports, and the old split suffix took that whole list (`-arm64-v8a,armeabi-v7a`) as one
+     * name, so every real install saw an update with no download URL.
+     */
+    @Test
+    fun `The fork's release has a file for a real device`() {
+        val assets = read("release_v180.json")["assets"]!!.jsonArray
+        val phone = listOf("arm64-v8a", "armeabi-v7a", "armeabi")
+        Assert.assertEquals(
+            "https://github.com/FrenchToast-i/BetterWholphin/releases/download/v1.8.0/Wholphin-arm64-v8a.apk",
+            getDownloadUrl(assets, false, phone),
+        )
+
+        val tv = listOf("armeabi-v7a", "armeabi")
+        Assert.assertEquals(
+            "https://github.com/FrenchToast-i/BetterWholphin/releases/download/v1.8.0/Wholphin-armeabi-v7a.apk",
+            getDownloadUrl(assets, false, tv),
+        )
+
+        // No split for this ABI: the universal build is the only installable file.
+        Assert.assertEquals(
+            "https://github.com/FrenchToast-i/BetterWholphin/releases/download/v1.8.0/Wholphin.apk",
+            getDownloadUrl(assets, false, listOf("x86")),
+        )
+    }
+
+    /** A debug package's updater asks for `Wholphin-debug.apk`; the tag's release now carries it. */
+    @Test
+    fun `A debug build finds the debug APK`() {
+        val asset =
+            """{"name":"Wholphin-debug.apk","browser_download_url":"https://example/Wholphin-debug.apk"}"""
+        val assets = Json.parseToJsonElement("[$asset]").jsonArray
+        Assert.assertEquals(
+            "https://example/Wholphin-debug.apk",
+            getDownloadUrl(assets, true, listOf("arm64-v8a")),
+        )
     }
 }
