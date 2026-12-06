@@ -75,7 +75,9 @@ jobs:
             # Take the file name only: the find result is a path, and prefixing the output
             # directory to a path produced app/build/outputs/apk/app/build/... and failed.
             local short_name
-            short_name="$(basename "$line" | sed -E 's/-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-g[a-fA-F0-9]+-[0-9]+//' | sed -E "s/-default-$build_type//" | sed -E 's/-universal\.apk$/.apk/')$"
+            # No `$` after the closing quote: it was copied out of the sed pattern here, and every
+            # output ended up named `Wholphin-<abi>.apk$`.
+            short_name="$(basename "$line" | sed -E 's/-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-g[a-fA-F0-9]+-[0-9]+//' | sed -E "s/-default-$build_type//" | sed -E 's/-universal\.apk$/.apk/')"
             echo "$line => $dest/$short_name"
             cp "$line" "$dest/$short_name"
           }
