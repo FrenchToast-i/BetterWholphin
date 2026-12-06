@@ -77,6 +77,12 @@ class PlaybackKeyHandler(
                     seekBy(-seekBack)
                 } else if (skipWithLeftRight && isSkipForward(it)) {
                     seekBy(seekForward)
+                } else if (it.key == Key.DirectionDown) {
+                    // With no controls on screen the seek bar is not there to be pressed, so Down
+                    // was the one direction that hid the controls instead of showing them. It is
+                    // the press a viewer makes to *find* the transport, so it reveals them, and a
+                    // press after that acts on the seek bar. Left/Right keep the quick skip.
+                    controllerViewState.showControls()
                 } else if (isEnterKey(it) && isDpadSeekVisible()) {
                     // If d-pad seek bar is visible, hide it
                     clearSkipIndicator.invoke()

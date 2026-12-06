@@ -372,8 +372,12 @@ fun <T : CardGridItem> CardGrid(
                                                 onClickItem.invoke(index, item)
                                             }
                                         },
+                                        // Hold OK for an item's menu. A grid is the one place a
+                                        // viewer browses many titles from the sofa, and it had this
+                                        // press wired up while nothing in the card row did.
                                         onLongClick = {
                                             if (item != null) {
+                                                focusedIndex = index
                                                 onLongClickItem.invoke(index, item)
                                             }
                                         },

@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.nav
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,10 +26,18 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -54,6 +63,7 @@ import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.glassCapsule
 import com.github.damontecres.wholphin.ui.util.LocalClock
+import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.splitClockFace
 
 private val BarPillShape = RoundedCornerShape(percent = 50)
@@ -131,6 +141,13 @@ fun GlassTopBar(
     onSearchClick: () -> Unit,
     onPlaySomethingClick: () -> Unit,
     onTonightClick: () -> Unit,
+    /**
+     * Leaves the bar for the page the current pill belongs to. A pill for the page you are already
+     * on cannot navigate anywhere, and every destination press resets the back stack to Home first,
+     * so without this a repeated press rebuilds the same page instead of letting the viewer back
+     * into its content.
+     */
+    onCurrentClick: () -> Unit = {},
     /** The shrunken Live TV bar: same controls, less vertical room for the schedule. */
     miniBar: Boolean = false,
     modifier: Modifier = Modifier,
@@ -154,7 +171,10 @@ fun GlassTopBar(
                         key = "now_playing",
                         label = nowPlayingTitle ?: stringResource(R.string.now_playing),
                         selected = selectedIndex == NOW_PLAYING_INDEX,
-                        onClick = onNowPlayingClick,
+                        // A second press on the page you are on goes back into it.
+                        onClick = {
+                            if (selectedIndex == NOW_PLAYING_INDEX) onCurrentClick() else onNowPlayingClick()
+                        },
                     ),
                 )
             }
@@ -168,7 +188,9 @@ fun GlassTopBar(
                         key = "library_$index",
                         label = item.name(context),
                         selected = selectedIndex == index,
-                        onClick = { onSelect(index, item) },
+                        onClick = {
+                            if (selectedIndex == index) onCurrentClick() else onSelect(index, item)
+                        },
                     ),
                 )
             }
@@ -195,6 +217,26 @@ fun GlassTopBar(
                         )
                     }
                 }
+            }
+        }
+
+    // Where the row is entered, wraps and falls back to. A pill's own requester is per index so
+    // the current destination can be named without sharing its geometry with anything else.
+    val pillFocusRequesters = remember(barItems.size) { List(barItems.size) { FocusRequester() } }
+    val leftEdgeFocusRequester = remember { FocusRequester() }
+    val rightEdgeFocusRequester = remember { FocusRequester() }
+    fun Modifier.wrapBarEdge(at: BarEdge): Modifier =
+        onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) {
+                false
+            } else {
+                val direction = event.focusDirection()
+                val target = direction?.let { barWrapTarget(at, it) }
+                // Consume only if the far end took focus: the profile or the gear can be
+                // switched off, and a swallowed key at that edge would read as a dead remote.
+                target != null &&
+                    (if (target == BarEdge.Left) leftEdgeFocusRequester else rightEdgeFocusRequester)
+                        .tryRequestFocus("bar wrap to $target")
             }
         }
 
@@ -286,12 +328,44 @@ fun GlassTopBar(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().height(barHeight),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(barHeight)
+                    // One group, entered at the current destination's pill, so Up from a page
+                    // lands on the page's own label rather than on whichever capsule happened to
+                    // sit above the last focused control.
+                    .focusGroup()
+                    .focusProperties {
+                        onEnter =
+                            enter@{
+                                // Down never means the bar: every bar control sits above the
+                                // page, so a Down aimed at it is the viewer heading for content.
+                                if (requestedFocusDirection == FocusDirection.Down) return@enter
+                                val pill = barEntryPill(selectedIndex, barItems.size)
+                                val pillFocus = pill?.let { pillFocusRequesters.getOrNull(it) }
+                                if (pillFocus?.tryRequestFocus("bar enter") != true) {
+                                    // A page outside the capsule (Settings, Search) has no pill:
+                                    // Settings lands on the lit gear, everything else on the
+                                    // leftmost control.
+                                    val edge = barEntryEdge(selectedIndex)
+                                    val requester =
+                                        if (edge == BarEdge.Left) leftEdgeFocusRequester else rightEdgeFocusRequester
+                                    requester.tryRequestFocus("bar enter $edge")
+                                }
+                            }
+                    },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(barGap),
         ) {
             if (showProfile) {
-                GlassCapsule(modifier = Modifier.size(pillHeight)) {
+                GlassCapsule(
+                    modifier =
+                        Modifier
+                            .size(pillHeight)
+                            .focusRequester(leftEdgeFocusRequester)
+                            .wrapBarEdge(BarEdge.Left),
+                ) {
                     ProfileButton(
                         user = user,
                         imageUrl = userImageUrl,
@@ -319,13 +393,14 @@ fun GlassTopBar(
                         horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        items(barItems, key = { it.key }) { item ->
+                        itemsIndexed(barItems, key = { _, item -> item.key }) { index, item ->
                             BarPill(
                                 label = item.label,
                                 selected = item.selected,
                                 onClick = item.onClick,
                                 padding = if (compact) 10.dp else GlassTokens.pillPadding,
                                 compact = compact,
+                                modifier = Modifier.focusRequester(pillFocusRequesters[index]),
                             )
                         }
                     }
@@ -440,7 +515,13 @@ fun GlassTopBar(
                 }
             }
             if (showSettings) {
-                GlassCapsule(modifier = Modifier.size(pillHeight)) {
+                GlassCapsule(
+                    modifier =
+                        Modifier
+                            .size(pillHeight)
+                            .focusRequester(rightEdgeFocusRequester)
+                            .wrapBarEdge(BarEdge.Right),
+                ) {
                     IconPill(
                         icon = Icons.Default.Settings,
                         description = stringResource(R.string.settings),
@@ -602,6 +683,7 @@ private fun BarPill(
     onClick: () -> Unit,
     padding: Dp,
     compact: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val style =
         when {
@@ -615,7 +697,7 @@ private fun BarPill(
         // Fills the capsule's inner height rather than sitting at a size of its own, so the
         // selected tab occupies the full inset band and reads as the current page rather than as a
         // label that happens to be lit.
-        modifier = Modifier.fillMaxHeight(),
+        modifier = modifier.fillMaxHeight(),
         shape = ClickableSurfaceDefaults.shape(shape = BarPillShape),
         colors = BarColors(selected = selected),
         // The selected tab is already white, so focus cannot be signalled by light alone: it gains

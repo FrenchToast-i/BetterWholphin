@@ -46,6 +46,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -353,7 +356,44 @@ fun NavDrawer(
     val context = LocalContext.current
     val density = LocalDensity.current
 
+    // The requesters the classic drawer shares between its phases, kept apart on purpose: one
+    // requester on both the item of the current page and its Back handler made the item's geometry
+    // ambiguous, and arrows then skipped the destination you were already on.
     val focusRequester = remember { FocusRequester() }
+    val currentItemFocusRequester = remember { FocusRequester() }
+    val settingsFocusRequester = remember { FocusRequester() }
+    val profileFocusRequester = remember { FocusRequester() }
+    // The page's own content. Moving focus here is how the drawer is left: the sheet closes
+    // whenever focus leaves it, so this is both "go back into the page" and the Back press.
+    val contentFocusRequester = remember { FocusRequester() }
+    // Only consume the press if the other end actually took focus. A control the viewer has
+    // turned off (Settings hidden, profile hidden) has no requester attached, and swallowing the
+    // key then would leave the D-pad dead at that edge.
+    val wrapTo:
+        (DrawerStop) -> Boolean =
+        { stop ->
+            when (stop) {
+                DrawerStop.Settings -> settingsFocusRequester.tryRequestFocus("drawer wrap to settings")
+                DrawerStop.Profile -> profileFocusRequester.tryRequestFocus("drawer wrap to profile")
+            }
+        }
+    fun Modifier.wrapsDrawer(at: DrawerStop): Modifier =
+        onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) {
+                false
+            } else {
+                val direction = event.focusDirection()
+                val target = direction?.let { drawerWrapTarget(at, it) }
+                target != null && wrapTo(target)
+            }
+        }
+    // Leaving the drawer: land on the page's own content, which clicks the sheet shut everywhere
+    // (it closes whenever focus leaves it). A page with nothing focusable still gets the drawer
+    // closed, so Back is never a press that does nothing at all.
+    fun leaveDrawer() {
+        contentFocusRequester.tryRequestFocus("drawer leave")
+        drawerState.setValue(DrawerValue.Closed)
+    }
     val liquidGlass = LocalLiquidGlass.current
 
     // If the user presses back while on the home page, open the nav drawer, another back press will quit the app.
@@ -387,6 +427,13 @@ fun NavDrawer(
         enabled = !liquidGlass && moreExpanded && drawerState.currentValue == DrawerValue.Open,
     ) {
         viewModel.setShowMore(false)
+    }
+    // Back out of the drawer itself. Without this the press fell through to the page (popping it
+    // from under the open drawer) or, on Home, left the app entirely.
+    BackHandler(
+        enabled = !liquidGlass && drawerState.currentValue == DrawerValue.Open && !moreExpanded,
+    ) {
+        leaveDrawer()
     }
 
     if (liquidGlass) {
@@ -451,7 +498,12 @@ fun NavDrawer(
                                 SetupDestination.UserList(server),
                             )
                         },
-                        modifier = Modifier,
+                        // The profile is the bottom of the drawer's column: Up from it goes back
+                        // to the last item instead of being swallowed at the edge.
+                        modifier =
+                            Modifier
+                                .focusRequester(profileFocusRequester)
+                                .wrapsDrawer(DrawerStop.Profile),
                     )
                     AnimatedVisibility(
                         visible = serviceState.nowPlayingEnabled,
@@ -474,7 +526,7 @@ fun NavDrawer(
                                 Modifier
                                     .ifElse(
                                         selectedIndex == NOW_PLAYING_INDEX,
-                                        Modifier.focusRequester(focusRequester),
+                                        Modifier.focusRequester(currentItemFocusRequester),
                                     ),
                         )
                     }
@@ -486,12 +538,20 @@ fun NavDrawer(
                         modifier =
                             Modifier
                                 .focusGroup()
+                                .focusRequester(focusRequester)
                                 .focusProperties {
                                     onEnter = {
+                                        // Down from the page opens the drawer at the top of its
+                                        // list (Search). This is the direction the viewer moves
+                                        // in: Down used to land on the profile capsule pinned at
+                                        // the bottom, while Up started inside the list.
                                         if (requestedFocusDirection == FocusDirection.Down) {
-                                            searchFocusRequester.tryRequestFocus()
+                                            searchFocusRequester.tryRequestFocus("drawer top")
                                         } else {
-                                            focusRequester.tryRequestFocus()
+                                            // Up from the page starts on the destination it is on.
+                                            // If that page has no row of its own, nothing is
+                                            // requested and the nearest item answers instead.
+                                            currentItemFocusRequester.tryRequestFocus("drawer current")
                                         }
                                     }
                                 }.fillMaxHeight(),
@@ -510,10 +570,12 @@ fun NavDrawer(
                                 },
                                 modifier =
                                     Modifier
-                                        .focusRequester(searchFocusRequester)
                                         .ifElse(
                                             selectedIndex == SEARCH_INDEX,
-                                            Modifier.focusRequester(focusRequester),
+                                            Modifier.focusRequester(currentItemFocusRequester),
+                                        ).ifElse(
+                                            selectedIndex != SEARCH_INDEX,
+                                            Modifier.focusRequester(searchFocusRequester),
                                         ),
                             )
                         }
@@ -538,7 +600,7 @@ fun NavDrawer(
                                     Modifier
                                         .ifElse(
                                             selectedIndex == HOME_INDEX,
-                                            Modifier.focusRequester(focusRequester),
+                                            Modifier.focusRequester(currentItemFocusRequester),
                                         ),
                             )
                         }
@@ -557,7 +619,7 @@ fun NavDrawer(
                                     Modifier
                                         .ifElse(
                                             selectedIndex == index,
-                                            Modifier.focusRequester(focusRequester),
+                                            Modifier.focusRequester(currentItemFocusRequester),
                                         ),
                             )
                         }
@@ -578,7 +640,7 @@ fun NavDrawer(
                                         Modifier
                                             .ifElse(
                                                 selectedIndex == index,
-                                                Modifier.focusRequester(focusRequester),
+                                                Modifier.focusRequester(currentItemFocusRequester),
                                             ),
                                 )
                             }
@@ -610,7 +672,7 @@ fun NavDrawer(
                                         Modifier
                                             .ifElse(
                                                 selectedIndex == adjustedIndex,
-                                                Modifier.focusRequester(focusRequester),
+                                                Modifier.focusRequester(currentItemFocusRequester),
                                             ),
                                 )
                             }
@@ -630,7 +692,12 @@ fun NavDrawer(
                                         ),
                                     )
                                 },
-                                modifier = Modifier,
+                                // The last item: Down past it reaches the profile capsule,
+                                // wrapped around the bottom of the drawer.
+                                modifier =
+                                    Modifier
+                                        .focusRequester(settingsFocusRequester)
+                                        .wrapsDrawer(DrawerStop.Settings),
                             )
                         }
                     }
@@ -649,6 +716,7 @@ fun NavDrawer(
                 modifier =
                     Modifier
                         .fillMaxSize()
+                        .focusRequester(contentFocusRequester)
                         .offset {
                             offset
                         }.padding(start = closedDrawerWidth + 8.dp, end = 16.dp),
@@ -900,6 +968,10 @@ private fun GlassTopBarScaffold(
     val kidsPage = destination is Destination.Kids
     val fullBleed = liveTvGuide || kidsPage
     val compactTop = 56.dp
+    // Where a repeated press on the current page's pill sends focus. Entry into a page is left to
+    // the page itself (Home resumes its last row, a library its grid), so this is only the
+    // explicit "put me back in this page" request.
+    val contentFocusRequester = remember(destination) { FocusRequester() }
     Box(
         modifier =
             modifier
@@ -913,6 +985,7 @@ private fun GlassTopBarScaffold(
             modifier =
                 Modifier
                     .fillMaxSize()
+                    .focusRequester(contentFocusRequester)
                     .padding(
                         start = if (fullBleed) 0.dp else GlassTokens.screenInset,
                         end = if (fullBleed) 0.dp else GlassTokens.screenInset,
@@ -992,6 +1065,9 @@ private fun GlassTopBarScaffold(
                 viewModel.navigationManager.navigateToFromDrawer(Destination.Search())
             },
             onPlaySomethingClick = surpriseViewModel::playSomething,
+            // A page with nothing to name focus on (Settings, the empty states) leaves focus where
+            // it is; the alternative was reloading the page under the viewer's feet.
+            onCurrentClick = { contentFocusRequester.tryRequestFocus("current page") },
             miniBar = liveTvGuide,
             modifier =
                 Modifier

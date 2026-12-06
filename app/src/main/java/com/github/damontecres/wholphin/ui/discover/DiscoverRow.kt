@@ -112,7 +112,10 @@ fun DiscoverItemRow(
         modifier =
             modifier.focusProperties {
                 onEnter = {
-                    focusRequester.tryRequestFocus()
+                    // Resume on the card the viewer was on; see ItemRow.
+                    if (!firstFocus.tryRequestFocus("row resume")) {
+                        focusRequester.tryRequestFocus("row start")
+                    }
                 }
             },
     ) {
@@ -132,15 +135,13 @@ fun DiscoverItemRow(
             itemsIndexed(items) { index, item ->
                 val cardModifier =
                     remember(index, position) {
-                        if (index == position) {
-                            Modifier.focusRequester(firstFocus)
-                        } else {
-                            Modifier
-                        }.onFocusChanged {
-                            if (it.isFocused) {
-                                currentOnCardFocus.invoke(index)
+                        (if (index == position) Modifier.focusRequester(firstFocus) else Modifier)
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    position = index
+                                    currentOnCardFocus.invoke(index)
+                                }
                             }
-                        }
                     }
 
                 val onClick =

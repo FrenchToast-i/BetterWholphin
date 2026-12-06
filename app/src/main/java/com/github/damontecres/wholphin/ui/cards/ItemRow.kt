@@ -21,6 +21,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -74,7 +75,12 @@ fun <T> ItemRow(
         modifier =
             modifier.focusProperties {
                 onEnter = {
-                    focusRequester.tryRequestFocus()
+                    // Back to the card the viewer was on. Entering the row's group instead always
+                    // started at the shelf's first poster, so a resumed series twenty cards in
+                    // sent you to the left edge of the row on every return to it.
+                    if (!firstFocus.tryRequestFocus("row resume")) {
+                        focusRequester.tryRequestFocus("row start")
+                    }
                 }
             },
     ) {
@@ -102,11 +108,11 @@ fun <T> ItemRow(
             itemsIndexed(items) { index, item ->
                 val cardModifier =
                     remember(index, position) {
-                        if (index == position) {
-                            Modifier.focusRequester(firstFocus)
-                        } else {
-                            Modifier
-                        }
+                        (if (index == position) Modifier.focusRequester(firstFocus) else Modifier)
+                            // The row remembers where the viewer *went*, not only what they
+                            // pressed: browsing a shelf with arrows left the row's idea of the
+                            // position on the last clicked card.
+                            .onFocusChanged { if (it.isFocused) position = index }
                     }
 
                 val onClick =
@@ -137,11 +143,8 @@ fun <T> ItemRow(
                 item {
                     val cardModifier =
                         remember(items.size, position) {
-                            if (position == items.size) {
-                                Modifier.focusRequester(firstFocus)
-                            } else {
-                                Modifier
-                            }
+                            (if (position == items.size) Modifier.focusRequester(firstFocus) else Modifier)
+                                .onFocusChanged { if (it.isFocused) position = items.size }
                         }
                     viewMoreCardContent.invoke(cardModifier)
                 }
