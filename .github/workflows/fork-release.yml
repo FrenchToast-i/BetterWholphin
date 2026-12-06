@@ -114,7 +114,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ./gradlew assembleDefaultDebug
-          output="app/build/outputs/apk/default/debug/Wholphin-default-debug-universal.apk"
+          # The output also carries version name and code, so glob for the universal split.
           ls app/build/outputs/apk/default/debug/*.apk
+          output="$(ls app/build/outputs/apk/default/debug/*-universal.apk | head -1)"
           cp "$output" app/build/outputs/apk/Wholphin-debug.apk
           gh release upload "$GITHUB_REF_NAME" app/build/outputs/apk/Wholphin-debug.apk --clobber
