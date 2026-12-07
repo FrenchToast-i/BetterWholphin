@@ -14,13 +14,121 @@ import androidx.compose.ui.input.key.key
  * wraps to the control that actually sits past the edge.
  */
 
-/** The two ends of the bar's left-to-right row of controls. */
-enum class BarEdge {
-    /** The profile disc, furthest left. */
-    Left,
+/**
+ * One focusable stop along the glass bar, left to right: the profile disc, then every destination
+ * pill, then Tonight, Play something, Search, the clock (a readout, never focusable) and Settings.
+ *
+ * The bar is entered by arrows, so it has to know its own order. It used to rely on the focus
+ * tree's geometric search, which walks the tree in a different order: a Right from one destination
+ * skipped the capsule's other labels and jumped out to Tonight, then Today's did the same to
+ * Search. [BarStop] keeps the real order and the bar's key handler moves along it.
+ */
+sealed interface BarStop {
+    /** The profile disc, when it is switched on. */
+    data object Profile : BarStop
 
-    /** Settings, furthest right (the clock is a readout, not a control). */
-    Right,
+    /** The destination capsule's [index]th pill. */
+    data class Pill(
+        val index: Int,
+    ) : BarStop
+
+    /** The moon disc: Tonight. */
+    data object Tonight : BarStop
+
+    /** The shuffle disc: play something now. */
+    data object PlaySomething : BarStop
+
+    /** The magnifier disc. Hidden on Search and Settings, where it would not mean anything. */
+    data object Search : BarStop
+
+    /** The gear. */
+    data object Settings : BarStop
+}
+
+/** The stops the bar is currently drawing, in on-screen order. */
+fun barStops(
+    showProfile: Boolean,
+    pillCount: Int,
+    showTonight: Boolean,
+    showPlaySomething: Boolean,
+    showSearch: Boolean,
+    showSettings: Boolean,
+): List<BarStop> =
+    buildList {
+        if (showProfile) add(BarStop.Profile)
+        repeat(pillCount.coerceAtLeast(0)) { add(BarStop.Pill(it)) }
+        if (showTonight) add(BarStop.Tonight)
+        if (showPlaySomething) add(BarStop.PlaySomething)
+        if (showSearch) add(BarStop.Search)
+        if (showSettings) add(BarStop.Settings)
+    }
+
+/**
+ * Where a Left/Right press at [from] lands, wrapping at both ends.
+ *
+ * The ends wrap into each other because past the profile there is only the screen edge and past
+ * Settings only the far screen edge, which made them the easiest controls on the bar to lose. With
+ * one stop there is nowhere else to go and the press is left alone.
+ */
+fun barNeighbour(
+    stops: List<BarStop>,
+    from: Int,
+    direction: FocusDirection,
+): Int? {
+    if (stops.size < 2) return null
+    val step =
+        when (direction) {
+            FocusDirection.Left -> -1
+            FocusDirection.Right -> 1
+            else -> return null
+        }
+    return (from + step + stops.size) % stops.size
+}
+
+/**
+ * How many destination pills the bar draws.
+ *
+ * Counted separately from the labels because the entry target is an index into the pills, and the
+ * capsules around them (profile, the moon, the shuffle, search, the gear) are not pills. The
+ * capsule's pills can also be laid out by a scrolling list, which only composes the ones on
+ * screen; the count and the requested pill both come from this number, so they cannot drift.
+ */
+fun barPillCount(
+    showHome: Boolean,
+    nowPlaying: Boolean,
+    items: Int,
+    more: Boolean,
+    moreItems: Int,
+): Int = (if (showHome) 1 else 0) + (if (nowPlaying) 1 else 0) + items + (if (more) 1 else 0) + moreItems
+
+/**
+ * Where Up and Down leave the bar.
+ *
+ * Up is the top of the screen: there is nothing above the bar, so it stays where it is. Down is
+ * the page, always: every bar control sits above the content, so a Down aimed at the bar is the
+ * viewer heading for content.
+ */
+fun barVerticalLeaves(direction: FocusDirection): Boolean = direction == FocusDirection.Down
+
+/**
+ * The stop the bar enters at when focus comes up out of a page, or null when nothing on the bar
+ * can take it.
+ *
+ * The destination the viewer is on has the first claim: Up from a library belongs on that
+ * library's label, not on whichever control happened to sit above the last focused poster. Home
+ * and Now playing are pills at the start of the capsule, so they answer the same way a Settings
+ * page answers with the lit gear. A page with nothing of its own (Search) starts at the leftmost
+ * control.
+ */
+fun barEntryStop(
+    stops: List<BarStop>,
+    selectedIndex: Int,
+    pillCount: Int,
+): BarStop? {
+    if (stops.isEmpty()) return null
+    barEntryPill(selectedIndex, pillCount)?.let { return BarStop.Pill(it) }
+    if (selectedIndex == NO_INDEX && BarStop.Settings in stops) return BarStop.Settings
+    return stops.first()
 }
 
 /**
@@ -28,8 +136,9 @@ enum class BarEdge {
  * that needs arranging.
  *
  * Left and Right both end in nothing: past the profile there is only the screen edge, and past
- * Settings only the far screen edge, so the leftmost and rightmost controls were the easiest on
- * the bar to lose.
+ * Settings only the far screen edge. Kept for callers that only know which end they are on; the
+ * bar itself moves along [barStops] with [barNeighbour], because the profile and the gear can be
+ * switched off and the end is then a different control.
  */
 fun barWrapTarget(
     at: BarEdge,
@@ -40,6 +149,15 @@ fun barWrapTarget(
         at == BarEdge.Right && direction == FocusDirection.Left -> BarEdge.Left
         else -> null
     }
+
+/** One end of the bar's row. */
+enum class BarEdge {
+    /** The leftmost control. */
+    Left,
+
+    /** The rightmost control (the clock is a readout, not a control). */
+    Right,
+}
 
 /**
  * The destination pill the bar should be entered at when focus comes up out of a page.

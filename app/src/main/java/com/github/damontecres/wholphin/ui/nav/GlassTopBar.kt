@@ -63,8 +63,8 @@ import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.glassCapsule
 import com.github.damontecres.wholphin.ui.util.LocalClock
-import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.splitClockFace
+import timber.log.Timber
 
 private val BarPillShape = RoundedCornerShape(percent = 50)
 
@@ -220,23 +220,85 @@ fun GlassTopBar(
             }
         }
 
-    // Where the row is entered, wraps and falls back to. A pill's own requester is per index so
-    // the current destination can be named without sharing its geometry with anything else.
-    val pillFocusRequesters = remember(barItems.size) { List(barItems.size) { FocusRequester() } }
-    val leftEdgeFocusRequester = remember { FocusRequester() }
-    val rightEdgeFocusRequester = remember { FocusRequester() }
-    fun Modifier.wrapBarEdge(at: BarEdge): Modifier =
+    // The row as it is actually drawn, and one requester per stop. Arrows move along these stops
+    // instead of the focus tree's geometric search, which visits a capsule's pills in a different
+    // order: a Right from one destination skipped its neighbours and jumped to the next capsule.
+    // The pills get their own list too, because the scrolling capsule only composes the pills on
+    // screen, so the stop list and the capsule are counted from the same number.
+    val pillCount =
+        barPillCount(
+            showHome = showHome,
+            nowPlaying = nowPlayingEnabled && showNowPlaying,
+            items = items.count { it !is NavDrawerItem.Tonight },
+            more = moreItems.isNotEmpty(),
+            moreItems = if (moreExpanded) moreItems.count { it !is NavDrawerItem.Tonight } else 0,
+        )
+    val pillFocusRequesters = remember(pillCount) { List(pillCount) { FocusRequester() } }
+    val profileFocusRequester = remember { FocusRequester() }
+    val tonightFocusRequester = remember { FocusRequester() }
+    val playSomethingFocusRequester = remember { FocusRequester() }
+    val searchFocusRequester = remember { FocusRequester() }
+    val settingsFocusRequester = remember { FocusRequester() }
+    val stops =
+        barStops(
+            showProfile = showProfile,
+            pillCount = pillCount,
+            showTonight = showTonight,
+            showPlaySomething = showPlaySomething,
+            showSearch = showSearch,
+            showSettings = showSettings,
+        )
+    fun requesterFor(stop: BarStop): FocusRequester =
+        when (stop) {
+            BarStop.Profile -> profileFocusRequester
+            is BarStop.Pill -> pillFocusRequesters[stop.index]
+            BarStop.Tonight -> tonightFocusRequester
+            BarStop.PlaySomething -> playSomethingFocusRequester
+            BarStop.Search -> searchFocusRequester
+            BarStop.Settings -> settingsFocusRequester
+        }
+    fun focusStop(stop: BarStop?): Boolean {
+        if (stop == null) return false
+        val requester = requesterFor(stop)
+        return runCatching { requester.requestFocus() }.fold(
+            onSuccess = { true },
+            onFailure = { ex ->
+                // A pill outside the scrolling capsule's composed window has no node yet, so the
+                // viewer keeps their press rather than having it swallowed at a dead stop.
+                Timber.v(ex, "Bar request for %s had no node", stop)
+                false
+            },
+        )
+    }
+    val enterStop = barEntryStop(stops, selectedIndex, pillCount)
+
+    /**
+     * The bar's own arrow handling, attached to every stop.
+     *
+     * A key that moves along the row and cannot be honoured is still consumed: letting it fall
+     * through to the focus tree is exactly how a press at an end ends up on whatever capsule the
+     * tree finds next. Down is left for the page, and Up is consumed because there is nothing
+     * above the bar.
+     */
+    fun Modifier.barArrows(stop: BarStop): Modifier =
         onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) {
                 false
             } else {
-                val direction = event.focusDirection()
-                val target = direction?.let { barWrapTarget(at, it) }
-                // Consume only if the far end took focus: the profile or the gear can be
-                // switched off, and a swallowed key at that edge would read as a dead remote.
-                target != null &&
-                    (if (target == BarEdge.Left) leftEdgeFocusRequester else rightEdgeFocusRequester)
-                        .tryRequestFocus("bar wrap to $target")
+                when (val direction = event.focusDirection()) {
+                    FocusDirection.Left, FocusDirection.Right -> {
+                        val from = stops.indexOf(stop)
+                        if (from < 0) return@onPreviewKeyEvent false
+                        val target = barNeighbour(stops, from, direction)?.let(stops::get)
+                        // Only swallow the press when it actually moved: at a stop whose
+                        // neighbour is not on screen, falling through keeps the row usable.
+                        focusStop(target)
+                    }
+
+                    FocusDirection.Up -> true
+                    FocusDirection.Down -> false
+                    else -> false
+                }
             }
         }
 
@@ -341,17 +403,12 @@ fun GlassTopBar(
                             enter@{
                                 // Down never means the bar: every bar control sits above the
                                 // page, so a Down aimed at it is the viewer heading for content.
-                                if (requestedFocusDirection == FocusDirection.Down) return@enter
-                                val pill = barEntryPill(selectedIndex, barItems.size)
-                                val pillFocus = pill?.let { pillFocusRequesters.getOrNull(it) }
-                                if (pillFocus?.tryRequestFocus("bar enter") != true) {
-                                    // A page outside the capsule (Settings, Search) has no pill:
-                                    // Settings lands on the lit gear, everything else on the
-                                    // leftmost control.
-                                    val edge = barEntryEdge(selectedIndex)
-                                    val requester =
-                                        if (edge == BarEdge.Left) leftEdgeFocusRequester else rightEdgeFocusRequester
-                                    requester.tryRequestFocus("bar enter $edge")
+                                if (!barVerticalLeaves(requestedFocusDirection)) return@enter
+                                val stop = barEntryStop(stops, selectedIndex, pillCount)
+                                if (!focusStop(stop)) {
+                                    // The pill of the current page may not be composed yet (a
+                                    // scrolling capsule), so fall back to the nearest control.
+                                    focusStop(stops.firstOrNull())
                                 }
                             }
                     },
@@ -363,8 +420,8 @@ fun GlassTopBar(
                     modifier =
                         Modifier
                             .size(pillHeight)
-                            .focusRequester(leftEdgeFocusRequester)
-                            .wrapBarEdge(BarEdge.Left),
+                            .focusRequester(profileFocusRequester)
+                            .barArrows(BarStop.Profile),
                 ) {
                     ProfileButton(
                         user = user,
@@ -400,7 +457,10 @@ fun GlassTopBar(
                                 onClick = item.onClick,
                                 padding = if (compact) 10.dp else GlassTokens.pillPadding,
                                 compact = compact,
-                                modifier = Modifier.focusRequester(pillFocusRequesters[index]),
+                                modifier =
+                                    Modifier
+                                        .focusRequester(pillFocusRequesters.getOrElse(index) { pillFocusRequesters.first() })
+                                        .barArrows(BarStop.Pill(index)),
                             )
                         }
                     }
@@ -416,7 +476,13 @@ fun GlassTopBar(
                 // The nightly plan, one press from any page. A disc rather than a destination
                 // pill: the libraries need the capsule's width, and a moon is recognisable at this
                 // size.
-                GlassCapsule(modifier = Modifier.size(pillHeight)) {
+                GlassCapsule(
+                    modifier =
+                        Modifier
+                            .size(pillHeight)
+                            .focusRequester(tonightFocusRequester)
+                            .barArrows(BarStop.Tonight),
+                ) {
                     GlyphPill(
                         glyph = stringResource(R.string.fa_moon),
                         description = stringResource(R.string.tonight),
@@ -431,7 +497,13 @@ fun GlassTopBar(
                 // The one control that answers "what should I watch?" without opening a page: it
                 // picks from the whole library in the viewer's taste and starts playing. It sits
                 // beside search because both are global actions rather than places.
-                GlassCapsule(modifier = Modifier.size(pillHeight)) {
+                GlassCapsule(
+                    modifier =
+                        Modifier
+                            .size(pillHeight)
+                            .focusRequester(playSomethingFocusRequester)
+                            .barArrows(BarStop.PlaySomething),
+                ) {
                     GlyphPill(
                         glyph = stringResource(R.string.fa_shuffle),
                         description = stringResource(R.string.play_something),
@@ -446,7 +518,13 @@ fun GlassTopBar(
                 // hovers over the last poster in a grid is both an obstruction and outside the
                 // focus path, so the D-pad could not reliably reach it. In the bar it is one press
                 // from anywhere and still visually separate from the library destinations.
-                GlassCapsule(modifier = Modifier.size(pillHeight)) {
+                GlassCapsule(
+                    modifier =
+                        Modifier
+                            .size(pillHeight)
+                            .focusRequester(searchFocusRequester)
+                            .barArrows(BarStop.Search),
+                ) {
                     IconPill(
                         icon = Icons.Default.Search,
                         description = stringResource(R.string.search),
@@ -519,8 +597,8 @@ fun GlassTopBar(
                     modifier =
                         Modifier
                             .size(pillHeight)
-                            .focusRequester(rightEdgeFocusRequester)
-                            .wrapBarEdge(BarEdge.Right),
+                            .focusRequester(settingsFocusRequester)
+                            .barArrows(BarStop.Settings),
                 ) {
                     IconPill(
                         icon = Icons.Default.Settings,

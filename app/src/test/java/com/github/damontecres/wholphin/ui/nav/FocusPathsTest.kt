@@ -61,6 +61,97 @@ class FocusPathsTest {
     }
 
     @Test
+    fun `The bar's stops follow the order they are drawn in`() {
+        val stops =
+            barStops(
+                showProfile = true,
+                pillCount = 3,
+                showTonight = true,
+                showPlaySomething = true,
+                showSearch = true,
+                showSettings = true,
+            )
+        assertEquals(
+            listOf(
+                BarStop.Profile,
+                BarStop.Pill(0),
+                BarStop.Pill(1),
+                BarStop.Pill(2),
+                BarStop.Tonight,
+                BarStop.PlaySomething,
+                BarStop.Search,
+                BarStop.Settings,
+            ),
+            stops,
+        )
+        // A switched-off control is not a stop at all.
+        assertEquals(
+            listOf(BarStop.Pill(0), BarStop.Settings),
+            barStops(
+                showProfile = false,
+                pillCount = 1,
+                showTonight = false,
+                showPlaySomething = false,
+                showSearch = false,
+                showSettings = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `Right moves to the next control and wraps at the ends`() {
+        val stops = barStops(true, 2, true, true, true, true)
+        assertEquals(1, barNeighbour(stops, 0, FocusDirection.Right))
+        assertEquals(2, barNeighbour(stops, 1, FocusDirection.Right))
+        // Past the last control is the profile, not nothing.
+        assertEquals(0, barNeighbour(stops, stops.lastIndex, FocusDirection.Right))
+        assertEquals(stops.lastIndex, barNeighbour(stops, 0, FocusDirection.Left))
+        assertEquals(4, barNeighbour(stops, 5, FocusDirection.Left))
+        // Up and Down are not the row's business.
+        assertNull(barNeighbour(stops, 1, FocusDirection.Up))
+        assertNull(barNeighbour(stops, 1, FocusDirection.Down))
+        // A bar with a single control has nowhere to move.
+        assertNull(barNeighbour(listOf(BarStop.Settings), 0, FocusDirection.Right))
+    }
+
+    @Test
+    fun `The pills are counted the same way the capsule draws them`() {
+        // Home, then the three libraries.
+        assertEquals(4, barPillCount(showHome = true, nowPlaying = false, items = 3, more = false, moreItems = 0))
+        assertEquals(0, barPillCount(showHome = false, nowPlaying = false, items = 0, more = false, moreItems = 0))
+        // Home, Now playing, three libraries, More and two revealed items.
+        assertEquals(
+            8,
+            barPillCount(showHome = true, nowPlaying = true, items = 3, more = true, moreItems = 2),
+        )
+        // A collapsed More is the More pill alone.
+        assertEquals(1, barPillCount(showHome = false, nowPlaying = false, items = 0, more = true, moreItems = 0))
+    }
+
+    @Test
+    fun `Up stays on the bar and Down leaves it`() {
+        assertEquals(false, barVerticalLeaves(FocusDirection.Up))
+        assertEquals(true, barVerticalLeaves(FocusDirection.Down))
+        assertEquals(false, barVerticalLeaves(FocusDirection.Left))
+        assertEquals(false, barVerticalLeaves(FocusDirection.Right))
+    }
+
+    @Test
+    fun `The bar is entered at the current page's own control`() {
+        val stops = barStops(true, 3, true, true, true, true)
+        assertEquals(BarStop.Pill(2), barEntryStop(stops, selectedIndex = 2, pillCount = 3))
+        assertEquals(BarStop.Pill(0), barEntryStop(stops, selectedIndex = HOME_INDEX, pillCount = 3))
+        assertEquals(BarStop.Settings, barEntryStop(stops, selectedIndex = NO_INDEX, pillCount = 3))
+        assertEquals(BarStop.Profile, barEntryStop(stops, selectedIndex = SEARCH_INDEX, pillCount = 3))
+        // With the profile switched off, Search enters at the first pill instead.
+        assertEquals(
+            BarStop.Pill(0),
+            barEntryStop(barStops(false, 3, false, false, false, false), SEARCH_INDEX, 3),
+        )
+        assertNull(barEntryStop(emptyList(), SEARCH_INDEX, 0))
+    }
+
+    @Test
     fun `The drawer wraps between its last item and the profile`() {
         assertEquals(DrawerStop.Profile, drawerWrapTarget(DrawerStop.Settings, FocusDirection.Down))
         assertEquals(DrawerStop.Settings, drawerWrapTarget(DrawerStop.Profile, FocusDirection.Up))
