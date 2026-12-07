@@ -12,9 +12,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -87,6 +93,18 @@ class StreamServerService
             return fetch(base, route)
         }
 
+        /**
+         * One entry's address inside the proxy, with the entry's own headers applied by it.
+         *
+         * Nothing is handed to the player as a header: the proxy would apply it to the web
+         * request *to the proxy*, and the proxy's host rejects a credential it did not ask for.
+         * The player needs none.
+         */
+        private fun proxied(
+            base: String,
+            target: StreamTarget,
+        ): StreamResult.Playable.Source = StreamResult.Playable.Source(playableUrl(base, target.url, target.headers))
+
         internal suspend fun fetch(
             base: String,
             route: String,
@@ -105,7 +123,7 @@ class StreamServerService
                         val sources =
                             answer.entries
                                 .mapNotNull { resolved(it) }
-                                .map { StreamResult.Playable.Source(playableUrl(base, it.url), headers = it.headers) }
+                                .map { proxied(base, it) }
                         if (sources.isEmpty()) StreamResult.Unavailable else StreamResult.Playable(sources)
                     }
                 } catch (e: Exception) {
@@ -136,7 +154,7 @@ class StreamServerService
         /** An entry with its address decoded. */
         internal fun resolved(entry: StreamEntry): StreamTarget? {
             val url = entry.url?.let { resolvedAddress(it) } ?: return null
-            return StreamTarget(url = url, headers = headerPairs(entry.url, entry.token))
+            return StreamTarget(url = url, headers = entry.url?.trim()?.let { decodeUrlFieldOrNull(it)?.second }.orEmpty())
         }
 
         /**
@@ -152,7 +170,7 @@ class StreamServerService
         internal fun resolvedAddress(raw: String): String? {
             val trimmed = raw.trim()
             if (trimmed.toHttpUrlOrNull() != null) return trimmed
-            return decodeUrlField(trimmed)?.first
+            return decodeUrlFieldOrNull(trimmed)?.first
         }
 
         /**
@@ -161,12 +179,22 @@ class StreamServerService
          * Decoded with `ignoreUnknownKeys` and nothing else, because the second element is a
          * free-form header map whose values are not ours to interpret.
          */
-        private fun decodeUrlField(raw: String): Pair<String, List<Pair<String, String>>>? {
+        private fun decodeUrlFieldOrNull(raw: String): Pair<String, List<Pair<String, String?>>>? {
             val bytes = decodeFlavours(raw) ?: return null
             val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull() ?: return null
             val array = runCatching { Json.parseToJsonElement(text) as? JsonArray }.getOrNull() ?: return null
             val url = (array.getOrNull(0) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-            return url?.let { it to emptyList() }
+            val headers =
+                (array.getOrNull(1) as? JsonObject)
+                    ?.mapNotNull { (name, value) ->
+                        when (value) {
+                            // A null value tells the server to drop the header rather than send it.
+                            JsonNull -> name to null
+                            is JsonPrimitive -> name to value.content
+                            else -> null
+                        }
+                    }.orEmpty()
+            return url?.let { it to headers }
         }
 
         /**
@@ -183,17 +211,6 @@ class StreamServerService
         }
 
         /**
-         * The headers the source asks for.
-         *
-         * The server's own `token` for the entry travels as `Authorization`, which is how the
-         * proxy applies it. The token is a credential, so it is passed through and never logged.
-         */
-        private fun headerPairs(
-            raw: String?,
-            token: String?,
-        ): List<Pair<String, String>> = token?.takeIf { it.isNotBlank() }?.let { listOf("Authorization" to it) }.orEmpty()
-
-        /**
          * Turn the server's answer into a URL the television can open.
          *
          * Whatever the entry names is played through the server's `/api/proxy`. The answer mixes
@@ -207,6 +224,7 @@ class StreamServerService
         internal fun playableUrl(
             base: String,
             stream: String,
+            headers: List<Pair<String, String?>> = emptyList(),
         ): String {
             val local = StreamSourcePolicy.normalize(base) ?: return stream
             val withScheme =
@@ -216,7 +234,13 @@ class StreamServerService
                     "http://${stream.trim()}"
                 }
             withScheme.toHttpUrlOrNull() ?: return stream
-            return "$local/api/proxy?url=${URLEncoder.encode(withScheme, "UTF-8")}"
+            val proxied = "$local/api/proxy?url=${URLEncoder.encode(withScheme, "UTF-8")}"
+            if (headers.isEmpty()) return proxied
+            // The proxy applies these to the upstream request; they are the upstream site's, not
+            // the proxy's, so they travel in the address rather than as the player's own header.
+            val json: String =
+                answerFormat.encodeToString(MapSerializer(String.serializer(), String.serializer().nullable), headers.associate { it })
+            return "$proxied&headers=${URLEncoder.encode(json, "UTF-8")}"
         }
     }
 
@@ -226,7 +250,10 @@ sealed interface StreamResult {
     data class Playable(
         val sources: List<Source>,
     ) : StreamResult {
-        /** One source: the URL to open, with the headers its own entry asked for. */
+        /**
+         * One source: the URL to open. Its entry's headers are already inside [url], because the
+         * proxy is what applies them; [headers] is kept for a source opened without the proxy.
+         */
         data class Source(
             val url: String,
             val headers: List<Pair<String, String>> = emptyList(),
@@ -269,5 +296,5 @@ internal data class StreamEntry(
 /** One entry's address, decoded, with the headers the source asks for. */
 internal data class StreamTarget(
     val url: String,
-    val headers: List<Pair<String, String>> = emptyList(),
+    val headers: List<Pair<String, String?>> = emptyList(),
 )

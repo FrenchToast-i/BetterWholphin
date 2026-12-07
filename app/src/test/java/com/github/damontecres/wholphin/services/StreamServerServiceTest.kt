@@ -62,16 +62,40 @@ class StreamServerServiceTest {
         assertEquals("https://cdn.example/x.m3u8", service.resolvedAddress(encoded))
     }
 
+    /**
+     * The entry's headers belong to the upstream site and the proxy applies them. The proxy host
+     * itself rejects a credential it did not ask for, so nothing is added to the player's request.
+     */
     @Test
-    fun `the entry's token is the header the source asked for`() {
+    fun `the entry's token is not sent to the proxy as a request header`() {
         val json = answer(entry("https://cdn.example/x.m3u8", headers = "null", token = "tok-123"))
         val decoded = service.answerFormat.decodeFromString<StreamResponse>(json)
         val chosen = service.resolved(service.playable(decoded.entries).first())
-        assertEquals(listOf("Authorization" to "tok-123"), chosen?.headers)
+        assertEquals(emptyList<Pair<String, String>>(), chosen?.headers)
+        assertEquals(
+            "$base/api/proxy?url=https%3A%2F%2Fcdn.example%2Fx.m3u8",
+            chosen?.let { service.playableUrl(base, it.url, it.headers) },
+        )
     }
 
     @Test
-    fun `no token means no headers`() {
+    fun `an entry's own headers travel in the proxied address`() {
+        val json =
+            answer(
+                entry(
+                    "https://cdn.example/x.m3u8",
+                    headers = """{"Referer":"https://player.example/","Origin":null}""",
+                ),
+            )
+        val decoded = service.answerFormat.decodeFromString<StreamResponse>(json)
+        val chosen = service.resolved(service.playable(decoded.entries).first())
+        val url = service.playableUrl(base, chosen!!.url, chosen.headers)
+        val headers = java.net.URLDecoder.decode(url.substringAfter("&headers="), "UTF-8")
+        assertEquals("""{"Referer":"https://player.example/","Origin":null}""", headers)
+    }
+
+    @Test
+    fun `no headers means no headers parameter`() {
         val json = answer(entry("https://cdn.example/x.m3u8"))
         val decoded = service.answerFormat.decodeFromString<StreamResponse>(json)
         assertEquals(emptyList<Pair<String, String>>(), service.resolved(service.playable(decoded.entries).first())?.headers)

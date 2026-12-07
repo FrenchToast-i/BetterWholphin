@@ -747,6 +747,9 @@ class PlaybackViewModel
             d: Destination.PlaybackStream,
             headers: List<Pair<String, String>>,
         ): MediaItem.RequestMetadata? =
+            requestHeaders(headers)
+
+        private fun requestHeaders(headers: List<Pair<String, String>>): MediaItem.RequestMetadata? =
             if (headers.isEmpty()) {
                 null
             } else {
