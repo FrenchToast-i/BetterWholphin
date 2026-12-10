@@ -1,0 +1,85 @@
+package com.github.damontecres.wholphin.ui.kids
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.services.pbs.PbsKidsService
+import com.github.damontecres.wholphin.services.pbs.PbsShow
+import com.github.damontecres.wholphin.services.pbs.PbsVideo
+import com.github.damontecres.wholphin.ui.launchIO
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import timber.log.Timber
+import javax.inject.Inject
+
+/**
+ * One PBS KIDS show's videos, and playing one of them.
+ *
+ * The show is asked for by the slug the shelf opened it with; [PbsShowState.showSlug] stays null
+ * until a show page asks for one, which is what tells the kids route whether it is the shelf or a
+ * show.
+ */
+@HiltViewModel
+class PbsShowViewModel
+    @Inject
+    constructor(
+        private val pbsService: PbsKidsService,
+        private val player: KidsPlayer,
+    ) : ViewModel() {
+        private val _state = MutableStateFlow(PbsShowState())
+        val state: StateFlow<PbsShowState> = _state
+
+        private var loadedSlug: String? = null
+        private var videos: List<PbsVideo> = emptyList()
+
+        fun load(
+            slug: String,
+            title: String,
+        ) {
+            if (loadedSlug == slug) return
+            loadedSlug = slug
+            _state.value = PbsShowState(loading = true, showSlug = slug, showTitle = title)
+            viewModelScope.launch {
+                try {
+                    // Only the videos that play right now: a show page lists what the viewer can
+                    // press, not what PBS used to publish.
+                    val list = pbsService.playable(pbsService.videos(slug))
+                    videos = list
+                    val show = PbsShow(slug = slug, title = title)
+                    _state.value =
+                        PbsShowState(
+                            loading = false,
+                            items = list.map { KidsItems.video(show, it) },
+                            heroImage = list.firstOrNull()?.image,
+                            showSlug = slug,
+                            showTitle = title,
+                        )
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Could not load the PBS show %s", slug)
+                    _state.value = PbsShowState(loading = false, showSlug = slug, showTitle = title)
+                }
+            }
+        }
+
+        fun play(item: BaseItem) {
+            val video = videos.firstOrNull { pbsItemId(it.id) == item.id } ?: return
+            val title = _state.value.showTitle
+            val slug = _state.value.showSlug
+            viewModelScope.launchIO {
+                player.play(title, slug, video)
+            }
+        }
+    }
+
+data class PbsShowState(
+    val loading: Boolean = true,
+    val items: List<BaseItem> = emptyList(),
+    val heroImage: String? = null,
+    val showSlug: String? = null,
+    val showTitle: String? = null,
+)

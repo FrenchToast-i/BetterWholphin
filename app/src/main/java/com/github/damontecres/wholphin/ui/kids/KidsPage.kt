@@ -66,29 +66,22 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
-import com.github.damontecres.wholphin.ui.FontAwesome
-import com.github.damontecres.wholphin.ui.LocalImageUrlService
-import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
 import kotlinx.coroutines.delay
-import org.jellyfin.sdk.model.api.BaseItemKind
-import org.jellyfin.sdk.model.api.ImageType
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * A children's shelf in the shape of the PBS KIDS video app.
+ * The PBS KIDS video app.
  *
- * The chrome is deliberately taken from PBS KIDS itself: the circular logo, the Headline and Sans
- * typefaces, the cyan field and the official character artwork for the PBS shows in the library.
- * What plays is never borrowed. The hero, the show wall and the episode rail are all read from the
- * viewer's Jellyfin library; a show without official PBS artwork keeps its own library image.
+ * The shelf is the site's own: each tile is one of the shows PBS KIDS publishes, with the site's
+ * character artwork, and the hero and rail are that show's newest public videos. Opening a show
+ * opens its page; a video plays from PBS's free stream, unless the library already has the episode.
  *
- * The layout follows the app's own chrome: in Liquid Glass mode the top bar floats over a blue band,
- * so its white labels stay readable over the sunshine instead of disappearing into yellow.
+ * In Liquid Glass mode the top bar floats over the cyan sky, so the page starts under it.
  */
 @Composable
 fun KidsPage(
@@ -99,7 +92,6 @@ fun KidsPage(
     val state by viewModel.state.collectAsState()
     val glass = LocalLiquidGlass.current
     val topInset = if (glass) GlassTokens.contentTop else 0.dp
-    val navigation = viewModel.navigationManager
 
     Box(modifier.fillMaxSize()) {
         when (val loading = state.loading) {
@@ -139,15 +131,15 @@ fun KidsPage(
                 } else {
                     KidsContent(
                         state = state,
-                        onPlay = { navigation.navigateTo(Destination.Playback(it)) },
-                        onOpen = { navigation.navigateTo(it.destination()) },
+                        onPlay = viewModel::play,
+                        onOpen = { viewModel.openShow(it) },
                     )
                 }
             }
         }
 
         if (glass) {
-            // The bar keeps its contrast when a show's backdrop scrolls under it. PBS blue is the
+            // The bar keeps its contrast when a show's artwork scrolls under it. PBS blue is the
             // brand's own dark field, so the glass labels stay legible without leaving the palette.
             Box(
                 Modifier
@@ -163,7 +155,7 @@ fun KidsPage(
 private fun KidsContent(
     state: KidsState,
     onPlay: (BaseItem) -> Unit,
-    onOpen: (BaseItem) -> Unit,
+    onOpen: (String) -> Unit,
 ) {
     val glass = LocalLiquidGlass.current
     val topInset = if (glass) GlassTokens.contentTop else 0.dp
@@ -189,19 +181,15 @@ private fun KidsContent(
         }
     }
 
-    val showCells = remember(state.shows, state.liveTv) {
-        buildList {
-            state.liveTv?.let(::add)
-            addAll(state.shows)
-        }
-    }
-    val showRows = remember(showCells) { showCells.chunked(SHOW_COLUMNS) }
+    val showRows = remember(state.shows) { state.shows.chunked(SHOW_COLUMNS) }
     val activeIndex = if (featured.isEmpty()) 0 else heroIndex % featured.size
     val active = featured.getOrNull(activeIndex)
-    val activeBrand = remember(active?.id) { kidsBrandFor(active?.kidsShowTitle()) }
+    val activeBrand = remember(active?.data?.originalTitle) {
+        state.shows.firstOrNull { it.slug == active?.data?.originalTitle }
+    }
 
     Box(Modifier.fillMaxSize()) {
-        KidsBackdrop(activeBrand)
+        KidsBackdrop(active?.imageUrlOverride)
 
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -226,11 +214,9 @@ private fun KidsContent(
                     ) {
                         KidsHero(
                             item = active,
-                            brand = activeBrand,
+                            showTitle = activeBrand?.title,
                             focusRequester = heroFocus,
-                            onClick = {
-                                if (active.playable) onPlay(active) else onOpen(active)
-                            },
+                            onClick = { onPlay(active) },
                         )
                         if (featured.size > 1) {
                             Row(
@@ -267,13 +253,10 @@ private fun KidsContent(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            row.forEach { item ->
-                                val isLive = state.liveTv?.id == item.id
+                            row.forEach { show ->
                                 KidsShowTile(
-                                    item = item,
-                                    isLive = isLive,
-                                    brand = if (isLive) null else kidsBrandFor(item.kidsShowTitle()),
-                                    onClick = { onOpen(item) },
+                                    show = show,
+                                    onClick = { onOpen(show.slug) },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -298,7 +281,11 @@ private fun KidsContent(
                         contentPadding = PaddingValues(end = 8.dp),
                     ) {
                         items(state.watchNow, key = { it.id }) { item ->
-                            KidsVideoCard(item = item, onPlay = { onPlay(item) })
+                            KidsVideoCard(
+                                item = item,
+                                showTitle = state.shows.firstOrNull { it.slug == item.data.originalTitle }?.title,
+                                onPlay = { onPlay(item) },
+                            )
                         }
                     }
                 }
@@ -366,23 +353,13 @@ private fun KidsSectionTitle(
 @Composable
 private fun KidsHero(
     item: BaseItem,
-    brand: KidsShowBrand?,
+    showTitle: String?,
     focusRequester: FocusRequester,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(22.dp)
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val image = rememberKidsImage(item, fillWidth = 960)
-    val showTitle = item.kidsShowTitle()
-    val detail =
-        if (item.type == BaseItemKind.EPISODE) {
-            item.name
-        } else {
-            item.data.genres?.take(2)?.joinToString(" · ")
-        }
-    val footer = brand?.footer ?: PbsKids.Blue
-    val onFooter = brand?.onFooter ?: Color.White
+    val isFocused by interaction.collectIsFocusedAsState()
 
     Card(
         onClick = onClick,
@@ -392,7 +369,7 @@ private fun KidsHero(
         border =
             CardDefaults.border(
                 border = Border(BorderStroke(4.dp, Color.White), shape = shape),
-                focusedBorder = Border(BorderStroke(6.dp, Color.White), shape = shape),
+                focusedBorder = Border(BorderStroke(6.dp, PbsKids.Yellow), shape = shape),
             ),
         scale = CardDefaults.scale(focusedScale = 1.035f, pressedScale = 0.99f),
         colors = CardDefaults.colors(containerColor = Color.Transparent),
@@ -408,11 +385,10 @@ private fun KidsHero(
             ) {
                 KidsArtwork(
                     item = item,
-                    image = image,
-                    contentDescription = showTitle,
+                    contentDescription = item.name,
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (focused) {
+                if (isFocused) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier =
@@ -435,41 +411,24 @@ private fun KidsHero(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .background(footer)
+                        .background(PbsKids.Blue)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                if (brand != null) {
-                    Box(
-                        Modifier
-                            .background(Color.White, RoundedCornerShape(7.dp))
-                            .padding(horizontal = 7.dp, vertical = 4.dp),
-                    ) {
-                        Image(
-                            painter = painterResource(brand.logo),
-                            contentDescription = showTitle,
-                            contentScale = ContentScale.Fit,
-                            modifier =
-                                Modifier
-                                    .height(26.dp)
-                                    .width((26 * brand.logoAspect).dp),
-                        )
-                    }
-                } else {
-                    Text(
-                        text = showTitle,
-                        color = onFooter,
-                        fontFamily = PbsHeadline,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (!detail.isNullOrBlank()) {
+                Text(
+                    text = item.name.orEmpty(),
+                    color = Color.White,
+                    fontFamily = PbsHeadline,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (!showTitle.isNullOrBlank()) {
                     Spacer(Modifier.width(9.dp))
                     Text(
-                        text = detail,
-                        color = onFooter.copy(alpha = 0.92f),
+                        text = showTitle,
+                        color = Color.White.copy(alpha = 0.9f),
                         fontFamily = PbsSans,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
@@ -482,16 +441,17 @@ private fun KidsHero(
     }
 }
 
+/**
+ * A show's tile: its official character cut-out on a white sticker, exactly as the site's show
+ * buttons look.
+ */
 @Composable
 private fun KidsShowTile(
-    item: BaseItem,
-    isLive: Boolean,
-    brand: KidsShowBrand?,
+    show: KidsShow,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(18.dp)
-    val image = if (isLive || brand != null) null else rememberKidsImage(item, fillWidth = 400)
     Column(modifier = modifier) {
         Card(
             onClick = onClick,
@@ -500,27 +460,44 @@ private fun KidsShowTile(
             border =
                 CardDefaults.border(
                     border = Border(BorderStroke(3.dp, Color.White), shape = shape),
-                    focusedBorder = Border(BorderStroke(5.dp, Color.White), shape = shape),
+                    focusedBorder = Border(BorderStroke(5.dp, PbsKids.Yellow), shape = shape),
                 ),
             scale = CardDefaults.scale(focusedScale = 1.05f, pressedScale = 0.98f),
-            colors = CardDefaults.colors(containerColor = Color.Transparent),
+            colors = CardDefaults.colors(containerColor = Color.White),
             modifier = Modifier.fillMaxWidth().aspectRatio(3f / 2f),
         ) {
-            when {
-                isLive -> KidsLiveArt()
-                brand != null -> KidsCharacterArt(brand = brand, contentDescription = item.name)
-                else ->
-                    KidsArtwork(
-                        item = item,
-                        image = image,
-                        contentDescription = item.name,
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(PbsKids.Cyan, PbsKids.Blue))),
+            ) {
+                if (show.characterImage != null) {
+                    AsyncImage(
+                        model = show.characterImage,
+                        contentDescription = show.title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxHeight(0.92f).fillMaxWidth(0.92f),
+                    )
+                } else if (show.tileImage != null) {
+                    AsyncImage(
+                        model = show.tileImage,
+                        contentDescription = show.title,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
+                } else {
+                    Text(
+                        text = show.title.take(1).uppercase(),
+                        color = Color.White,
+                        fontFamily = PbsHeadline,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 42.sp,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(5.dp))
         Text(
-            text = if (isLive) stringResource(R.string.live_tv) else item.name.orEmpty(),
+            text = show.title,
             color = PbsKids.Ink,
             fontFamily = PbsSans,
             fontWeight = FontWeight.Bold,
@@ -534,91 +511,13 @@ private fun KidsShowTile(
     }
 }
 
-/**
- * A show tile made from the show's official PBS KIDS character cut-out. The white circle gives the
- * cut-out the same sticker-like seat it has on the PBS KIDS site, and keeps dark characters visible
- * on the dark Odd Squad card.
- */
-@Composable
-private fun KidsCharacterArt(
-    brand: KidsShowBrand,
-    contentDescription: String?,
-) {
-    Box(
-        contentAlignment = Alignment.BottomCenter,
-        modifier = Modifier.fillMaxSize().background(brand.color),
-    ) {
-        Box(
-            Modifier
-                .fillMaxHeight(0.82f)
-                .aspectRatio(1f)
-                .padding(bottom = 7.dp)
-                .background(Color.White.copy(alpha = 0.94f), CircleShape),
-        )
-        Image(
-            painter = painterResource(brand.character),
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Fit,
-            modifier =
-                Modifier
-                    .fillMaxHeight(0.78f)
-                    .fillMaxWidth(0.76f)
-                    .padding(bottom = 4.dp),
-        )
-    }
-}
-
-@Composable
-private fun KidsLiveArt() {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(listOf(PbsKids.Orange, PbsKids.OrangeDeep)),
-                ),
-    ) {
-        Text(
-            text = stringResource(R.string.fa_tv),
-            color = Color.White,
-            fontFamily = FontAwesome,
-            fontSize = 24.sp,
-        )
-        Text(
-            text = stringResource(R.string.live_tv).uppercase(),
-            color = Color.White,
-            fontFamily = PbsHeadline,
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-            letterSpacing = 0.3.sp,
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Box(Modifier.size(7.dp).background(Color(0xFFE32636), CircleShape))
-            Text(
-                text = stringResource(R.string.kids_on_now),
-                color = Color.White.copy(alpha = 0.96f),
-                fontFamily = PbsSans,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
-            )
-        }
-    }
-}
-
 @Composable
 private fun KidsVideoCard(
     item: BaseItem,
+    showTitle: String?,
     onPlay: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
-    val image = rememberKidsImage(item, fillWidth = 520)
-    val showTitle = item.kidsShowTitle()
-    val subtitle = if (item.type == BaseItemKind.EPISODE) item.name else null
 
     Column(Modifier.width(224.dp)) {
         Card(
@@ -628,33 +527,21 @@ private fun KidsVideoCard(
             border =
                 CardDefaults.border(
                     border = Border(BorderStroke(3.dp, Color.White.copy(alpha = 0.95f)), shape = shape),
-                    focusedBorder = Border(BorderStroke(5.dp, Color.White), shape = shape),
+                    focusedBorder = Border(BorderStroke(5.dp, PbsKids.Yellow), shape = shape),
                 ),
             scale = CardDefaults.scale(focusedScale = 1.04f, pressedScale = 0.98f),
             colors = CardDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier.fillMaxWidth().height(126.dp),
         ) {
-            Box(Modifier.fillMaxSize()) {
-                KidsArtwork(
-                    item = item,
-                    image = image,
-                    contentDescription = showTitle,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Transparent, PbsKids.Ink.copy(alpha = 0.55f)),
-                            ),
-                        ),
-                )
-            }
+            KidsArtwork(
+                item = item,
+                contentDescription = item.name,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
         Spacer(Modifier.height(5.dp))
         Text(
-            text = showTitle,
+            text = item.name.orEmpty(),
             color = PbsKids.Ink,
             fontFamily = PbsSans,
             fontWeight = FontWeight.Bold,
@@ -662,9 +549,9 @@ private fun KidsVideoCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (!subtitle.isNullOrBlank()) {
+        if (!showTitle.isNullOrBlank()) {
             Text(
-                text = subtitle,
+                text = showTitle,
                 color = PbsKids.Ink.copy(alpha = 0.72f),
                 fontFamily = PbsSans,
                 fontWeight = FontWeight.Normal,
@@ -676,13 +563,14 @@ private fun KidsVideoCard(
     }
 }
 
+/** The video's own still, or the PBS mark when a title has none. */
 @Composable
 private fun KidsArtwork(
     item: BaseItem,
-    image: String?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
 ) {
+    val image = item.imageUrlOverride
     if (image != null) {
         AsyncImage(
             model = image,
@@ -810,48 +698,12 @@ private fun KidsButton(
     }
 }
 
-@Composable
-private fun rememberKidsImage(
-    item: BaseItem,
-    fillWidth: Int,
-): String? {
-    val imageService = LocalImageUrlService.current
-    return remember(item.id, fillWidth) {
-        item.imageUrlOverride
-            ?: imageService.getItemImageUrl(
-                item = item,
-                imageType = item.kidsImageType(),
-                fillWidth = fillWidth,
-                useSeriesForPrimary = true,
-            )
-    }
-}
-
 /**
- * The widest real image the item has. A hero is 16:9, so a thumb or backdrop beats a poster even
- * when both exist; the poster only becomes the card when there is nothing else to show.
- */
-private fun BaseItem.kidsImageType(): ImageType =
-    when {
-        data.imageTags?.get(ImageType.THUMB) != null || data.parentThumbItemId != null -> ImageType.THUMB
-        data.backdropImageTags?.isNotEmpty() == true || data.parentBackdropItemId != null -> ImageType.BACKDROP
-        else -> ImageType.PRIMARY
-    }
-
-private fun BaseItem.kidsShowTitle(): String =
-    if (type == BaseItemKind.EPISODE) {
-        data.seriesName ?: name.orEmpty()
-    } else {
-        name.orEmpty()
-    }
-
-/**
- * The page's own sky: PBS KIDS cyan with a soft burst of light, and the featured show's official
- * backdrop fading into it. Drawn behind the content so the whole page changes colour with the hero
- * the same way a PBS KIDS show page does.
+ * The page's own sky: PBS KIDS cyan with a soft burst of light, and the featured video's own still
+ * fading into it. Drawn behind the content so the whole page changes colour with the hero.
  */
 @Composable
-private fun KidsBackdrop(brand: KidsShowBrand?) {
+private fun KidsBackdrop(heroImage: String?) {
     Box(Modifier.fillMaxSize().background(PbsKids.Cyan)) {
         Canvas(Modifier.fillMaxSize()) {
             val origin = Offset(size.width * 1.02f, -size.height * 0.18f)
@@ -875,11 +727,11 @@ private fun KidsBackdrop(brand: KidsShowBrand?) {
                 center = Offset(size.width * 0.06f, size.height * 0.96f),
             )
         }
-        Crossfade(targetState = brand) { active ->
+        Crossfade(targetState = heroImage) { active ->
             if (active != null) {
                 Box(Modifier.fillMaxWidth().height(390.dp)) {
-                    Image(
-                        painter = painterResource(active.backdrop),
+                    AsyncImage(
+                        model = active,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -890,8 +742,8 @@ private fun KidsBackdrop(brand: KidsShowBrand?) {
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        active.color.copy(alpha = 0.72f),
-                                        active.color.copy(alpha = 0.42f),
+                                        PbsKids.Blue.copy(alpha = 0.7f),
+                                        PbsKids.Cyan.copy(alpha = 0.85f),
                                         PbsKids.Cyan,
                                     ),
                                 ),

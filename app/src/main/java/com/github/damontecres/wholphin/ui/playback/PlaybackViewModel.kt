@@ -231,6 +231,7 @@ class PlaybackViewModel
         private val watchPartyService: WatchPartyService,
         private val streamUpgradeService: StreamUpgradeService,
         private val streamServerService: StreamServerService,
+        private val pbsLibraryMatcher: com.github.damontecres.wholphin.ui.kids.PbsLibraryMatcher,
         @Assisted private val destination: Destination,
     ) : ViewModel(),
         Player.Listener,
@@ -912,6 +913,7 @@ class PlaybackViewModel
          */
         private suspend fun streamLibraryItem(d: Destination.PlaybackStream): BaseItem? =
             try {
+                if (d.tmdbId == null) return libraryCopyForPbs(d)
                 findLibraryItem(d)?.let { BaseItem(api.userLibraryApi.getItem(it).content) }
             } catch (ex: CancellationException) {
                 throw ex
@@ -920,10 +922,19 @@ class PlaybackViewModel
                 null
             }
 
+        /**
+         * The library's episode for a PBS video, if the library has one.
+         *
+         * A PBS video is not a TMDB title, so there is nothing for Seerr to know about it: the
+         * copy, when there is one, is found by the show and episode names in the library itself.
+         */
+        private suspend fun libraryCopyForPbs(d: Destination.PlaybackStream): BaseItem? =
+            pbsLibraryMatcher.find(d.showTitle, d.title)?.let { BaseItem(api.userLibraryApi.getItem(it).content) }
+
         /** Where the library's file for this stream is, once there is one. */
         private suspend fun findLibraryItem(d: Destination.PlaybackStream): UUID? =
             streamUpgradeService.findLibraryItem(
-                tmdbId = d.tmdbId,
+                tmdbId = d.tmdbId ?: return null,
                 isMovie = d.season == null && d.episode == null,
                 title = d.title,
                 season = d.season,
@@ -948,7 +959,7 @@ class PlaybackViewModel
                 }
             return BaseItem(
                 BaseItemDto(
-                    id = stableStreamId(d.tmdbId, d.season, d.episode),
+                    id = stableStreamId(d.tmdbId ?: 0, d.season, d.episode),
                     name = name,
                     type = kind,
                 ),
@@ -964,6 +975,8 @@ class PlaybackViewModel
          * (see [StreamUpgrade]): the library copy then begins exactly where the viewer is.
          */
         private fun followLibraryCopy(d: Destination.PlaybackStream) {
+            // A PBS video is not in Seerr, so there is no copy to wait for.
+            val tmdbId = d.tmdbId ?: return
             if (!d.followLibrary) return
             streamUpgradeJob =
                 viewModelScope.launch(WholphinDispatchers.IO) {
@@ -972,7 +985,7 @@ class PlaybackViewModel
                         // The Seerr read is the one that costs a request, so it is asked first and
                         // only once there is a file to look for.
                         val isMovie = d.season == null && d.episode == null
-                        val available = streamUpgradeService.availabilityFor(d.tmdbId, isMovie = isMovie)
+                        val available = streamUpgradeService.availabilityFor(tmdbId, isMovie = isMovie)
                         if (available == SeerrAvailability.AVAILABLE) {
                             val id = findLibraryItem(d)
                             if (id != null && id != streamEpisodeId) {
@@ -999,7 +1012,7 @@ class PlaybackViewModel
          */
         fun leaveStreamForLibrary(): LibraryResume? {
             val stream = streamDestination ?: return null
-            if (switchingToLibrary || !stream.followLibrary) return null
+            if (switchingToLibrary || !stream.followLibrary || stream.tmdbId == null) return null
             val id = streamUpgradeService.libraryItemId.value ?: return null
             if (id == streamEpisodeId) return null
             val position = runCatching { player.currentPosition }.getOrDefault(0L).coerceAtLeast(0L)

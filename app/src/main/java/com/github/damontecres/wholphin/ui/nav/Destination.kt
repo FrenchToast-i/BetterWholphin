@@ -105,16 +105,18 @@ sealed class Destination(
     }
 
     /**
-     * A requested title, playing from the personal stream server until Jellyfin owns a copy.
+     * A title playing from outside the library: a requested title from the personal stream server,
+     * or a PBS KIDS video from PBS's own stream.
      *
-     * [url] is the stream the server answered with (through its own proxy). [followLibrary] is
+     * [url] is the stream the server answered with (through its own proxy). [tmdbId] is null for a
+     * PBS video, which is not a TMDB title and must never be looked up as one. [followLibrary] is
      * true only for a title watched from its first frame, which is the one case where the library
      * copy can take over without skipping anything.
      */
     @Serializable
     data class PlaybackStream(
         val url: String,
-        val tmdbId: Int,
+        val tmdbId: Int?,
         val title: String,
         val season: Int? = null,
         val episode: Int? = null,
@@ -136,6 +138,14 @@ sealed class Destination(
         val fallbackUrls: List<String> = emptyList(),
         /** Every source this title was offered, so a failure can name the last one honestly. */
         val handledUrls: List<String> = emptyList(),
+        /** The PBS KIDS video's own id, for a video playing from PBS rather than from the server. */
+        val pbsVideoId: String? = null,
+        /** The video's running time, so the player's seek bar has an end. */
+        val durationMs: Long? = null,
+        /** The video's own still and description, for the player's overlay. */
+        val posterUrl: String? = null,
+        val description: String? = null,
+        val showTitle: String? = null,
     ) : Destination(true)
 
     @Serializable
@@ -189,10 +199,17 @@ sealed class Destination(
     data object Favorites : Destination(false)
 
     /**
-     * The library's kid-friendly shelf: a bright, rotating video page rather than a poster grid.
+     * PBS KIDS, as the app's Kids page: only the shows PBS KIDS publishes.
      */
     @Serializable
     data object Kids : Destination(false)
+
+    /** One PBS KIDS show's page: its videos, ready to play from PBS's own streams. */
+    @Serializable
+    data class PbsShowPage(
+        val slug: String,
+        val title: String,
+    ) : Destination(false)
 
     /**
      * The tuner's fixture board, beside Live TV rather than inside its tab strip.

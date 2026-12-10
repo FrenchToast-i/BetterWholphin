@@ -150,6 +150,7 @@ class PlaybackViewModelTests {
             // builds; these are the two collaborators it would need.
             streamUpgradeService = mockk(relaxed = true),
             streamServerService = mockk(relaxed = true),
+            pbsLibraryMatcher = mockk(relaxed = true),
             destination = destination,
         )
 

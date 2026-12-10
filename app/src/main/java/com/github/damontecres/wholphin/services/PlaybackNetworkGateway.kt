@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.services
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * What the player's shared HTTP stack needs to know about the screen it is serving.
@@ -28,6 +29,21 @@ object PlaybackNetworkGateway {
         val token = issued.incrementAndGet()
         owner.set(token)
         _streamBase.value = streamBase
+        return token
+    }
+
+    /**
+     * Claims the screen for a PBS KIDS stream and returns the handle it releases with.
+     *
+     * A PBS stream is not the personal server's, so it is claimed as its own origin: the
+     * library's credential is stripped from every request to it, and only a request to that
+     * origin (the playlist and the segments beside it) is allowed while it is on screen.
+     */
+    fun beginPbs(url: String): Long {
+        val origin = url.toHttpUrlOrNull()?.let { "${it.scheme}://${it.host}:${it.port}" } ?: url
+        val token = issued.incrementAndGet()
+        owner.set(token)
+        _streamBase.value = origin
         return token
     }
 

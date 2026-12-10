@@ -196,6 +196,7 @@ class NavDrawerViewModel
                             is NavDrawerItem.Tonight -> Destination.Tonight
                             is NavDrawerItem.Favorites -> Destination.Favorites
                             is NavDrawerItem.Kids -> Destination.Kids
+                            is Destination.PbsShowPage -> Destination.Kids
                             is NavDrawerItem.Discover -> Destination.Discover
                             is NavDrawerItem.Sports -> Destination.Sports
                             else -> null
@@ -965,7 +966,7 @@ private fun GlassTopBarScaffold(
         destination is Destination.MediaItem && destination.collectionType == CollectionType.LIVETV
     // Kids paints its own sky all the way to the top edge, so the page starts under the bar
     // rather than inside the padded content box every other page uses.
-    val kidsPage = destination is Destination.Kids
+    val kidsPage = destination is Destination.Kids || destination is Destination.PbsShowPage
     val fullBleed = liveTvGuide || kidsPage
     val compactTop = 56.dp
     // Where a repeated press on the current page's pill sends focus. Entry into a page is left to

@@ -46,7 +46,7 @@ import com.github.damontecres.wholphin.ui.detail.series.SeriesDetails
 import com.github.damontecres.wholphin.ui.detail.series.SeriesOverview
 import com.github.damontecres.wholphin.ui.discover.DiscoverPage
 import com.github.damontecres.wholphin.ui.discover.DiscoverRequestGrid
-import com.github.damontecres.wholphin.ui.kids.KidsPage
+import com.github.damontecres.wholphin.ui.kids.KidsPages
 import com.github.damontecres.wholphin.ui.main.HomePage
 import com.github.damontecres.wholphin.ui.main.TonightPage
 import com.github.damontecres.wholphin.ui.main.settings.HomeSettingsPage
@@ -374,9 +374,13 @@ fun DestinationContent(
             )
         }
 
-        Destination.Kids -> {
+        // A show's page is its own key, but every state is restored with `Destination.Kids`, so
+        // the page asks its view model which of the two it is instead of trusting the key.
+        Destination.Kids,
+        is Destination.PbsShowPage,
+        -> {
             LaunchedEffect(Unit) { onClearBackdrop.invoke() }
-            KidsPage(modifier = modifier)
+            KidsPages(destination = destination, modifier = modifier)
         }
 
         Destination.Sports -> {
