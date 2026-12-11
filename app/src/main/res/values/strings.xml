@@ -1380,4 +1380,27 @@
     <string name="live_source_direct_summary">Uses this device\'s internet connection</string>
     <string name="live_source_direct_failed">Direct stream failed; using Jellyfin</string>
     <string name="live_source_unavailable">The server did not provide the provider\'s link</string>
+    <!-- Playback: the Next key skips the next-up countdown. -->
+    <string name="playback_next_up_title">Up next</string>
+    <string name="playback_next_up_hint">Press Next to start it now</string>
+    <string name="next_up_key_start">Start next episode</string>
+    <string name="waiting_for_you_kicker">Waiting for you</string>
+    <string name="waiting_for_you_one">One show has a new episode</string>
+    <string name="waiting_for_you_many">%1$d shows have new episodes</string>
+    <string name="waiting_for_you_subtitle">Already in your library. Start right where you left off.</string>
+    <string name="waiting_for_you_details">Details</string>
+    <!-- Kids: after bedtime the page leads with shows whose episodes are short. -->
+    <string name="kids_night_title">Bedtime shows</string>
+    <string name="kids_night_subtitle">Shorter episodes, for after %1$s</string>
+    <string name="kids_night_shows">More shows</string>
+    <!-- Living room mode: the app without discovery, requests or recommendation shelves. -->
+    <string name="living_room_mode">Living room mode</string>
+    <string name="living_room_mode_summary">Hide Discover, requests, My List and For You. Keeps Home, libraries, Live TV and Sports.</string>
+    <!-- Christmas: the front panel's countdown lines. -->
+    <string name="christmas_sleeps_many">%1$d sleeps to go</string>
+    <string name="christmas_sleep_one">One sleep to go</string>
+    <string name="christmas_days_left">The festive season · %1$d days left</string>
+    <string name="christmas_last_day">Last day of the season</string>
+    <string name="christmas_season_sleeping">The festive season</string>
+    <string name="tmdb_christmas_after">Something to watch after %1$s</string>
 </resources>

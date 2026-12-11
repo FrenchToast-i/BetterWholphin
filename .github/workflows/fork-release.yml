@@ -99,12 +99,36 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --latest \
-            --verify-tag \
-            --title "$GITHUB_REF_NAME" \
-            --generate-notes \
-            app/build/outputs/apk/Wholphin*.apk
+          # Release notes are written per tag in `release-notes/<tag>.md`. When that file exists it
+          # opens the release body and the generated changelog follows underneath it, because a
+          # list of commit titles is a changelog, not something a viewer can read. Without it the
+          # release is the generated notes, exactly as before.
+          notes="release-notes/$GITHUB_REF_NAME.md"
+          if [ -f "$notes" ]; then
+            gh release create "$GITHUB_REF_NAME" \
+              --latest \
+              --verify-tag \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file "$notes" \
+              app/build/outputs/apk/Wholphin*.apk
+            # `--generate-notes` cannot be combined with a notes file, so the changelog is made
+            # here and appended: the hand-written part stays first.
+            {
+              cat "$notes"
+              printf '\n---\n\n## Changelog\n\n'
+              gh api \
+                -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+                -f "tag_name=$GITHUB_REF_NAME" --jq .body
+            } > release-body.md
+            gh release edit "$GITHUB_REF_NAME" --notes-file release-body.md
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --latest \
+              --verify-tag \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes \
+              app/build/outputs/apk/Wholphin*.apk
+          fi
 
       # Last, and optional: a debug package's updater looks for `Wholphin-debug.apk`, which no
       # release package ever does. Its failure must not cost the published release.

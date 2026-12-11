@@ -120,6 +120,9 @@ fun SearchPage(
     val recentSearchFocusRequester = remember { FocusRequester() }
 
     val seerrActive by viewModel.seerrActive.collectAsState()
+    // Living room mode removes the Discover tab and its result row without touching this
+    // profile's own search options: the switch is about the television, not the person.
+    val discoverVisible = seerrActive && state.discoverEnabled && !userPreferences.livingRoom
     var selectedTab by rememberSaveable(seerrActive, state.discoverEnabled) { mutableIntStateOf(0) }
     var showViewOptions by rememberSaveable { mutableStateOf(false) }
     var showFilterTypeDialog by rememberSaveable { mutableStateOf(false) }
@@ -274,10 +277,10 @@ fun SearchPage(
     }
 
     val tabs =
-        remember(seerrActive, state.discoverEnabled) {
+        remember(discoverVisible) {
             buildList {
                 add(TabDetails(R.string.library))
-                if (seerrActive && state.discoverEnabled) {
+                if (discoverVisible) {
                     add(TabDetails(R.string.discover))
                 }
             }
@@ -404,14 +407,18 @@ fun SearchPage(
                         onClear = viewModel::clearRecentSearches,
                         firstChipFocusRequester = recentSearchFocusRequester,
                     )
-                    TmdbTrendingSection(
-                        // A discovered title is not in the library, so the only way to act on it
-                        // is to look for it there. This turns the shelf into a real search
-                        // instead of a dead end.
-                        onFindInLibrary = { item ->
-                            viewModel.navigationManager.navigateTo(Destination.Search(item.displayTitle))
-                        },
-                    )
+                    // Trending is discovery: a living room that is only for watching should
+                    // not suggest titles it cannot play.
+                    if (!userPreferences.livingRoom) {
+                        TmdbTrendingSection(
+                            // A discovered title is not in the library, so the only way to act on it
+                            // is to look for it there. This turns the shelf into a real search
+                            // instead of a dead end.
+                            onFindInLibrary = { item ->
+                                viewModel.navigationManager.navigateTo(Destination.Search(item.displayTitle))
+                            },
+                        )
+                    }
                 }
             } else when {
                 isLibraryTab && combinedMode -> {
@@ -420,7 +427,7 @@ fun SearchPage(
                         query = query,
                         // Requests stay a shelf of their own, above the library grid.
                         seerrResult =
-                            if (seerrActive && state.discoverEnabled) {
+                            if (discoverVisible) {
                                 state.seerrResults
                             } else {
                                 SearchResult.NoQuery
@@ -548,7 +555,7 @@ fun SearchPage(
                             )
                         }
 
-                        if (seerrActive && state.discoverEnabled) {
+                        if (discoverVisible) {
                             item {
                                 SearchRowResult(
                                     title = R.string.discover,

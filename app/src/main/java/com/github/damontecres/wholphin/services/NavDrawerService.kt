@@ -1,7 +1,9 @@
 package com.github.damontecres.wholphin.services
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import com.github.damontecres.wholphin.data.ServerPreferencesDao
+import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.data.model.NavPinType
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
@@ -54,6 +57,7 @@ class NavDrawerService
         private val seerrServerRepository: SeerrServerRepository,
         private val musicService: MusicService,
         private val accountPreferencesService: AccountPreferencesService,
+        private val preferenceDataStore: DataStore<AppPreferences>,
     ) {
         private val _state = MutableStateFlow(NavDrawerItemState())
         val state: StateFlow<NavDrawerItemState> = _state
@@ -68,8 +72,14 @@ class NavDrawerService
                 // Discover door, and switching profile has to add or remove it without a
                 // restart.
                 accountPreferencesService.current.map { it.seerrEnabled },
-            ) { user, userDto, discoverActive, seerrEnabled ->
-                NavDrawerInput(user, userDto, discoverActive && seerrEnabled)
+                // Living room mode removes the Discover door for the whole television, whatever
+                // the profile's Seerr switch says: a room that is only for watching should not
+                // carry a door to a catalogue it cannot play.
+                preferenceDataStore.data
+                    .map { it.interfacePreferences.livingRoom }
+                    .distinctUntilChanged(),
+            ) { user, userDto, discoverActive, seerrEnabled, livingRoom ->
+                NavDrawerInput(user, userDto, discoverActive && seerrEnabled && !livingRoom)
             }.collectLatestIn(coroutineScope) { input ->
                 val (user, userDto, discoverActive) = input
                 Timber.d(

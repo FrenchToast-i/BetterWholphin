@@ -2306,6 +2306,16 @@ class PlaybackViewModel
             viewModelScope.launchDefault {
                 playlistMutex.withLock {
                     val state = state.value
+                    // The next-up card can be on screen before the playlist index moves on (it is
+                    // set from the outro, or on the last frame); the card's own state is the
+                    // authority there, because it is the title the viewer is looking at.
+                    val carded = state.nextUp
+                    if (!state.hasNext && carded != null) {
+                        cancelUpNextEpisode()
+                        playlistJob?.cancel()
+                        playlistJob = viewModelScope.launchDefault { play(PlaylistItem.Media(carded), 0) }
+                        return@withLock
+                    }
                     if (state.hasNext) {
                         cancelUpNextEpisode()
                         val nextIndex = state.playlistIndex + 1

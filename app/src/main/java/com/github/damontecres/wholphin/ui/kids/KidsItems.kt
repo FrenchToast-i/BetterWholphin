@@ -15,6 +15,8 @@ data class KidsShow(
     val title: String,
     val characterImage: String?,
     val tileImage: String?,
+    /** Running times of the videos the catalog published for this show, in seconds. */
+    val durations: List<Int?> = emptyList(),
 )
 
 /**
@@ -25,12 +27,16 @@ data class KidsShow(
  * its running time is the video's. Nothing is written to the library.
  */
 internal object KidsItems {
-    fun show(show: PbsShow): KidsShow =
+    fun show(
+        show: PbsShow,
+        videos: List<PbsVideo> = emptyList(),
+    ): KidsShow =
         KidsShow(
             slug = show.slug,
             title = show.title,
             characterImage = show.characterImage,
             tileImage = show.squareImage,
+            durations = videos.map { it.duration },
         )
 
     fun video(

@@ -37,6 +37,16 @@ data class UserPreferences(
     /** Whether this profile takes part in the household's Seerr connection. */
     val seerrEnabled: Boolean
         get() = account.seerrEnabled
+
+    /**
+     * Whether the interface is stripped to watching only.
+     *
+     * A television is shared, so the switch lives on the device rather than in a profile. When it
+     * is on, discovery, requests, My List and For You are gone from every surface that reads this
+     * value, and the nav drawer drops its Discover door regardless of the Seerr flag.
+     */
+    val livingRoom: Boolean
+        get() = appPreferences.interfacePreferences.livingRoom
 }
 
 val DefaultUserConfiguration =

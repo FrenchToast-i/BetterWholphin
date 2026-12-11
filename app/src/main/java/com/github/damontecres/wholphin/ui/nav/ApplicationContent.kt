@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -165,7 +166,13 @@ fun ApplicationContent(
                         // rail so navigation stays one press away from every page.
                         val keepRail =
                             glass && key is Destination.Settings
-                        if (key.fullScreen && !keepRail) {
+                        // Read through the local so a switch applies without a restart, and so
+                        // a page built before the drawer service saw living room mode is still
+                        // sent home. Discover is the door the switch removes.
+                        val livingRoom = (LocalUserPreferences.current ?: preferences).livingRoom
+                        if (key == Destination.Discover && livingRoom) {
+                            LaunchedEffect(key) { navigationManager.replace(Destination.Home()) }
+                        } else if (key.fullScreen && !keepRail) {
                             DestinationContent(
                                 destination = key,
                                 preferences = LocalUserPreferences.current ?: preferences,

@@ -45,6 +45,11 @@ class PlaybackKeyHandler(
      * channel is not carrying a set of games.
      */
     private val onChannelStep: (Int) -> Boolean = { false },
+    /**
+     * Whether the Next key should start the next episode from here. A file with a next episode
+     * always; a live channel never, because next there is another game, not an episode.
+     */
+    private val nextEpisodeAvailable: () -> Boolean = { false },
 ) {
     private var leftHandledByRepeat = false
     private var rightHandledByRepeat = false
@@ -53,6 +58,18 @@ class PlaybackKeyHandler(
         if (it.type == KeyEventType.KeyUp) onInteraction.invoke()
 
         if (handleChannelStep(it)) {
+            return true
+        }
+
+        // The Next key skips the next-up countdown and starts the episode now. It is read before
+        // `controlsEnabled`, which is false exactly while the next-up card is on screen: that is
+        // the one moment the key is worth pressing.
+        if (
+            it.type == KeyEventType.KeyUp &&
+            nextEpisodeAvailable() &&
+            NextUpKey.isNextEpisode(it.key, isLive = false)
+        ) {
+            onSeekToNext.invoke()
             return true
         }
 

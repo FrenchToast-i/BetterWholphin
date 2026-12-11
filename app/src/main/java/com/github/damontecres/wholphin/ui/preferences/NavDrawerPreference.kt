@@ -368,6 +368,9 @@ class NavDrawerPreferencesViewModel
                                     )
                                 }
                             serverPreferencesDao.saveNavDrawerPinnedItems(*toSave.toTypedArray())
+                            // The service also reads the profile's Seerr switch and living room
+                            // mode; passing the connection alone is what the drawer was built
+                            // from, and it does not re-add a door those switches removed.
                             val discoverActive = seerrServerRepository.active.firstOrNull() == true
                             navDrawerService.updateNavDrawer(user, userDto, discoverActive)
                         } else {

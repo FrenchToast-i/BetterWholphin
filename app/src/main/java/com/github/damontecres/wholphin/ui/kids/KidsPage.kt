@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +72,7 @@ import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
 import kotlinx.coroutines.delay
+import java.time.LocalDateTime
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -181,9 +183,22 @@ private fun KidsContent(
         }
     }
 
-    val showRows = remember(state.shows) { state.shows.chunked(SHOW_COLUMNS) }
-    val activeIndex = if (featured.isEmpty()) 0 else heroIndex % featured.size
-    val active = featured.getOrNull(activeIndex)
+    // After the cutoff the page leads with shows whose episodes are short: the same shelf, the
+    // same hero and the same cards, in the order a child at bedtime can finish. The clock is
+    // re-read on a timer so a page left open at seven moves over on its own.
+    val evening = rememberKidsEvening()
+    val orderedShows =
+        remember(state.shows, evening) {
+            KidsNightMode.order(state.shows, { it.durations }, evening)
+        }
+    val orderedFeatured =
+        remember(featured, evening) {
+            val durations = state.shows.associate { it.slug to it.durations }
+            KidsNightMode.featured(featured, { durations[it.data.originalTitle].orEmpty() }, evening)
+        }
+    val showRows = remember(orderedShows) { orderedShows.chunked(SHOW_COLUMNS) }
+    val activeIndex = if (orderedFeatured.isEmpty()) 0 else heroIndex % orderedFeatured.size
+    val active = orderedFeatured.getOrNull(activeIndex)
     val activeBrand = remember(active?.data?.originalTitle) {
         state.shows.firstOrNull { it.slug == active?.data?.originalTitle }
     }
@@ -218,12 +233,12 @@ private fun KidsContent(
                             focusRequester = heroFocus,
                             onClick = { onPlay(active) },
                         )
-                        if (featured.size > 1) {
+                        if (orderedFeatured.size > 1) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.padding(top = 7.dp),
                             ) {
-                                featured.indices.forEach { index ->
+                                orderedFeatured.indices.forEach { index ->
                                     Box(
                                         Modifier
                                             .size(6.dp)
@@ -241,10 +256,7 @@ private fun KidsContent(
 
             if (showRows.isNotEmpty()) {
                 item(key = "shows_title") {
-                    KidsSectionTitle(
-                        text = stringResource(R.string.kids_shows),
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
+                    Column { KidsShowsHeading(nightMode = KidsNightMode.isNightMode(evening)) }
                 }
 
                 showRows.forEachIndexed { rowIndex, row ->
@@ -322,6 +334,52 @@ private fun KidsMasthead() {
             )
         }
     }
+}
+
+/**
+ * The "Shows" heading, or in the evening the bedtime heading that explains the order.
+ *
+ * One quiet line under the title rather than a modal or a separate page: the shelf is the same
+ * shelf, and the label is the only thing that says why the first row changed.
+ */
+@Composable
+private fun KidsShowsHeading(nightMode: Boolean) {
+    val clock =
+        stringResource(
+            R.string.kids_night_subtitle,
+            String.format("%d:%02d", KidsNightMode.CUTOFF_HOUR % 12, KidsNightMode.CUTOFF_MINUTE),
+        )
+    Column(modifier = Modifier.padding(top = 6.dp)) {
+        KidsSectionTitle(text = stringResource(if (nightMode) R.string.kids_night_title else R.string.kids_shows))
+        if (nightMode) {
+            Text(
+                text = clock,
+                color = PbsKids.Ink.copy(alpha = 0.72f),
+                fontFamily = PbsSans,
+                fontWeight = FontWeight.Normal,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(start = 19.dp, top = 1.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The local time, re-read once a minute.
+ *
+ * The Kids page is often left open through the evening, so a clock read once at composition would
+ * keep an afternoon order all night.
+ */
+@Composable
+private fun rememberKidsEvening(): LocalDateTime {
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            now = LocalDateTime.now()
+        }
+    }
+    return now
 }
 
 @Composable

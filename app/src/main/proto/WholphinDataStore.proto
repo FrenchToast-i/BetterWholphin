@@ -251,6 +251,10 @@ message InterfacePreferences {
   // Base URL of the household's personal stream server, used to play a requested title while
   // Jellyfin is still fetching it. Stored only on this device; blank means the feature is off.
   string stream_server_url = 22;
+  // Living room mode: strip the interface to what the household actually watches. Discover,
+  // requests, My List and For You disappear; Home, the libraries, Live TV and Sports stay. It is
+  // a device switch, not a profile one, because it is a question about the television.
+  bool living_room = 23;
 }
 
 message AdvancedPreferences {

@@ -82,6 +82,7 @@ import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
+import com.github.damontecres.wholphin.ui.theme.ChristmasScene
 import com.github.damontecres.wholphin.ui.theme.Snowfall
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import kotlinx.coroutines.delay
@@ -119,19 +120,39 @@ internal fun RenovatedHomeContent(
     onClickViewMore: (RowColumn, HomeRowLoadingState.Success) -> Unit,
     /** The season's shelf. Already empty outside December and the first days of January. */
     holidayItems: List<BaseItem> = emptyList(),
+    /**
+     * Whether the page draws the For You shelf. Off in living room mode, where the page is a
+     * set of things to watch and not a set of suggestions.
+     */
+    forYouEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalLiquidGlass.current
-    // The wrapper draws the Christmas greeting as its own item, so [greeting] below stays null
-    // here: two greetings stacked would be a carol, not a page.
     val now = rememberTickingNow()
     val feed = remember(homeRows, rowConfigs, now) { buildHomeFeed(homeRows, rowConfigs, now) }
     val listState = rememberLazyListState()
     val leadFocus = remember { FocusRequester() }
     var initialFocusTaken by remember { mutableStateOf(false) }
+    // "Waiting for you": when nothing is mid-watch, the shows with an episode already in the
+    // library lead the page instead of the newest arrival. See [WaitingForYouPlanner].
+    val waitingForYou =
+        remember(homeRows) {
+            val watchRows =
+                homeRows
+                    .filterIsInstance<HomeRowLoadingState.Success>()
+                    .filter { row ->
+                        val type = row.rowType
+                        type is HomeRowConfig.ContinueWatching ||
+                            type is HomeRowConfig.ContinueWatchingCombined ||
+                            type is HomeRowConfig.NextUp
+                    }.map { it.items }
+            WaitingForYouPlanner.plan(watchRows, WaitingForYouPlanner.nextUpItems(homeRows))
+        }
+    val waitingShows = if (waitingForYou.isNotEmpty() && feed.leadKind != HomeLeadKind.LIVE) waitingForYou else emptyList()
+    val firstWaiting = waitingShows.firstOrNull()
 
-    LaunchedEffect(feed.lead?.item?.id) {
-        val item = feed.lead?.item ?: return@LaunchedEffect
+    LaunchedEffect(firstWaiting?.item?.id, feed.lead?.item?.id) {
+        val item = firstWaiting?.item ?: feed.lead?.item ?: return@LaunchedEffect
         // The page opens on the action, not on a poster. A viewer sitting down should be able to
         // press Select once and start the thing the page is recommending.
         if (!initialFocusTaken) {
@@ -150,35 +171,26 @@ internal fun RenovatedHomeContent(
         }
     }
 
-    LaunchedEffect(feed.lead?.item?.id) {
-        feed.lead?.item?.let(onUpdateBackdrop)
+    LaunchedEffect(firstWaiting?.item?.id, feed.lead?.item?.id) {
+        (firstWaiting?.item ?: feed.lead?.item)?.let(onUpdateBackdrop)
     }
 
     val excludeIds =
-        remember(feed.lead, feed.keepGoing) {
+        remember(feed.lead, feed.keepGoing, waitingShows) {
             buildSet {
                 feed.lead?.item?.let { add(it.data.seriesId ?: it.id) }
+                waitingShows.forEach { show -> show.seriesId?.let { add(it) } }
                 feed.keepGoing.forEach { add(it.item.data.seriesId ?: it.item.id) }
                 feed.newItems.forEach { add(it.item.data.seriesId ?: it.item.id) }
             }
         }
-    // The season is said in the hero, once, above the artwork. The greeting depends only on the
-    // date, so a December evening shows it however many times the feed reloads.
-    val date = now.toLocalDate()
-    val greetingKind = remember(date) { ChristmasMode.greeting(date.monthValue, date.dayOfMonth) }
-    val greeting =
-        if (LocalTheme.current == AppThemeColors.CHRISTMAS) {
-            when (greetingKind) {
-                ChristmasMode.Greeting.None -> null
-                ChristmasMode.Greeting.Season -> stringResource(R.string.christmas_greeting)
-                ChristmasMode.Greeting.ChristmasEve -> stringResource(R.string.christmas_greeting_eve)
-                ChristmasMode.Greeting.ChristmasDay -> stringResource(R.string.christmas_greeting_day)
-                ChristmasMode.Greeting.NewYearsEve -> stringResource(R.string.christmas_greeting_new_year_eve)
-                ChristmasMode.Greeting.NewYearsDay -> stringResource(R.string.christmas_greeting_new_year)
-            }
-        } else {
-            null
-        }
+    // The season is said in the whole home page, not in a band of its own above it: the front
+    // panel is the page's first item and it carries the greeting, the window light and the snow,
+    // so the copy the viewer came for and the season are in the same frame.
+    val season = ChristmasMode.season(now.toLocalDate())
+    val christmas = LocalTheme.current == AppThemeColors.CHRISTMAS
+    val inSeason = christmas && season != null
+    val greeting = if (season != null && inSeason) christmasGreeting(season) else null
     val liveRail =
         if (feed.leadKind == HomeLeadKind.LIVE) {
             feed.live.filterNot { it.item.id == feed.lead?.item?.id }
@@ -203,26 +215,31 @@ internal fun RenovatedHomeContent(
                 ),
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (greeting != null) {
-                item(key = "greeting") {
-                    Box(modifier = Modifier.fillMaxWidth().height(260.dp)) {
-                        Snowfall(modifier = Modifier.fillMaxSize(), alpha = 0.5f)
-                        Text(
-                            text = greeting,
-                            style = GlassType.sectionTitle,
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier =
-                                Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(start = 8.dp, bottom = 2.dp),
-                        )
-                    }
+            if (greeting != null && season != null) {
+                item(key = "christmas_scene") {
+                    ChristmasScene(
+                        greeting = greeting,
+                        subtitle = christmasSubtitle(season),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(112.dp)
+                                .clip(RoundedCornerShape(24.dp)),
+                    )
                 }
             }
 
             item(key = "lead") {
                 val lead = feed.lead
-                if (lead != null) {
+                if (waitingShows.isNotEmpty()) {
+                    WaitingForYouLead(
+                        shows = waitingShows,
+                        focusRequester = leadFocus,
+                        onPlay = onPlayItem,
+                        onDetails = onOpenItem,
+                        onUpdateBackdrop = onUpdateBackdrop,
+                    )
+                } else if (lead != null) {
                     HomeLead(
                         feedItem = lead,
                         kind = feed.leadKind,
@@ -296,7 +313,7 @@ internal fun RenovatedHomeContent(
             // or fewer than four suitable titles. Keeping it here, below New, means the page's
             // recommendations never push the household's own shelves below the fold. Checking
             // the visible count here also avoids emitting an empty lazy item and its spacing.
-            if (forYouState is ForYouViewModel.State.Ready && forYouItems.size >= FOR_YOU_MIN_VISIBLE) {
+            if (forYouEnabled && forYouState is ForYouViewModel.State.Ready && forYouItems.size >= FOR_YOU_MIN_VISIBLE) {
                 item(key = "for_you") {
                     ForYouShelf(
                         state = forYouState,
@@ -339,6 +356,154 @@ internal fun RenovatedHomeContent(
 
         if (glass) {
             HomeChromeBand(listState)
+        }
+    }
+}
+
+/**
+ * The lead when nothing is mid-watch: one button per show that has an episode waiting.
+ *
+ * It is the same 204dp card as [HomeLead], down to the kicker, the type and the action pills, so
+ * the page does not change shape depending on the answer. What differs is that the title is the
+ * question ("2 shows have new episodes") and the actions are the answers, one per series, each
+ * starting its next episode directly. The shows are already in Keep Going below; this is the fast
+ * path the viewer asked for every time they sat down to finish something.
+ */
+@Composable
+private fun WaitingForYouLead(
+    shows: List<WaitingForYouPlanner.WaitingShow>,
+    focusRequester: FocusRequester,
+    onPlay: (BaseItem) -> Unit,
+    onDetails: (BaseItem) -> Unit,
+    onUpdateBackdrop: (BaseItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val first = shows.firstOrNull() ?: return
+    val imageService = LocalImageUrlService.current
+    val backgroundUrl =
+        remember(first.seriesId) {
+            imageService.getItemImageUrl(
+                item = first.item,
+                imageType = ImageType.BACKDROP,
+                fillWidth = 1280,
+                useSeriesForPrimary = true,
+            )
+        }
+    val heading =
+        if (shows.size == 1) {
+            stringResource(R.string.waiting_for_you_one)
+        } else {
+            stringResource(R.string.waiting_for_you_many, shows.size)
+        }
+
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(204.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color.Black.copy(alpha = 0.55f)),
+    ) {
+        if (backgroundUrl != null) {
+            AsyncImage(
+                model = backgroundUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.linearGradient(listOf(Color(0xFF262330), Color(0xFF0E0D12)))),
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.88f),
+                            Color.Black.copy(alpha = 0.62f),
+                            Color.Black.copy(alpha = 0.24f),
+                        ),
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.18f),
+                            Color.Black.copy(alpha = 0.72f),
+                        ),
+                    ),
+                ),
+        )
+
+        Column(
+            verticalArrangement = Arrangement.Center,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 18.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.waiting_for_you_kicker).uppercase(),
+                style = GlassType.sectionLabel,
+                color = Color.White.copy(alpha = 0.72f),
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.1.sp,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = heading,
+                style =
+                    GlassType.hero.copy(
+                        fontSize = 32.sp,
+                        lineHeight = 36.sp,
+                        letterSpacing = (-0.7).sp,
+                    ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.waiting_for_you_subtitle),
+                style = GlassType.meta,
+                color = Color.White.copy(alpha = 0.80f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                shows.forEachIndexed { index, show ->
+                    Box(modifier = Modifier.onFocusChanged { if (it.hasFocus) onUpdateBackdrop(show.item) }) {
+                        GlassActionButton(
+                            text = show.title,
+                            icon = Icons.Default.PlayArrow,
+                            primary = index == 0,
+                            onClick = { onPlay(show.item) },
+                            modifier = if (index == 0) Modifier.focusRequester(focusRequester) else Modifier,
+                        )
+                    }
+                }
+                Box(modifier = Modifier.onFocusChanged { if (it.hasFocus) onUpdateBackdrop(first.item) }) {
+                    GlassActionButton(
+                        text = stringResource(R.string.waiting_for_you_details),
+                        icon = Icons.Default.Info,
+                        primary = false,
+                        onClick = { onDetails(first.item) },
+                    )
+                }
+            }
         }
     }
 }
@@ -1290,6 +1455,45 @@ private fun HomeEmptyState() {
                 .height(132.dp)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f), RoundedCornerShape(18.dp)),
         ) { content() }
+    }
+}
+
+/**
+ * The season's greeting from the theme's string resources.
+ *
+ * One function for both heroes, so the home front panel and a library page cannot greet the
+ * viewer differently on the same evening.
+ */
+@Composable
+internal fun christmasGreeting(season: ChristmasMode.Season): String {
+    val date = java.time.LocalDate.now()
+    return when (ChristmasMode.greeting(date.monthValue, date.dayOfMonth)) {
+        ChristmasMode.Greeting.None,
+        ChristmasMode.Greeting.Season,
+        -> stringResource(R.string.christmas_greeting)
+
+        ChristmasMode.Greeting.ChristmasEve -> stringResource(R.string.christmas_greeting_eve)
+        ChristmasMode.Greeting.ChristmasDay -> stringResource(R.string.christmas_greeting_day)
+        ChristmasMode.Greeting.NewYearsEve -> stringResource(R.string.christmas_greeting_new_year_eve)
+        ChristmasMode.Greeting.NewYearsDay -> stringResource(R.string.christmas_greeting_new_year)
+    }
+}
+
+/**
+ * The quiet second line under the greeting: what the season is doing right now.
+ *
+ * A countdown until Christmas Day, then the days of the season left until Twelfth Night, so the
+ * front panel always says something true rather than a decorative sentence.
+ */
+@Composable
+internal fun christmasSubtitle(season: ChristmasMode.Season): String {
+    val sleeps = season.sleepsToChristmas
+    return when {
+        sleeps == null -> stringResource(R.string.christmas_season_sleeping)
+        sleeps > 1 -> stringResource(R.string.christmas_sleeps_many, sleeps)
+        sleeps == 1 -> stringResource(R.string.christmas_sleep_one)
+        sleeps == 0 && season.daysLeft > 1 -> stringResource(R.string.christmas_days_left, season.daysLeft)
+        else -> stringResource(R.string.christmas_last_day)
     }
 }
 

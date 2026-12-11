@@ -599,6 +599,24 @@ sealed interface AppPreference<Pref, T> {
             )
 
         /**
+         * Strip the app to the things the household actually watches.
+         *
+         * A device switch rather than a profile one: it says what the television is for, not
+         * what one person prefers. On, the Discover door, the requests rail, My List and For You
+         * are gone, and Home keeps the watch rows, the season and the library.
+         */
+        val LivingRoom =
+            AppSwitchPreference<AppPreferences>(
+                title = R.string.living_room_mode,
+                defaultValue = false,
+                getter = { it.interfacePreferences.livingRoom },
+                setter = { prefs, value ->
+                    prefs.updateInterfacePreferences { livingRoom = value }
+                },
+                summary = R.string.living_room_mode_summary,
+            )
+
+        /**
          * Whether this profile takes part in Seerr discovery and requests.
          *
          * The stored value lives in [com.github.damontecres.wholphin.services.AccountPreferences]
@@ -1390,6 +1408,9 @@ val basicPreferences =
                 listOf(
                     AppPreference.ThemeColors,
                     AppPreference.LiquidGlass,
+                    // What the television is for, beside how it looks: a viewer who wants a calmer
+                    // app is already in this group changing the theme.
+                    AppPreference.LivingRoom,
                     // These three shape every page, so they belong where a viewer looking for
                     // "make it look right" will find them, not behind Advanced.
                     AppPreference.ShowLogos,

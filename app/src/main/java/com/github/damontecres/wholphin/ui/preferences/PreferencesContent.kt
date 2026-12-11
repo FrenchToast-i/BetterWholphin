@@ -75,6 +75,7 @@ import com.github.damontecres.wholphin.preferences.basicPreferences
 import com.github.damontecres.wholphin.preferences.experimentalPreferences
 import com.github.damontecres.wholphin.preferences.lazyListWrapScrolling
 import com.github.damontecres.wholphin.preferences.screensaverPreferences
+import com.github.damontecres.wholphin.preferences.updateInterfacePreferences
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.services.Release
 import com.github.damontecres.wholphin.services.SeerrConnectionStatus
@@ -851,6 +852,30 @@ fun PreferencesContent(
                                         onClick = { viewModel.setLiquidGlass(!value) },
                                         summaryOn = stringResource(R.string.liquid_glass_mode_summary),
                                         summaryOff = stringResource(R.string.liquid_glass_mode_summary),
+                                        modifier = focusModifier,
+                                        interactionSource = interactionSource,
+                                    )
+                                }
+
+                                AppPreference.LivingRoom -> {
+                                    // A device switch, so it writes the preference file the same
+                                    // way every other switch on this page does. Pages read it
+                                    // from LocalUserPreferences, which sits above the navigation
+                                    // host, so turning it on takes effect without a restart.
+                                    val value = preferences.interfacePreferences.livingRoom
+                                    SwitchPreference(
+                                        title = stringResource(R.string.living_room_mode),
+                                        value = value,
+                                        onClick = {
+                                            scope.launch(ExceptionHandler()) {
+                                                preferences =
+                                                    viewModel.preferenceDataStore.updateData { prefs ->
+                                                        prefs.updateInterfacePreferences { livingRoom = !value }
+                                                    }
+                                            }
+                                        },
+                                        summaryOn = stringResource(R.string.living_room_mode_summary),
+                                        summaryOff = stringResource(R.string.living_room_mode_summary),
                                         modifier = focusModifier,
                                         interactionSource = interactionSource,
                                     )

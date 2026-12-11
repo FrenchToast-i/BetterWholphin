@@ -22,7 +22,9 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.LatestNextUpService
+import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.services.TmdbItem
+import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.services.TmdbResult
 import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.ui.cards.ItemRow
@@ -246,10 +248,19 @@ fun TmdbHomeShelf(
     var details by remember { mutableStateOf<TmdbItem?>(null) }
     // For an episode BaseItem.title is the series name, which is what the rail follows.
     val seedTitle = ready.seed.title ?: ready.seed.name.orEmpty()
+    val christmas = LocalTheme.current == AppThemeColors.CHRISTMAS
 
     Column(modifier = modifier.fillMaxWidth()) {
         ItemRow(
-            title = stringResource(R.string.tmdb_because_watching, seedTitle),
+            title =
+                // In December the rail runs the other way: something to *watch* in the season,
+                // drawn from the one title the household just played, rather than more of the
+                // same show. Same cards, same dialog, and a heading the season can own.
+                if (christmas) {
+                    stringResource(R.string.tmdb_christmas_after, seedTitle)
+                } else {
+                    stringResource(R.string.tmdb_because_watching, seedTitle)
+                },
             items = ready.items,
             onClickItem = { _, item -> details = item },
             // Long-press matches click: a dead long-press on a TV remote reads as broken,

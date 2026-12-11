@@ -118,7 +118,7 @@ class KidsViewModel
                     playlists += proven
                     _state.value = KidsState(
                         loading = LoadingState.Loading,
-                        shows = playlists.map { (show, _) -> KidsItems.show(show) },
+                        shows = playlists.map { (show, videos) -> KidsItems.show(show, videos) },
                         featured = featured(playlists),
                         watchNow = watchNow(playlists),
                     )
@@ -128,7 +128,7 @@ class KidsViewModel
                 _state.value =
                     KidsState(
                         loading = LoadingState.Success,
-                        shows = playlists.map { (show, _) -> KidsItems.show(show) },
+                        shows = playlists.map { (show, videos) -> KidsItems.show(show, videos) },
                         featured = featured(playlists),
                         watchNow = watchNow(playlists),
                     )

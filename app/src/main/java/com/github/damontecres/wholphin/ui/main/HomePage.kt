@@ -101,7 +101,9 @@ import timber.log.Timber
 import java.time.LocalDate
 import java.util.UUID
 import com.github.damontecres.wholphin.ui.theme.ChristmasMode
+import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.ui.theme.Snowfall
+import com.github.damontecres.wholphin.preferences.AppThemeColors
 import kotlin.time.Duration
 
 @Composable
@@ -116,6 +118,9 @@ fun HomePage(
         onStopOrDispose { }
     }
     val homeState by viewModel.state.collectAsState()
+    // Living room mode: the page keeps the watch rows, the season and the library. For You is
+    // the only discovery shelf this page draws itself; it is not refreshed, and not drawn.
+    val livingRoom = preferences.livingRoom
     val forYouViewModel: ForYouViewModel = hiltViewModel()
     val forYouState by forYouViewModel.state.collectAsStateWithLifecycle()
     val loading = homeState.loadingState
@@ -129,6 +134,16 @@ fun HomePage(
     LaunchedEffect(inSeason) {
         if (inSeason) holidayViewModel.refresh(today)
     }
+    // The season's dress is for the Christmas theme on a December evening: a snow band over the
+    // header and a greeting above the title. Any other theme keeps the page exactly as it was.
+    val christmas = LocalTheme.current == AppThemeColors.CHRISTMAS && inSeason
+    val greeting =
+        if (christmas) {
+            val season = remember(today) { ChristmasMode.season(today) }
+            if (season != null) christmasGreeting(season) else null
+        } else {
+            null
+        }
     val pageModifier =
         if (LocalLiquidGlass.current) {
             modifier.padding(top = GlassTokens.contentTop)
@@ -137,7 +152,7 @@ fun HomePage(
         }
 
     LifecycleStartEffect(Unit) {
-        forYouViewModel.refresh()
+        if (!preferences.livingRoom) forYouViewModel.refresh()
         onStopOrDispose { }
     }
 
@@ -260,7 +275,9 @@ fun HomePage(
                 forYouState = forYouState,
                 showViewMore = true,
                 onClickViewMore = onClickViewMore,
-                holidayItems = if (inSeason) holidayItems else emptyList(),
+                holidayItems = if (christmas) holidayItems else emptyList(),
+                // For You is a recommendation, and a living room is for watching.
+                forYouEnabled = !livingRoom,
                 modifier = modifier,
             )
             overviewDialog?.let { info ->
@@ -530,6 +547,8 @@ fun HomePageContent(
             }
 
             // Snow over the header only, faded so the greeting and the artwork stay readable.
+            // It is the same field as the home front panel, one layer thicker on the taller
+            // television header.
             if (greeting != null) {
                 Box(
                     modifier =
@@ -537,7 +556,12 @@ fun HomePageContent(
                             .fillMaxWidth()
                             .height(if (showHeader) 360.dp else 0.dp),
                 ) {
-                    Snowfall(modifier = Modifier.fillMaxSize(), alpha = 0.55f)
+                    Snowfall(
+                        modifier = Modifier.fillMaxSize(),
+                        count = 80,
+                        alpha = 0.62f,
+                        glow = false,
+                    )
                 }
             }
 

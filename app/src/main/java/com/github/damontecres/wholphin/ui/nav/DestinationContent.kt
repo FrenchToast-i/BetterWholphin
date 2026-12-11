@@ -423,11 +423,15 @@ fun DestinationContent(
         }
 
         Destination.Discover -> {
-            LaunchedEffect(Unit) { onClearBackdrop.invoke() }
-            DiscoverPage(
-                preferences = preferences,
-                modifier = modifier,
-            )
+            // ApplicationContent sends a living room home before this pane is built; a composition
+            // that still lands here draws nothing rather than the catalogue it was closed against.
+            if (!preferences.livingRoom) {
+                LaunchedEffect(Unit) { onClearBackdrop.invoke() }
+                DiscoverPage(
+                    preferences = preferences,
+                    modifier = modifier,
+                )
+            }
         }
 
         is Destination.DiscoveredItem -> {

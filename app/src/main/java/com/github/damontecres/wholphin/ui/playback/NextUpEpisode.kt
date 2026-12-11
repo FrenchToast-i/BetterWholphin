@@ -75,6 +75,8 @@ fun NextUpEpisode(
     modifier: Modifier = Modifier,
     aspectRatio: Float = AspectRatios.WIDE,
     runtime: Duration? = null,
+    /** One muted line under the card, e.g. which key starts the episode now. */
+    hint: String? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focusRequester = remember { FocusRequester() }
@@ -142,6 +144,16 @@ fun NextUpEpisode(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier,
                     )
+                    hint?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ink.copy(alpha = 0.66f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier,
+                        )
+                    }
                     runtime?.let {
                         val context = LocalContext.current
                         val resources = LocalResources.current

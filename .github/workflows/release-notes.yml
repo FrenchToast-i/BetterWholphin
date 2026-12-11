@@ -1,0 +1,50 @@
+name: Release notes
+
+# Every release starts with the notes written for it.
+#
+# The release workflow publishes with `--generate-notes`, which lists commit titles under
+# generated headings. That is a changelog, not release notes: a viewer wants to know what
+# changed and where to find it. If the tag has a hand-written file in `release-notes/<tag>.md`,
+# this workflow puts that text at the top of the release body and keeps the generated changelog
+# underneath it.
+#
+# It runs after a release is published, so it also repairs a release published earlier. It never
+# fails a build: the APKs are the release, and the notes are the explanation of it.
+
+on:
+  release:
+    types: [published]
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Put the tag's notes at the top of the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ github.event.release.tag_name }}"
+          notes="release-notes/$tag.md"
+          if [ ! -f "$notes" ]; then
+            echo "No hand-written notes for $tag; keeping the generated changelog."
+            exit 0
+          fi
+          # Re-running is safe: a body that already opens with this tag's notes is left alone.
+          marker="<!-- notes:$tag -->"
+          gh release view "$tag" --json body --jq .body > existing.md
+          if grep -q -F -- "$marker" existing.md; then
+            echo "Notes already present for $tag."
+            exit 0
+          fi
+          { printf '%s\n' "$marker"; cat "$notes"; printf '\n---\n\n'; cat existing.md; } > final.md
+          gh release edit "$tag" --notes-file final.md
+          echo "Release notes set for $tag."

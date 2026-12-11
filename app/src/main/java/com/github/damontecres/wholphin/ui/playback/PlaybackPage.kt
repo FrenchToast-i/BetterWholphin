@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,7 @@ import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberPresentationState
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.surfaceColorAtElevation
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.mpv.MpvPlayer
 import com.github.damontecres.wholphin.preferences.AssPlaybackMode
 import com.github.damontecres.wholphin.preferences.DpadSeekMode
@@ -346,6 +348,10 @@ fun PlaybackPageContent(
                         )
                     next?.let { viewModel.switchToChannel(it.channelId) }
                     next != null
+                },
+                nextEpisodeAvailable = {
+                    val s = viewModel.state.value
+                    !s.isLiveTv && (s.hasNext || s.nextUp != null)
                 },
             )
         }
@@ -800,6 +806,9 @@ fun PlaybackPageContent(
                         viewModel.playNextUp()
                     },
                     timeLeft = if (autoPlayEnabled) timeLeft.seconds else null,
+                    // The Next key starts the episode now, so the card says so instead of leaving
+                    // the viewer to find the one key that skips their own countdown.
+                    hint = stringResource(R.string.playback_next_up_hint),
                     runtime = it.data.runTimeTicks?.ticks,
                     modifier =
                         Modifier

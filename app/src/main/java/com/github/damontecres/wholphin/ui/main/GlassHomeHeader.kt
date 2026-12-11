@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
@@ -40,6 +43,9 @@ import com.github.damontecres.wholphin.ui.components.rememberLogoUrl
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.preferences.AppThemeColors
+import com.github.damontecres.wholphin.ui.theme.ChristmasMode
+import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import org.jellyfin.sdk.model.api.BaseItemKind
 
 /** The pane's own inset. Large enough that copy never crowds the corner radius. */
@@ -59,6 +65,8 @@ fun GlassHomeHeader(
     onPlay: (BaseItem) -> Unit,
     onDetails: (BaseItem) -> Unit,
     modifier: Modifier = Modifier,
+    /** The season's line above the logo, or null the rest of the year. */
+    greeting: String? = null,
 ) {
     val title =
         remember(item?.id) {
@@ -69,6 +77,16 @@ fun GlassHomeHeader(
 
                 else -> item?.title
             }
+        }
+    // The season's line above the logo. It is the same greeting the home front panel says, from
+    // the same resources, so a library page and Home cannot greet the viewer differently on one
+    // evening.
+    val seasonGreeting =
+        if (greeting == null && LocalTheme.current == AppThemeColors.CHRISTMAS) {
+            val season = remember { ChristmasMode.season(java.time.LocalDate.now()) }
+            if (season != null) christmasGreeting(season) else null
+        } else {
+            greeting
         }
     val subtitle =
         remember(item?.id) {
@@ -118,6 +136,62 @@ fun GlassHomeHeader(
                     .fillMaxSize()
                     .padding(horizontal = HeroInset, vertical = 12.dp),
         ) {
+            GlassHeroCopy(
+                title = title,
+                logoImageUrl = logoImageUrl,
+                showLogo = showLogo,
+                subtitle = subtitle,
+                quickDetails = item?.ui?.quickDetails,
+                timeRemaining = item?.timeRemainingOrRuntime,
+                endsAt = item?.data?.endDate,
+                playedPercent = playedPercent,
+                item = item,
+                resumable = resumable,
+                onPlay = onPlay,
+                onDetails = onDetails,
+                greeting = seasonGreeting,
+            )
+        }
+    }
+}
+
+/**
+ * The hero's copy block, shared by the home hero and the library pages' hero.
+ *
+ * One function, so the season's greeting, the logo size, the resume rule and the two action
+ * pills cannot drift into two different heroes on two pages.
+ */
+@Composable
+internal fun GlassHeroCopy(
+    title: String?,
+    logoImageUrl: String?,
+    showLogo: Boolean,
+    subtitle: String?,
+    quickDetails: com.github.damontecres.wholphin.data.model.QuickDetailsData?,
+    timeRemaining: kotlin.time.Duration?,
+    endsAt: org.jellyfin.sdk.model.DateTime?,
+    playedPercent: Double,
+    item: BaseItem?,
+    resumable: Boolean,
+    onPlay: (BaseItem) -> Unit,
+    onDetails: (BaseItem) -> Unit,
+    greeting: String? = null,
+    /** The home page opens on its own lead, so its hero never takes the first focus. */
+    takeFocus: Boolean = true,
+    focusRequester: FocusRequester? = null,
+) {
+            if (greeting != null) {
+        // The season, in the brass the Christmas theme reserves for it, sits directly
+        // above the logo so the eye lands on it before the title of whatever plays next.
+        Text(
+            text = greeting,
+            style = GlassType.sectionLabel,
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+    }
             TitleOrLogo(
                 title = title,
                 logoImageUrl = logoImageUrl,
@@ -191,6 +265,12 @@ fun GlassHomeHeader(
                         icon = Icons.Default.PlayArrow,
                         primary = true,
                         onClick = { onPlay(item) },
+                        modifier =
+                            if (takeFocus && focusRequester != null) {
+                                Modifier.focusRequester(focusRequester)
+                            } else {
+                                Modifier
+                            },
                     )
                     GlassActionButton(
                         text = stringResource(R.string.liquid_glass_details),
@@ -200,8 +280,6 @@ fun GlassHomeHeader(
                     )
                 }
             }
-        }
-    }
 }
 
 /**
