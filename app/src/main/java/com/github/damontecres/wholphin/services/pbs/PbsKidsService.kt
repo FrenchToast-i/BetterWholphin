@@ -109,19 +109,20 @@ class PbsKidsService
             }
 
         private suspend fun verify(videos: List<PbsVideo>) {
-            // A few at a time: the catalog tolerates a dozen readers, but the page is not the only
-            // thing on the connection.
+            // PBS answers a dozen readers without trouble, and the page waits for the answer, so
+            // the check runs wide: at four shows at a time the shelf took too long to fill.
             val gate = Semaphore(VERIFY_PARALLEL)
             coroutineScope {
                 videos
                     .map { video ->
                         async {
                             gate.withPermit {
-                                val list = PbsCatalog.checkList(video)
-                                if (list == null) return@withPermit
                                 try {
-                                    val address = PbsCatalog.playableAddress(resolveList(list.url))
-                                    if (address != null) playableIds.update { it + video.id }
+                                    // The first list that resolves proves the video; the rest are
+                                    // asked only when one refuses.
+                                    if (PbsCatalog.checks(video).any { list -> resolves(list.url) }) {
+                                        playableIds.update { it + video.id }
+                                    }
                                 } catch (e: Exception) {
                                     if (e is CancellationException) throw e
                                     Timber.d("PBS check failed for %s: %s", video.id, e.javaClass.simpleName)
@@ -129,6 +130,23 @@ class PbsKidsService
                             }
                         }
                     }.awaitAll()
+            }
+        }
+
+        /**
+         * Whether PBS resolves one stream list, asked as a question.
+         *
+         * The resolver answers with an error body for a list it will not serve, so a refused list
+         * is `false` rather than an exception. Only a broken connection throws.
+         */
+        private fun resolves(listUrl: String): Boolean {
+            val request = Request.Builder().url(listUrl + PbsCatalog.RESOLVE_SUFFIX).get().build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return false
+                val body = response.body.string()
+                val answer =
+                    runCatching { json.decodeFromString<PbsResolved>(body) }.getOrNull()
+                return PbsCatalog.playableAddress(answer) != null
             }
         }
 
@@ -225,7 +243,7 @@ class PbsKidsService
         private companion object {
             val JSON = "application/json".toMediaType()
 
-            const val VERIFY_PARALLEL = 8
+            const val VERIFY_PARALLEL = 16
 
             /** The catalog namespace itself, which lists as a "show" but has no videos. */
             const val CATALOG_NAMESPACE = "pbs-kids"

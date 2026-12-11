@@ -132,6 +132,7 @@ enum AppThemeColors {
   OLED_BLACK = 5;
   RED = 6;
   BROWN = 7;
+  CHRISTMAS = 8;
 }
 
 enum EdgeStyle{

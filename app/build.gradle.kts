@@ -84,6 +84,10 @@ configure<ApplicationExtension> {
         testInstrumentationRunner = "com.github.damontecres.wholphin.test.WholphinTestRunner"
 
         buildConfigField("long", "BUILD_TIME", System.currentTimeMillis().toString())
+        // The tag this build was cut from, shown in the debug page: the version name beside it is
+        // the same string, but the tag is what the GitHub release is called, and a viewer who
+        // needs to say which build they run can read it and compare it with the release page.
+        buildConfigField("String", "RELEASE_TAG", "\"${gitDescribe.trim().ifBlank { "v0.0.0" }}\"")
     }
 
     signingConfigs {

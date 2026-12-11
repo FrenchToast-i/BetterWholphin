@@ -1440,8 +1440,8 @@ val basicPreferences =
         PreferenceGroup(
             // The evening's shape is its own section: bedtime and the idle screensaver are one
             // idea (what happens when nobody is watching), and neither is a playback setting.
-            title = R.string.tonight,
-            description = R.string.settings_group_tonight,
+            title = R.string.evening,
+            description = R.string.settings_group_evening,
             preferences =
                 listOf(
                     AppPreference.Bedtime,

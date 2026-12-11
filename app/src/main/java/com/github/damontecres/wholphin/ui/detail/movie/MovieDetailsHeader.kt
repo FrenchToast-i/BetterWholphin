@@ -75,6 +75,13 @@ fun MovieDetailsHeader(
                 oneLine = glass,
             )
 
+            // Before the genres, because "will I finish this before I have to go to bed?" is
+            // the question a viewer standing at the sofa actually asks.
+            com.github.damontecres.wholphin.ui.detail.FinishLine(
+                item = movie,
+                modifier = Modifier.padding(start = HeaderUtils.startPadding),
+            )
+
             dto.genres?.letNotEmpty {
                 GenreText(it, Modifier.padding(start = HeaderUtils.startPadding))
             }

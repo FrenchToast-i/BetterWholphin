@@ -52,6 +52,14 @@ class PbsCatalogTest {
         assertEquals("hls-16x9-1080p", PbsCatalog.checkList(title)?.profile)
     }
 
+    /** PBS's lists are uneven, so a check asks more than one — but never more than three. */
+    @Test
+    fun `a check tries the first lists, best first`() {
+        val title = video("mp4-1", "hls-a", "hls-b", "hls-c", "hls-d")
+        assertEquals(listOf("hls-a", "hls-b", "hls-c"), PbsCatalog.checks(title).map { it.profile })
+        assertEquals(listOf("hls-a"), PbsCatalog.checks(video("hls-a")).map { it.profile })
+    }
+
     /** The resolver's own answer: a redirect description, not a media file. */
     @Test
     fun `a resolved answer is the media address`() {

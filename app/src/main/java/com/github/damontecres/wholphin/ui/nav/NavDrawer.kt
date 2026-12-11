@@ -131,9 +131,9 @@ class NavDrawerViewModel
             item: NavDrawerItem,
         ) {
             when (item) {
-                NavDrawerItem.Tonight -> {
+                NavDrawerItem.Nightly -> {
                     setIndex(index)
-                    navigationManager.navigateToFromDrawer(Destination.Tonight)
+                    navigationManager.navigateToFromDrawer(Destination.Nightly)
                 }
 
                 NavDrawerItem.Favorites -> {
@@ -193,7 +193,7 @@ class NavDrawerViewModel
                     }.map {
                         when (it) {
                             is ServerNavDrawerItem -> it.destination
-                            is NavDrawerItem.Tonight -> Destination.Tonight
+                            is NavDrawerItem.Nightly -> Destination.Nightly
                             is NavDrawerItem.Favorites -> Destination.Favorites
                             is NavDrawerItem.Kids -> Destination.Kids
                             is Destination.PbsShowPage -> Destination.Kids
@@ -253,12 +253,12 @@ sealed interface NavDrawerItem {
 
     fun name(context: Context): String
 
-    /** The nightly plan: what can be finished before bedtime, and why. */
-    object Tonight : NavDrawerItem {
+    /** On air: the library as always-on channels, for the evening nobody wants to choose. */
+    object Nightly : NavDrawerItem {
         override val id: String
-            get() = "a_tonight"
+            get() = "a_on_air"
 
-        override fun name(context: Context): String = context.getString(R.string.tonight)
+        override fun name(context: Context): String = context.getString(R.string.on_air)
     }
 
     object Favorites : NavDrawerItem {
@@ -912,6 +912,7 @@ fun navItemColor(
                     AppThemeColors.ORANGE,
                     AppThemeColors.RED,
                     AppThemeColors.BROWN,
+                    AppThemeColors.CHRISTMAS,
                     -> MaterialTheme.colorScheme.border
 
                     AppThemeColors.BOLD_BLUE,
@@ -1027,15 +1028,6 @@ private fun GlassTopBarScaffold(
                     destination !is Destination.Search &&
                     destination !is Destination.Settings,
             showPlaySomething = !topBar.hideShuffle,
-            showTonight = true,
-            tonightSelected = destination is Destination.Tonight,
-            onTonightClick = {
-                val index = serviceState.items.indexOf(NavDrawerItem.Tonight)
-                viewModel.onClickDrawerItem(
-                    if (index >= 0) index else serviceState.items.size,
-                    NavDrawerItem.Tonight,
-                )
-            },
             onProfileClick = {
                 viewModel.navigateToSetup(SetupDestination.UserList(server))
             },
@@ -1091,8 +1083,9 @@ internal fun rememberNavDrawerItemIcon(library: NavDrawerItem): Pair<Int, Boolea
     val icon =
         remember(library) {
             when (library) {
-                NavDrawerItem.Tonight -> {
-                    R.string.fa_moon
+                // On air: the library as always-on channels.
+                NavDrawerItem.Nightly -> {
+                    R.string.fa_tv
                 }
 
                 NavDrawerItem.Favorites -> {

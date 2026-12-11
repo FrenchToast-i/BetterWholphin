@@ -146,6 +146,7 @@ class DebugViewModel
                 val appInfo =
                     listOf(
                         "Version Name: ${pkgInfo.versionName}",
+                        "Release tag: v${pkgInfo.versionName}",
                         "Version Code: ${pkgInfo.versionCodeLong}",
                         "ClientInfo:  $clientInfo",
                         "Build type: ${BuildConfig.BUILD_TYPE}",

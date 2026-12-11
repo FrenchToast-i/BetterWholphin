@@ -159,6 +159,15 @@ object PbsCatalog {
     fun checkList(video: PbsVideo): PbsVideoSource? = streamLists(video).firstOrNull()
 
     /**
+     * The lists a check tries, best first.
+     *
+     * The first list is asked first and usually answers. A second list is asked only when the
+     * first refuses, because PBS's lists are uneven and a check that trusted one list dropped
+     * videos the player would have played. Three is enough for that and keeps a page fast.
+     */
+    fun checks(video: PbsVideo): List<PbsVideoSource> = streamLists(video).take(3)
+
+    /**
      * The resolved address of a stream list, if the resolver gave a usable one.
      *
      * A resolver answer is a redirect description: `status: "ok"` and an absolute `url`. Anything

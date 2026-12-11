@@ -54,6 +54,9 @@ fun WatchedIconBackground(): Color {
         AppThemeColors.BROWN,
         -> MaterialTheme.colorScheme.border.copy(alpha = 1f)
 
+        // Holly red: the tick that says "finished" is the one mark Christmas may spend red on.
+        AppThemeColors.CHRISTMAS -> MaterialTheme.colorScheme.tertiary
+
         AppThemeColors.OLED_BLACK -> MaterialTheme.colorScheme.secondaryContainer
     }
 }
@@ -73,6 +76,7 @@ fun WatchedIconColor(): Color {
         AppThemeColors.OLED_BLACK,
         AppThemeColors.RED,
         AppThemeColors.BROWN,
+        AppThemeColors.CHRISTMAS,
         -> Color.White // MaterialTheme.colorScheme.onSurface
     }
 }

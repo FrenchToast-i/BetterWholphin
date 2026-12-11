@@ -216,9 +216,8 @@ a setting it never opens.
   titles are excluded when anything is unwatched, and the last five picks are never repeated (a
   weighted draw over a small library happily returns the same title twice, which reads as a
   broken button).
-- **Tonight** is the moon disc beside Play something: the page that answers "what can I finish
-  before bed?" (see the Tonight section below). It is a disc rather than a destination pill
-  because six libraries plus a pill overflowed the capsule, and a moon is recognisable at 50dp.
+- **Tonight was removed** in favour of the finish line on the movie page and On air in the
+  drawer (see the Evening section below). The disc freed exactly the room the bar needed.
   The clock never yields to the libraries: on a full bar it shrinks to a **watch face** disc —
   the time over its meridiem — instead of disappearing. Hiding the readout whenever the viewer
   owned six libraries traded a feature for a layout, and a television without a clock is worse
@@ -483,119 +482,42 @@ a setting it never opens.
   does not change when the list empties; branching the whole shelf out recreated the dialog and
   left the remote with nothing focused.
 
-## Tonight
+## Evening: bedtime, finish line and On air
 
-- The page is "what can I actually finish tonight?" — the second half of the question every
-  other surface answers from taste alone. A great 2h40m film is a bad answer at 10:40 PM, and
-  the app already knows the runtimes, resume positions and the viewer's bedtime. Everything on
-  the page is library material: no key, no external service, best-effort per source.
-- `TonightPlanner` is the arithmetic and is pure (unit tested in `TonightPlannerTest`): the
-  window (clamped to 20–360 minutes so a television left on at noon does not plan a twelve-hour
-  evening), a 90-minute late-night window past bedtime, a 60-minute small-hours window after
-  5 AM's cut-off, and +45 minutes on Friday/Saturday. The small-hours window only applies when
-  the bedtime is **not** just ahead: a viewer at 00:15 with a 00:30 bedtime has fifteen minutes,
-  and the old rule answered "Late night · 1h 30m" then recommended a film that ran past the bed
-  they had just set. Ranking is fit first, then taste, quality
-  and a gentle preference for continuing something already started; the only randomness is a
-  tie-breaker seeded by the day of the year, so a plan is stable through an evening without
-  being identical every night.
-- `TonightService` fetches (resume, next up, unwatched films, rewatchable films, taste profile,
-  plus one `getSimilarItems` lookup for the seed) and owns the dismissal store. Every
-  enrichment call is `quiet`: one failed similar lookup costs one shelf, not the evening. Two
-  failed film queries are the only load failure, because an empty library is a valid answer.
-- **Not tonight** is stored per user and per date (`tonightDismissed` through `KeyValueService`)
-  and the write runs on the IoCoroutineScope: refusing a title then leaving the page must not
-  cancel the write. `buildPlan` is pure, so a refusal rerolls instantly from the held
-  `TonightData` without another round trip; a refused title is removed from the shelves too,
-  since reappearing one row lower reads as a button that did nothing. The pick is excluded the
-  same way — the card is the top of the page, and a "Done before bed" row opening with the very
-  poster above it reads as a row that forgot what the page recommends. `buildPlan` also re-applies
-  the four-item shelf minimum after those removals, so a row cannot be whittled down into a
-  sparse three.
-- The pick card is a `GlassPanel(scrim = 1f)` at 76% width with title logo, reason, one-line
-  details, the deadline rule (a bar from now to bedtime, "Ends at 4:04 PM · Plenty of time" or
-  the amber overrun) and Resume/Details/Not tonight. All three actions are `Button` pills with
-  `glassProminent` on Resume and `glassFilled` on the other two; Not tonight used to pass only
-  `glass = true` (the clear variant), which has no tint to read against artwork and left it looking
-  like stranded text beside two capsules — a disabled control rather than the second way out of
-  the card. It carries `heroTint` because the logo is
-  drawn in its own colours. The finish time comes from the rule, not `QuickDetails` — passing
-  `endsAt = null` was not enough, because the one-line form derives an end time from
-  `timeRemaining` as well. The card passes `showEndsAt = false`, otherwise two "Ends at" lines
-  a minute apart appear. The details line keeps the "7m left" chip, which is new information.
-- "One episode left" is the finish-line shelf: series whose `unplayedItemCount` is exactly 1,
-  drawn above hidden gems. A viewer with twenty minutes wants the shortest path to done, and
-  that is almost always the last episode of something already in progress. One `getItems` call
-  for the next-up series' watch counts, filtered in `TonightPlanner.finishLine` (pure, tested),
-  rather than a lookup per episode; a failure costs one shelf.
-- Shelves: fits tonight, hidden gems (rating ≥ 7.5), because-you-watched (the seed's similar
-  titles), a different lane (rating ≥ 7.0 outside every top genre — a real departure, not a
-  different mix) and comfort rewatch (played films ≥ 6.5, least recently played first). A shelf
-  needs 4 items to be drawn; fewer than that is a row that looks broken.
-- `TonightPage`'s heading lives outside the `LazyColumn`: Compose scrolls a focused control into
-  view rather than scrolling to its item, so a heading inside the list was left above the
-  viewport the first time focus landed on the Resume pill. Focus lands on Resume after two
-  frames and the list is reset to item 0.
-- Bedtime is `InterfacePreferences.bedtime_minutes` (proto 21) with `AppPreference.Bedtime`. A
-  stored zero means "never set", not midnight: the preference was added after the first stores
-  existed, and 00:00 would be the most extreme option by accident.
+Tonight was removed. The moon disc, `TonightPage`, `TonightService`, `TonightPlanner` and their
+tests are gone: the page asked a good question and answered it behind a destination the viewer
+had to remember to open. The two halves that were worth keeping now live where the question is
+actually asked.
 
-### Sleep timer
+- **Finish line.** `FinishLinePlanner` is the arithmetic and is pure (`FinishLinePlannerTest`):
+  `Verdict` is FITS, TIGHT, OVERRUN or UNKNOWN, computed in 24-hour modular minutes so an 11:30
+  bedtime and a 00:40 end are a 70-minute gap. `FinishLineService` pairs it with the bedtime
+  (`InterfacePreferences.bedtime_minutes`, proto 21; a stored zero means "never set") and with
+  `RemainingRuntime`, which reads `BaseItem.timeRemainingOrRuntime` so a resumed film is measured
+  from where the viewer is, not from the start. The pill on the movie page says
+  "Ends at 11:05 · before bed", "right at bedtime", or "%1$dm over · until %2$s" in the theme's
+  tertiary accent. It draws nothing when there is nothing to compare.
+- **On air** is `Destination.Nightly` / `NavDrawerItem.Nightly` ("On air", Font Awesome `fa_tv`),
+  the first nav drawer item and a library-shaped pill rather than a bar disc. It is
+  `OnAirPage`; the On air section below is unchanged and still accurate. The moon disc and `BarStop.Tonight` are gone
+  from `GlassTopBar`/`FocusPaths`, and the drawer id moved to `a_on_air`, so an old pin for
+  `a_tonight` is simply ignored.
+- The settings group that used to head "Tonight" is now "Evening" (`R.string.evening`), and
+  `bedtime` is still the one preference both the finish line and the sleep timer read.
 
-- The player's clock key opens the sleep timer; `SleepTimerPlan` holds the pure parts (the
-  offered lengths, the next-bedtime arithmetic including the midnight wrap, the fade ramp and
-  the rounded-up countdown) and is unit tested. A timer counts **wall-clock** time: pausing to
-  answer the door must not hand the evening back, because the feature exists for the viewer who
-  fell asleep.
-- The countdown lives in `PlaybackViewModel`, not the overlay: the controls hide themselves and
-  the overlay leaves the composition for the chapter and queue decks, so a timer owned by the
-  UI would stop counting exactly when it is needed. The last 20 seconds ramp `player.volume` to
-  silence, then the player stops and the page pops back to where the viewer came from — not a
-  paused frame: a still image keeps the panel lit at bedtime, and it would sit under the next-up
-  card waiting to auto-play at 3 AM. The volume is restored first and one toast says so. Volume
-  writes are `runCatching`-guarded so a backend that cannot fade cannot take the session down.
-- A running timer suppresses next-up auto-play: the card waits for the viewer instead of
-  starting an episode the timer would cut in half. Doing the fade and the stop from the ViewModel
-  is also why a timer outlives the controls hiding, the chapter and queue decks, and a stream
-  switch.
-- The picker is a `BottomDialog` (the same smoked sheet as captions and audio) with a header and
-  an "At bedtime · Nm" row when the configured bedtime is 2–360 minutes away — the bridge from
-  Tonight: the page plans an evening that finishes before bed, and the timer makes the
-  television keep that promise when the viewer starts something with eleven minutes to spare.
-  The row shows the minutes, because the countdown is the half of a bedtime a viewer can act on.
-- `SeekTimecodes` draws "Sleep in Nm" between the two timecodes rather than beside the
-  transport: the row has the width, and a fourth right-hand button would have pushed the seek
-  bar's own labels out of the deck. The clock glyph is lit (white) while a timer runs.
+## Christmas
 
-## On air
-
-- The library as a handful of always-on channels, a tab under Tonight rather than a destination:
-  the glass bar already carries every library, and an evening page that cannot answer "just put
-  something on" only answers half of the question. The tab keeps it one press from the surface a
-  viewer opens when they do not know what to watch.
-- `OnAirPlanner` is the arithmetic and is pure (`OnAirPlannerTest`): each channel is a
-  deterministic playlist seeded by the week and laid end to end since Monday 00:00. Projecting
-  the loop onto `now` keeps a film continuous across midnight, makes "what's on" stable while the
-  page is open, and changes the programming each week. `schedule` uses a local positive modulo,
-  not `Math.floorMod(long, long)`: that overload is API 24 and the app still supports 23.
-- Channels are best-effort. Five queries run in parallel, a failed query costs one channel, and a
-  channel with fewer than four playable items is dropped rather than drawn as a stub. The Binge
-  pool keeps two episodes per series, otherwise the first two hundred episodes alphabetically
-  become one show's box set. Comfort is the favourites filter; Animation and Late Night are
-  genre queries and simply disappear on a library without them.
-- **Tune in joins the broadcast.** `Destination.Playback(itemId, positionMs = now - start)` is
-  what makes the feature real: the viewer lands mid-film rather than at the beginning, and the
-  hero's progress rule says where they are. There is no auto-advance yet — when the program ends
-  the player returns, and the next program is already airing when they come back.
-- The page ticks locally every 20 seconds and recomputes the schedule from the held playlists; it
-  never re-queries to move a progress bar. `OnAirViewModel` keeps a loaded set for fifteen
-  minutes, so moving between the two tabs is free.
-- `ChannelData.itemFor` matches the **entry** id, not `BaseItem.id`: the schedule is built from
-  entries, and a test that gives each entry its own id must still find its item. Matching
-  `item.id` drew a page of "Tuning the channel…" over a fully loaded library.
-- `OnAirContent` is the stateless body; `OnAirShotTest` renders it at 960×540 and writes
-  `/tmp/onair_shot.png`. It is the only way to judge the dense hero without a Jellyfin server, and
-  it is what caught the `itemFor` bug above.
+- `AppThemeColors.CHRISTMAS` is a palette (`ChristmasThemeColors`): spruce field, cream type,
+  brass `secondary` and a holly `tertiary` that only lights an overrun. It is a choice in the theme
+  list, not an automatic switch.
+- `ChristmasMode` (pure, `ChristmasModeTest`) is the calendar: the season is December 1st to
+  January 6th, and `greeting` names Christmas Eve, Christmas Day, New Year's Eve and New Year's Day.
+- The home page wants the season only in the Christmas theme: the hero band is a `Snowfall`
+  (one `Canvas`, flakes from a seeded `Random`, positions from the pure `Flake.position`) with the
+  greeting over it, and `HolidayShelf` sits above Keep Going. The shelf is a library query
+  (`HolidayService`: genre "Holiday" or "Christmas", rating-ordered, at least four items), so it
+  follows the library and is silent when there is nothing to show.
+- `WatchedIcon` ticks in holly red in this theme; every other mark keeps the theme's border colour.
 
 ## Live TV
 

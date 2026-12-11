@@ -61,6 +61,7 @@ import com.github.damontecres.wholphin.services.PlaylistCreator
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.services.PlaybackNetworkGateway
+import com.github.damontecres.wholphin.services.pbs.PbsPlayback
 import com.github.damontecres.wholphin.services.StreamServerService
 import com.github.damontecres.wholphin.services.RefreshRateService
 import com.github.damontecres.wholphin.services.ScreensaverService
@@ -788,14 +789,19 @@ class PlaybackViewModel
             startPositionMs: Long = 0L,
             follow: Boolean = true,
         ) {
-            val base = streamServerService.baseUrl()
-            if (base == null) {
+            // A PBS video has no source list to re-resolve: navigation carried its address here,
+            // and the origin it needs was already claimed by the Kids page. Asking for the
+            // personal stream server's address instead failed every PBS video with a message
+            // about a title that was never requested.
+            val isPbs = d.pbsVideoId != null
+            val base = PbsPlayback.streamBaseFor(d.pbsVideoId, if (isPbs) null else streamServerService.baseUrl())
+            if (base == null && !isPbs) {
                 _state.update {
                     it.copy(loading = LoadingState.Error(context.getString(R.string.tmdb_stream_unavailable)))
                 }
                 return
             }
-            streamToken = PlaybackNetworkGateway.beginStream(base)
+            streamToken = base?.let(PlaybackNetworkGateway::beginStream)
             addCloseable {
                 streamToken?.let(PlaybackNetworkGateway::endStream)
                 streamToken = null
@@ -1110,6 +1116,9 @@ class PlaybackViewModel
             if (state.value.liveDirectSource) return false
             val tried = streamSourceTried
             val next = d.fallbackUrls.drop(tried).firstOrNull() ?: return false
+            // A PBS video has nothing else to try: its address was resolved just before it was
+            // opened, and a second failure goes straight to the message.
+            if (!PbsPlayback.mayAdvanceSource(d.pbsVideoId, hasAnotherSource = true)) return false
             streamSourceTried = tried + 1
             Timber.w("Stream source failed, trying source %s of %s", streamSourceTried, d.handledUrls.size)
             player.setMediaItem(
@@ -2541,13 +2550,19 @@ class PlaybackViewModel
                 // next one is tried before the viewer is told the title cannot be played.
                 if (advanceStreamSource(streamed, item)) return
                 viewModelScope.launch(WholphinDispatchers.IO) {
-                    val id = findLibraryItem(streamed)
+                    val id = if (streamed.pbsVideoId != null) null else findLibraryItem(streamed)
                     if (id != null) {
                         upgradeToLibrary(id, position = StreamUpgrade.handoverPositionMs(currentStreamPositionMs()))
                     } else {
                         Timber.w("Every stream source failed (%s tried)", streamed.handledUrls.size)
                         withContext(WholphinDispatchers.Main) {
-                            showToast(context, context.getString(R.string.tmdb_stream_unavailable), Toast.LENGTH_LONG)
+                            val message =
+                                if (streamed.pbsVideoId != null) {
+                                    R.string.pbs_stream_failed
+                                } else {
+                                    R.string.tmdb_stream_unavailable
+                                }
+                            showToast(context, context.getString(message), Toast.LENGTH_LONG)
                             navigationManager.goBack()
                         }
                     }

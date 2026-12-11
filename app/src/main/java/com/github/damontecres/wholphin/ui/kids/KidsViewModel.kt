@@ -183,7 +183,7 @@ class KidsViewModel
 
         private companion object {
             /** Shows proved at the same time; a few is fast and kind to PBS's catalog. */
-            const val PROOF_PARALLEL = 4
+            const val PROOF_PARALLEL = 8
             const val HERO_COUNT = 8
             const val RAIL_PER_SHOW = 3
             const val WATCH_COUNT = 20

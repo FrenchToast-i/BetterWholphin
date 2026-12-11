@@ -201,7 +201,7 @@ class OnAirViewModel
     }
 
 /**
- * The lean-back half of Tonight: the library as always-on channels.
+ * The lean-back half of the app: the library as always-on channels.
  *
  * Nothing here is a decision. A channel is already running, the page shows where it is, and one
  * press joins it — the television equivalent of finding a film halfway through on a Sunday

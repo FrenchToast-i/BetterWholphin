@@ -40,6 +40,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -97,7 +98,10 @@ import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.DateTime
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
+import java.time.LocalDate
 import java.util.UUID
+import com.github.damontecres.wholphin.ui.theme.ChristmasMode
+import com.github.damontecres.wholphin.ui.theme.Snowfall
 import kotlin.time.Duration
 
 @Composable
@@ -116,6 +120,15 @@ fun HomePage(
     val forYouState by forYouViewModel.state.collectAsStateWithLifecycle()
     val loading = homeState.loadingState
     val homeRows = homeState.homeRows
+    // The holiday shelf is only asked for during the season, so a July home page makes no
+    // query for it and draws exactly what it drew before.
+    val today = remember { LocalDate.now() }
+    val inSeason = remember(today) { ChristmasMode.isSeason(today.monthValue, today.dayOfMonth) }
+    val holidayViewModel: HolidayViewModel = hiltViewModel()
+    val holidayItems by holidayViewModel.items.collectAsStateWithLifecycle()
+    LaunchedEffect(inSeason) {
+        if (inSeason) holidayViewModel.refresh(today)
+    }
     val pageModifier =
         if (LocalLiquidGlass.current) {
             modifier.padding(top = GlassTokens.contentTop)
@@ -247,6 +260,7 @@ fun HomePage(
                 forYouState = forYouState,
                 showViewMore = true,
                 onClickViewMore = onClickViewMore,
+                holidayItems = if (inSeason) holidayItems else emptyList(),
                 modifier = modifier,
             )
             overviewDialog?.let { info ->
@@ -381,6 +395,8 @@ fun HomePageContent(
     shelfSectionLabel: String? = null,
     librarySectionLabel: String? = null,
     librarySectionStart: Int = -1,
+    /** The season's greeting above the hero, or null outside the season. */
+    greeting: String? = null,
 ) {
     val rowFocusedItem =
         remember(homeRows, position) {
@@ -501,6 +517,7 @@ fun HomePageContent(
                         HomePageHeader(
                             item = focusedItem,
                             showLogo = showLogo,
+                            greeting = greeting,
                             modifier =
                                 if (LocalLiquidGlass.current) {
                                     HeaderUtils.glassModifier
@@ -510,6 +527,18 @@ fun HomePageContent(
                         )
                     }
                 header.invoke(focusedItem)
+            }
+
+            // Snow over the header only, faded so the greeting and the artwork stay readable.
+            if (greeting != null) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(if (showHeader) 360.dp else 0.dp),
+                ) {
+                    Snowfall(modifier = Modifier.fillMaxSize(), alpha = 0.55f)
+                }
             }
 
             val density = LocalDensity.current
@@ -766,6 +795,8 @@ fun HomePageHeader(
     item: BaseItem?,
     showLogo: Boolean,
     modifier: Modifier = Modifier,
+    /** The season's line above the title: "Merry Christmas", or nothing the rest of the year. */
+    greeting: String? = null,
 ) {
     val isEpisode = item?.type == BaseItemKind.EPISODE
     val title =
@@ -799,6 +830,7 @@ fun HomePageHeader(
         showLogo = showLogo,
         logoImageUrl = rememberLogoUrl(item),
         modifier = modifier,
+        greeting = greeting,
     )
 }
 
@@ -814,11 +846,23 @@ fun HomePageHeader(
     showLogo: Boolean,
     logoImageUrl: String?,
     modifier: Modifier = Modifier,
+    greeting: String? = null,
 ) {
     val copy: @Composable () -> Unit = {
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (greeting != null) {
+                // The season is said once, above the artwork, in the accent the theme reserves
+                // for it: brass on a Christmas evening, and the reader's eye lands on the
+                // greeting before the title of whatever is about to play.
+                Text(
+                    text = greeting,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.secondary,
+                    letterSpacing = 1.4.sp,
+                )
+            }
             TitleOrLogo(
                 title = title,
                 logoImageUrl = logoImageUrl,

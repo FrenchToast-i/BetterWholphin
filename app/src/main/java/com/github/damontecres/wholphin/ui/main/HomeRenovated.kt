@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.main
 
 import android.text.format.DateFormat
+import com.github.damontecres.wholphin.preferences.AppThemeColors
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -75,10 +76,13 @@ import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
 import com.github.damontecres.wholphin.ui.playback.playable
 import com.github.damontecres.wholphin.ui.roundMinutes
+import com.github.damontecres.wholphin.ui.theme.ChristmasMode
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalTheme
+import com.github.damontecres.wholphin.ui.theme.Snowfall
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.api.ImageType
@@ -113,9 +117,13 @@ internal fun RenovatedHomeContent(
     forYouState: ForYouViewModel.State,
     showViewMore: Boolean,
     onClickViewMore: (RowColumn, HomeRowLoadingState.Success) -> Unit,
+    /** The season's shelf. Already empty outside December and the first days of January. */
+    holidayItems: List<BaseItem> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalLiquidGlass.current
+    // The wrapper draws the Christmas greeting as its own item, so [greeting] below stays null
+    // here: two greetings stacked would be a carol, not a page.
     val now = rememberTickingNow()
     val feed = remember(homeRows, rowConfigs, now) { buildHomeFeed(homeRows, rowConfigs, now) }
     val listState = rememberLazyListState()
@@ -154,6 +162,23 @@ internal fun RenovatedHomeContent(
                 feed.newItems.forEach { add(it.item.data.seriesId ?: it.item.id) }
             }
         }
+    // The season is said in the hero, once, above the artwork. The greeting depends only on the
+    // date, so a December evening shows it however many times the feed reloads.
+    val date = now.toLocalDate()
+    val greetingKind = remember(date) { ChristmasMode.greeting(date.monthValue, date.dayOfMonth) }
+    val greeting =
+        if (LocalTheme.current == AppThemeColors.CHRISTMAS) {
+            when (greetingKind) {
+                ChristmasMode.Greeting.None -> null
+                ChristmasMode.Greeting.Season -> stringResource(R.string.christmas_greeting)
+                ChristmasMode.Greeting.ChristmasEve -> stringResource(R.string.christmas_greeting_eve)
+                ChristmasMode.Greeting.ChristmasDay -> stringResource(R.string.christmas_greeting_day)
+                ChristmasMode.Greeting.NewYearsEve -> stringResource(R.string.christmas_greeting_new_year_eve)
+                ChristmasMode.Greeting.NewYearsDay -> stringResource(R.string.christmas_greeting_new_year)
+            }
+        } else {
+            null
+        }
     val liveRail =
         if (feed.leadKind == HomeLeadKind.LIVE) {
             feed.live.filterNot { it.item.id == feed.lead?.item?.id }
@@ -178,6 +203,23 @@ internal fun RenovatedHomeContent(
                 ),
             modifier = Modifier.fillMaxSize(),
         ) {
+            if (greeting != null) {
+                item(key = "greeting") {
+                    Box(modifier = Modifier.fillMaxWidth().height(260.dp)) {
+                        Snowfall(modifier = Modifier.fillMaxSize(), alpha = 0.5f)
+                        Text(
+                            text = greeting,
+                            style = GlassType.sectionTitle,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(start = 8.dp, bottom = 2.dp),
+                        )
+                    }
+                }
+            }
+
             item(key = "lead") {
                 val lead = feed.lead
                 if (lead != null) {
@@ -206,6 +248,20 @@ internal fun RenovatedHomeContent(
                         onFocusPosition = onFocusPosition,
                         onClick = onClickItem,
                         onUpdateBackdrop = onUpdateBackdrop,
+                    )
+                }
+            }
+
+            // The season sits above Keep Going: in December the viewer's own Christmas films
+            // are the more wanted answer than the episode they left unfinished in October.
+            if (holidayItems.isNotEmpty()) {
+                item(key = "holiday") {
+                    HolidayShelf(
+                        items = holidayItems,
+                        onClickItem = onOpenItem,
+                        onPlayItem = onPlayItem,
+                        onFocusItem = { item -> item?.let(onUpdateBackdrop) },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

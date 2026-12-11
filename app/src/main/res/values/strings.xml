@@ -824,6 +824,7 @@
     <string name="bold_blue">Bold Blue</string>
     <string name="black">Black</string>
     <string name="brown">Brown</string>
+    <string name="christmas">Christmas</string>
     <string-array name="app_theme_colors">
         <item>@string/purple</item>
         <item>@string/blue</item>
@@ -833,6 +834,7 @@
         <item>@string/black</item>
         <item>@string/red</item>
         <item>@string/brown</item>
+        <item>@string/christmas</item>
     </string-array>
 
     <string name="skip_ignore">Ignore</string>
@@ -1216,6 +1218,7 @@
     <string name="tmdb_stream_hint">Jellyfin is still getting this title. Stream it now; playback switches to your library automatically once it is here.</string>
     <string name="tmdb_stream_hint_pending">Waiting for a moderator to approve this request. Stream it now; playback switches to your library automatically once it is here.</string>
     <string name="tmdb_stream_unavailable">No stream for this title yet.</string>
+    <string name="pbs_stream_failed">PBS KIDS did not send a stream for this video. Try another video.</string>
     <string name="tmdb_stream_switched">Now playing from your library</string>
     <string name="tmdb_watchlist">My List</string>
     <string name="tmdb_watchlist_add">Save</string>
@@ -1225,6 +1228,20 @@
     <string name="home_live_now">Live now</string>
     <string name="home_live_count">%1$d on now</string>
     <string name="home_keep_going">Keep going</string>
+
+    <!-- Finish line: whether a title ends before bedtime -->
+    <string name="finish_line_fits">Ends at %1$s · before bed</string>
+    <string name="finish_line_tight">Ends at %1$s · right at bedtime</string>
+    <string name="finish_line_over_minutes">%1$dm over · until %2$s</string>
+
+    <!-- Christmas: the season's shelf and greetings -->
+    <string name="holiday_shelf_title">Happy holidays</string>
+    <string name="holiday_shelf_subtitle">Christmas films from your library</string>
+    <string name="christmas_greeting">Happy Holidays</string>
+    <string name="christmas_greeting_eve">’Twas the night before Christmas</string>
+    <string name="christmas_greeting_day">Merry Christmas</string>
+    <string name="christmas_greeting_new_year_eve">Happy New Year’s Eve</string>
+    <string name="christmas_greeting_new_year">Happy New Year</string>
     <string name="home_pick_up">Pick up where you left off.</string>
     <string name="home_new">New</string>
     <string name="home_new_subtitle">Fresh in your library.</string>
@@ -1237,10 +1254,10 @@
     <string name="for_you_reason_genres">Because you watch %1$s and %2$s</string>
     <string name="for_you_reason_history">From your watch history</string>
 
-    <!-- Tonight: the time-aware plan for the evening -->
-    <string name="tonight">Tonight</string>
+    <!-- The evening: bedtime and the screensaver -->
+    <string name="evening">Evening</string>
     <string name="bedtime">Bedtime</string>
-    <string name="bedtime_summary">Tonight suggests something you can finish before this.</string>
+    <string name="bedtime_summary">The time the evening ends, for One more episode and the sleep timer.</string>
     <string-array name="bedtimes">
         <item>9:00 PM</item>
         <item>9:30 PM</item>
@@ -1326,6 +1343,7 @@
     <string name="settings_group_playback">Skips, subtitles, and how playback behaves.</string>
     <string name="settings_group_next_up">What starts after an episode ends.</string>
     <string name="settings_group_tonight">Bedtime and what the television does when it is idle.</string>
+    <string name="settings_group_evening">Bedtime and what the television does when it is idle.</string>
     <string name="settings_group_discovery">Requests and artwork for titles you do not own yet.</string>
     <string name="settings_group_about">Version and updates.</string>
     <string name="settings_group_more">Player, codec and diagnostic settings.</string>

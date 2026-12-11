@@ -16,11 +16,11 @@ import androidx.compose.ui.input.key.key
 
 /**
  * One focusable stop along the glass bar, left to right: the profile disc, then every destination
- * pill, then Tonight, Play something, Search, the clock (a readout, never focusable) and Settings.
+ * pill, then Play something, Search, the clock (a readout, never focusable) and Settings.
  *
  * The bar is entered by arrows, so it has to know its own order. It used to rely on the focus
  * tree's geometric search, which walks the tree in a different order: a Right from one destination
- * skipped the capsule's other labels and jumped out to Tonight, then Today's did the same to
+ * skipped the capsule's other labels and jumped out to the next disc, then Today's did the same to
  * Search. [BarStop] keeps the real order and the bar's key handler moves along it.
  */
 sealed interface BarStop {
@@ -31,9 +31,6 @@ sealed interface BarStop {
     data class Pill(
         val index: Int,
     ) : BarStop
-
-    /** The moon disc: Tonight. */
-    data object Tonight : BarStop
 
     /** The shuffle disc: play something now. */
     data object PlaySomething : BarStop
@@ -49,7 +46,6 @@ sealed interface BarStop {
 fun barStops(
     showProfile: Boolean,
     pillCount: Int,
-    showTonight: Boolean,
     showPlaySomething: Boolean,
     showSearch: Boolean,
     showSettings: Boolean,
@@ -57,7 +53,6 @@ fun barStops(
     buildList {
         if (showProfile) add(BarStop.Profile)
         repeat(pillCount.coerceAtLeast(0)) { add(BarStop.Pill(it)) }
-        if (showTonight) add(BarStop.Tonight)
         if (showPlaySomething) add(BarStop.PlaySomething)
         if (showSearch) add(BarStop.Search)
         if (showSettings) add(BarStop.Settings)

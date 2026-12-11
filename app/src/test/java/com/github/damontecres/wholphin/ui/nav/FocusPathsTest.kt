@@ -66,7 +66,6 @@ class FocusPathsTest {
             barStops(
                 showProfile = true,
                 pillCount = 3,
-                showTonight = true,
                 showPlaySomething = true,
                 showSearch = true,
                 showSettings = true,
@@ -77,7 +76,6 @@ class FocusPathsTest {
                 BarStop.Pill(0),
                 BarStop.Pill(1),
                 BarStop.Pill(2),
-                BarStop.Tonight,
                 BarStop.PlaySomething,
                 BarStop.Search,
                 BarStop.Settings,
@@ -90,7 +88,6 @@ class FocusPathsTest {
             barStops(
                 showProfile = false,
                 pillCount = 1,
-                showTonight = false,
                 showPlaySomething = false,
                 showSearch = false,
                 showSettings = true,
@@ -100,13 +97,13 @@ class FocusPathsTest {
 
     @Test
     fun `Right moves to the next control and wraps at the ends`() {
-        val stops = barStops(true, 2, true, true, true, true)
+        val stops = barStops(showProfile = true, pillCount = 2, showPlaySomething = true, showSearch = true, showSettings = true)
         assertEquals(1, barNeighbour(stops, 0, FocusDirection.Right))
         assertEquals(2, barNeighbour(stops, 1, FocusDirection.Right))
         // Past the last control is the profile, not nothing.
         assertEquals(0, barNeighbour(stops, stops.lastIndex, FocusDirection.Right))
         assertEquals(stops.lastIndex, barNeighbour(stops, 0, FocusDirection.Left))
-        assertEquals(4, barNeighbour(stops, 5, FocusDirection.Left))
+        assertEquals(stops.lastIndex - 1, barNeighbour(stops, stops.lastIndex, FocusDirection.Left))
         // Up and Down are not the row's business.
         assertNull(barNeighbour(stops, 1, FocusDirection.Up))
         assertNull(barNeighbour(stops, 1, FocusDirection.Down))
@@ -138,7 +135,7 @@ class FocusPathsTest {
 
     @Test
     fun `The bar is entered at the current page's own control`() {
-        val stops = barStops(true, 3, true, true, true, true)
+        val stops = barStops(true, 3, true, true, true)
         assertEquals(BarStop.Pill(2), barEntryStop(stops, selectedIndex = 2, pillCount = 3))
         assertEquals(BarStop.Pill(0), barEntryStop(stops, selectedIndex = HOME_INDEX, pillCount = 3))
         assertEquals(BarStop.Settings, barEntryStop(stops, selectedIndex = NO_INDEX, pillCount = 3))
@@ -146,7 +143,7 @@ class FocusPathsTest {
         // With the profile switched off, Search enters at the first pill instead.
         assertEquals(
             BarStop.Pill(0),
-            barEntryStop(barStops(false, 3, false, false, false, false), SEARCH_INDEX, 3),
+            barEntryStop(barStops(false, 3, false, false, false), SEARCH_INDEX, 3),
         )
         assertNull(barEntryStop(emptyList(), SEARCH_INDEX, 0))
     }

@@ -188,6 +188,22 @@ class TmdbRequestTest {
     }
 
     @Test
+    fun `a failed stream keeps the pill on screen so it can be tried again`() {
+        // The pill is drawn from `canPlayStream`, never from `canStreamNow`: the dialog draws it
+        // whenever the title can play from the server, and a lookup that came back empty used to
+        // make the whole Stream button vanish at the moment the viewer wanted to retry it.
+        val failed =
+            TmdbRequestUiState(
+                status = TmdbRequestStatus(SeerrAvailability.PROCESSING, canRequest = true, jellyfinItemId = null),
+                streamConfigured = true,
+                streamFailed = true,
+            )
+        assertTrue(failed.canPlayStream)
+        // And it stays after the failure is cleared for a retry.
+        assertTrue(failed.copy(streamFailed = false).canStreamNow)
+    }
+
+    @Test
     fun `asking for a stream says so`() {
         val state =
             TmdbRequestUiState(

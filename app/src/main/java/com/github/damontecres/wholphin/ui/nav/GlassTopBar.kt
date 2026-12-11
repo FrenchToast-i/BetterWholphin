@@ -129,8 +129,6 @@ fun GlassTopBar(
     showProfile: Boolean,
     showSearch: Boolean,
     showPlaySomething: Boolean,
-    showTonight: Boolean,
-    tonightSelected: Boolean,
     settingsSelected: Boolean,
     onProfileClick: () -> Unit,
     onNowPlayingClick: () -> Unit,
@@ -140,7 +138,6 @@ fun GlassTopBar(
     onSettingsClick: () -> Unit,
     onSearchClick: () -> Unit,
     onPlaySomethingClick: () -> Unit,
-    onTonightClick: () -> Unit,
     /**
      * Leaves the bar for the page the current pill belongs to. A pill for the page you are already
      * on cannot navigate anywhere, and every destination press resets the back stack to Home first,
@@ -179,10 +176,9 @@ fun GlassTopBar(
                 )
             }
             items.forEachIndexed { index, item ->
-                // Tonight is a place, but it is not a library: on this bar it is the moon disc
-                // beside the global actions. A pill here costs ~90dp more than the disc, which is
-                // exactly the width that pushed the last library off the capsule.
-                if (item is NavDrawerItem.Tonight) return@forEachIndexed
+                // On air is not a library: its own disc carries it, so it never takes a
+                // destination pill here.
+                if (item is NavDrawerItem.Nightly) return@forEachIndexed
                 add(
                     BarItem(
                         key = "library_$index",
@@ -205,7 +201,7 @@ fun GlassTopBar(
                 )
                 if (moreExpanded) {
                     moreItems.forEachIndexed { index, item ->
-                        if (item is NavDrawerItem.Tonight) return@forEachIndexed
+                        if (item is NavDrawerItem.Nightly) return@forEachIndexed
                         val adjustedIndex = items.size + index
                         add(
                             BarItem(
@@ -229,13 +225,12 @@ fun GlassTopBar(
         barPillCount(
             showHome = showHome,
             nowPlaying = nowPlayingEnabled && showNowPlaying,
-            items = items.count { it !is NavDrawerItem.Tonight },
+            items = items.count { it !is NavDrawerItem.Nightly },
             more = moreItems.isNotEmpty(),
-            moreItems = if (moreExpanded) moreItems.count { it !is NavDrawerItem.Tonight } else 0,
+            moreItems = if (moreExpanded) moreItems.count { it !is NavDrawerItem.Nightly } else 0,
         )
     val pillFocusRequesters = remember(pillCount) { List(pillCount) { FocusRequester() } }
     val profileFocusRequester = remember { FocusRequester() }
-    val tonightFocusRequester = remember { FocusRequester() }
     val playSomethingFocusRequester = remember { FocusRequester() }
     val searchFocusRequester = remember { FocusRequester() }
     val settingsFocusRequester = remember { FocusRequester() }
@@ -243,7 +238,6 @@ fun GlassTopBar(
         barStops(
             showProfile = showProfile,
             pillCount = pillCount,
-            showTonight = showTonight,
             showPlaySomething = showPlaySomething,
             showSearch = showSearch,
             showSettings = showSettings,
@@ -252,7 +246,6 @@ fun GlassTopBar(
         when (stop) {
             BarStop.Profile -> profileFocusRequester
             is BarStop.Pill -> pillFocusRequesters[stop.index]
-            BarStop.Tonight -> tonightFocusRequester
             BarStop.PlaySomething -> playSomethingFocusRequester
             BarStop.Search -> searchFocusRequester
             BarStop.Settings -> settingsFocusRequester
@@ -349,7 +342,7 @@ fun GlassTopBar(
         }
 
         val discCount =
-            listOf(showProfile, showTonight, showPlaySomething, showSearch, showSettings).count { it }
+            listOf(showProfile, showPlaySomething, showSearch, showSettings).count { it }
         val capsuleCount = if (barItems.isEmpty()) 0 else 1
         val clockCount = if (showClock) 1 else 0
         val slots = discCount + clockCount + capsuleCount
@@ -470,27 +463,6 @@ fun GlassTopBar(
                     // destinations capsule is, so turning controls off never leaves the clock
                     // floating in the middle of the bar.
                     Spacer(Modifier.weight(1f))
-                }
-            }
-            if (showTonight) {
-                // The nightly plan, one press from any page. A disc rather than a destination
-                // pill: the libraries need the capsule's width, and a moon is recognisable at this
-                // size.
-                GlassCapsule(
-                    modifier =
-                        Modifier
-                            .size(pillHeight)
-                            .focusRequester(tonightFocusRequester)
-                            .barArrows(BarStop.Tonight),
-                ) {
-                    GlyphPill(
-                        glyph = stringResource(R.string.fa_moon),
-                        description = stringResource(R.string.tonight),
-                        onClick = onTonightClick,
-                        selected = tonightSelected,
-                        size = pillHeight,
-                        mini = miniBar,
-                    )
                 }
             }
             if (showPlaySomething) {

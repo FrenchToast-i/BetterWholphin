@@ -48,7 +48,7 @@ import com.github.damontecres.wholphin.ui.discover.DiscoverPage
 import com.github.damontecres.wholphin.ui.discover.DiscoverRequestGrid
 import com.github.damontecres.wholphin.ui.kids.KidsPages
 import com.github.damontecres.wholphin.ui.main.HomePage
-import com.github.damontecres.wholphin.ui.main.TonightPage
+import com.github.damontecres.wholphin.ui.main.OnAirPage
 import com.github.damontecres.wholphin.ui.main.settings.HomeSettingsPage
 import com.github.damontecres.wholphin.ui.playback.PlayExternalPage
 import com.github.damontecres.wholphin.ui.playback.PlaybackPage
@@ -83,11 +83,8 @@ fun DestinationContent(
             )
         }
 
-        Destination.Tonight -> {
-            TonightPage(
-                preferences = preferences,
-                modifier = modifier,
-            )
+        Destination.Nightly -> {
+            OnAirPage(modifier = modifier)
         }
 
         is Destination.HomeSettings -> {

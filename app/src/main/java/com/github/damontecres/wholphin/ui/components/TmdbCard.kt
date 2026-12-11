@@ -452,9 +452,12 @@ fun TmdbDetailDialog(
                     val showOpen = requestState.canOpenInLibrary && onOpenInLibrary != null
                     // One action for one answer: a title in flight plays from the stream server,
                     // so its Request pill is not drawn beside a Stream pill that does the same
-                    // thing sooner. IDs in this file must stay plain letters and digits: one
-                    // resource named "jellyfin" broke R.string for the whole app.
-                    val showStream = requestState.canPlayStream && onStream != null && onOpenInLibrary != null
+                    // thing sooner. The pill depends on the title's state, never on what the
+                    // server answered last: a failed lookup changed `canStreamNow`, and reading it
+                    // here made the Stream button vanish exactly when the viewer wanted it again.
+                    // IDs in this file must stay plain letters and digits: one resource named
+                    // "jellyfin" broke R.string for the whole app.
+                    val showStream = requestState.canPlayStream && onStream != null
                     val litAction = (showRequest && requestState.canRequestNow) || (showStream && requestState.canStreamNow) || showOpen
                     if (showRequest || showOpen || onFindInLibrary != null) {
                         Row(

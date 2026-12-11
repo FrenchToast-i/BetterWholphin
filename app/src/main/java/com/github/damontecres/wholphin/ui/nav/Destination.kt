@@ -41,13 +41,13 @@ sealed class Destination(
     ) : Destination()
 
     /**
-     * The nightly plan: one title that fits the time left before bed, plus the shelves behind it.
+     * On air: the library as a small set of always-on channels.
      *
-     * A destination rather than a dialog, because deciding what to watch is a page-sized question
-     * and the answer deserves the artwork.
+     * The one-tap answer to "just put something on", which is why it is a place: a channel shows
+     * what is playing, how far along it is, and one press tunes in mid-film.
      */
     @Serializable
-    data object Tonight : Destination()
+    data object Nightly : Destination()
 
     @Serializable
     data object HomeSettings : Destination(true)
