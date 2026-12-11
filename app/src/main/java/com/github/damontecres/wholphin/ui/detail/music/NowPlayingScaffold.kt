@@ -1,0 +1,415 @@
+package com.github.damontecres.wholphin.ui.detail.music
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.model.AudioItem
+import com.github.damontecres.wholphin.ui.FontAwesome
+import com.github.damontecres.wholphin.ui.theme.GlassPanel
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import java.util.Locale
+
+/**
+ * The parts of the now-playing page that are material rather than behaviour: the title block, the
+ * album cover on its plinth, the lyric sheet's pane, the progress rule, the transport strip and
+ * the season's line.
+ *
+ * They live together so the page's layout reads as an arrangement and this file as the furniture.
+ * Every piece is stated in the app's own glass tokens: a now-playing screen made of stock
+ * Material cards would be the one page in the app that looked like a different app.
+ *
+ * Clocks here are plain milliseconds, not `kotlin.time.Duration`: the page hands the deck raw
+ * numbers from the player, and a conversion at every boundary is one more place for two clocks to
+ * disagree.
+ */
+
+/** A short, quiet uppercase label: what the block below it is. A blank one draws nothing. */
+@Composable
+internal fun MusicKicker(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    if (text.isBlank()) return
+    Text(
+        text = text.uppercase(),
+        style = GlassType.sectionLabel,
+        color = MaterialTheme.colorScheme.secondary,
+        maxLines = 1,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The song, held beside the artwork rather than in a pane.
+ *
+ * The artist is over the title, the album under it: at ten feet the eye should find the song
+ * before the controls, and a pane beside it only reads as one object if the copy carries the
+ * same weight.
+ */
+@Composable
+internal fun TrackHeading(
+    current: AudioItem?,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier,
+    ) {
+        if (current?.artistNames != null) {
+            Text(
+                text = current.artistNames,
+                style = GlassType.tab,
+                color = Color.White.copy(alpha = 0.80f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = current?.title.orEmpty(),
+            style = GlassType.hero.copy(color = Color.White),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (current?.albumTitle != null) {
+            Text(
+                text = current.albumTitle,
+                style = GlassType.meta,
+                color = Color.White.copy(alpha = 0.66f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * The album cover, lit like a record on a shelf.
+ *
+ * A drop shadow and a thin bright edge, not a glass pane: artwork has its own colours, and the
+ * cover is the one object on this page that should look like a physical thing in the room.
+ */
+@Composable
+internal fun AlbumCover(
+    current: AudioItem?,
+    modifier: Modifier = Modifier,
+    size: Dp = 260.dp,
+) {
+    Box(
+        modifier =
+            modifier
+                .size(size)
+                .shadow(elevation = 28.dp, shape = RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.Black.copy(alpha = 0.4f)),
+    ) {
+        AsyncImage(
+            contentDescription = null,
+            model = current?.imageUrl,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(10.dp)),
+        )
+        // The light along the top edge of a printed sleeve.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.08f),
+                            Color.White.copy(alpha = 0.45f),
+                            Color.White.copy(alpha = 0.08f),
+                        ),
+                    ),
+                ),
+        )
+    }
+}
+
+/** The lyric sheet inside the page's own glass. */
+@Composable
+internal fun LyricsPane(
+    lyrics: org.jellyfin.sdk.model.api.LyricDto?,
+    currentLyricPosition: Int?,
+    modifier: Modifier = Modifier,
+) {
+    if (LocalLiquidGlass.current) {
+        GlassPanel(
+            modifier = modifier,
+            scrim = 1f,
+            shape = RoundedCornerShape(GlassTokens.panelRadius),
+        ) {
+            LyricsContent(
+                lyrics = lyrics,
+                currentLyricPosition = currentLyricPosition,
+                glass = true,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 18.dp),
+            )
+        }
+    } else {
+        Box(
+            modifier =
+                modifier
+                    .clip(RoundedCornerShape(GlassTokens.panelRadius))
+                    .background(Color.Black.copy(alpha = 0.30f)),
+        ) {
+            // `glass = false` tells the sheet it is on a flat, dark pane: its end fades then only
+            // have to cover the sheet, not a bright glass edge.
+            LyricsContent(
+                lyrics = lyrics,
+                currentLyricPosition = currentLyricPosition,
+                glass = false,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 18.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The transport under the cover: the three keys a listener makes, and the clock.
+ *
+ * A capsule, not a full-width bar: a music page is a record sleeve with three buttons under it.
+ * Play/pause is the largest key because it is the only press most viewers ever make.
+ */
+@Composable
+internal fun TransportStrip(
+    playing: Boolean,
+    positionMs: Long?,
+    durationMs: Long?,
+    canSkipPrevious: Boolean,
+    canSkipNext: Boolean,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // The app's own Font Awesome strings, read here so the glyphs cannot drift from the bar's.
+    val glyphPrevious = stringResource(R.string.fa_angle_left)
+    val glyphNext = stringResource(R.string.fa_angle_right)
+    val glyphPlay = stringResource(R.string.fa_play)
+    val glyphPause = stringResource(R.string.fa_pause)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(percent = 50))
+                .background(Color.Black.copy(alpha = 0.38f))
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+    ) {
+        TransportKey(glyph = glyphPrevious, enabled = canSkipPrevious, onClick = onPrevious)
+        TransportKey(
+            glyph = if (playing) glyphPause else glyphPlay,
+            enabled = true,
+            large = true,
+            onClick = onPlayPause,
+        )
+        TransportKey(glyph = glyphNext, enabled = canSkipNext, onClick = onNext)
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(start = 8.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = positionMs?.let(::musicClock) ?: "",
+                    style = GlassType.meta,
+                    color = Color.White.copy(alpha = 0.82f),
+                )
+                Text(
+                    text = durationMs?.let { "/ ${musicClock(it)}" } ?: "",
+                    style = GlassType.meta,
+                    color = Color.White.copy(alpha = 0.45f),
+                )
+            }
+            TrackProgressRule(
+                progress = musicProgress(positionMs, durationMs),
+                modifier = Modifier.width(92.dp),
+            )
+        }
+    }
+}
+
+/**
+ * One key of the transport.
+ *
+ * The disc is drawn by `Button` (a smoked fill, white on focus); the mark over it is a Font
+ * Awesome glyph, so the three keys match the bar's shuffle and the app's other marks instead of
+ * mixing two icon sets on one page. The glyph's ink is decided here, from the same focus state,
+ * so an idle white mark never lands on the white focus fill.
+ */
+@Composable
+internal fun TransportKey(
+    glyph: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    large: Boolean = false,
+) {
+    val size = if (large) 54.dp else 40.dp
+    val idleFill = if (large) Color.White.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.12f)
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val ink =
+        when {
+            !enabled -> Color.White.copy(alpha = 0.22f)
+            focused -> Color.Black
+            large -> Color.Black
+            else -> Color.White
+        }
+    androidx.tv.material3.Button(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        shape = ButtonDefaults.shape(RoundedCornerShape(percent = 50)),
+        colors =
+            ButtonDefaults.colors(
+                containerColor = idleFill,
+                contentColor = Color.Transparent,
+                focusedContainerColor = if (large) Color.White else idleFill,
+                focusedContentColor = Color.Transparent,
+                pressedContainerColor = Color.White,
+                pressedContentColor = Color.Transparent,
+                disabledContainerColor = idleFill,
+                disabledContentColor = Color.Transparent,
+            ),
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.height(size).width(size),
+    ) {
+        TransportGlyph(
+            glyph = glyph,
+            fontSize = if (large) 22.sp else 16.sp,
+            ink = ink,
+        )
+    }
+}
+
+/** A Font Awesome mark, drawn as type. */
+@Composable
+internal fun TransportGlyph(
+    glyph: String,
+    fontSize: TextUnit,
+    ink: Color = Color.White,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Text(
+            text = glyph,
+            fontFamily = FontAwesome,
+            fontSize = fontSize,
+            color = ink,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * The hairline rule under a timecode: where the song is, in the theme's brass.
+ *
+ * A whisper, not the video player's chunky seek bar. The numbers beside it do the talking; the
+ * rule is what makes the page feel live when the scene behind it is still.
+ */
+@Composable
+internal fun TrackProgressRule(
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val fraction = progress.coerceIn(0f, 1f)
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.16f)),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(fraction)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.secondary, RoundedCornerShape(50)),
+        )
+    }
+}
+
+/**
+ * The season's line beside the cover, in the Christmas theme.
+ *
+ * Gold, the smallest type on the page: the room's light catches the countdown and then the eye
+ * moves on to the song. It is not a heading, so it is not raised to one.
+ */
+@Composable
+internal fun SeasonCaption(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    if (text.isBlank()) return
+    Text(
+        text = text,
+        style = GlassType.sectionLabel,
+        color = MaterialTheme.colorScheme.secondary,
+        maxLines = 1,
+        modifier = modifier,
+    )
+}
+
+/** "3:07": the clock a listener reads, shared by every clock on the page. */
+internal fun musicClock(milliseconds: Long): String {
+    val total = (milliseconds / 1000L).coerceAtLeast(0L)
+    return String.format(Locale.US, "%d:%02d", total / 60, total % 60)
+}
+
+/** Where the rule is filled: nothing when the length is unknown. */
+internal fun musicProgress(
+    positionMs: Long?,
+    durationMs: Long?,
+): Float =
+    if (positionMs != null && durationMs != null && durationMs > 0) {
+        (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+    } else {
+        0f
+    }

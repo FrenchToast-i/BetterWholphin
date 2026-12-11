@@ -7,25 +7,23 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,15 +33,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -54,10 +48,10 @@ import androidx.media3.ui.compose.state.rememberCurrentMediaItemState
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.AudioItem
 import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.preferences.BackdropStyle
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.BasicDialog
@@ -66,18 +60,34 @@ import com.github.damontecres.wholphin.ui.components.ContextMenuDialog
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.QueueContextActions
 import com.github.damontecres.wholphin.ui.findActivity
+import com.github.damontecres.wholphin.ui.main.christmasSubtitle
 import com.github.damontecres.wholphin.ui.nav.Backdrop
 import com.github.damontecres.wholphin.ui.playback.PlaybackKeyHandler
-import com.github.damontecres.wholphin.ui.playback.isUp
 import com.github.damontecres.wholphin.ui.playback.overlay.BottomDialog
 import com.github.damontecres.wholphin.ui.playback.overlay.BottomDialogItem
+import com.github.damontecres.wholphin.ui.theme.ChristmasMode
+import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalTheme
+import com.github.damontecres.wholphin.ui.theme.Snowfall
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
 import kotlinx.coroutines.delay
-import org.jellyfin.sdk.model.extensions.ticks
-import java.util.Date
+import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
 
+/**
+ * The now-playing page: the record cover, the season's line under it in December, the lyric sheet
+ * and the deck.
+ *
+ * The shape is a music page, not a video player that happens to carry audio. The cover sits at the
+ * left on its shadow, the song's name beside it, the lyric sheet takes the right half and follows
+ * the song line by line, and the transport lives under the cover where a hand reaches for it. The
+ * video player's controls are not reused here: a seek bar and a volume slider are a film's
+ * furniture.
+ *
+ * Up opens the deck (the buttons and the queue); Back closes it again. The remote is never held by
+ * the lyrics, so the page never hands focus to a poem.
+ */
 @OptIn(UnstableApi::class)
 @Composable
 fun NowPlayingPage(
@@ -92,7 +102,6 @@ fun NowPlayingPage(
     val player = viewModel.player
     val currentMediaItem = rememberCurrentMediaItemState(player)
     val current = (currentMediaItem.mediaItem?.localConfiguration?.tag as? AudioItem)
-    val viz by viewModel.viz.collectAsState()
 
     val controllerViewState = viewModel.controllerViewState
     val preferences =
@@ -105,6 +114,27 @@ fun NowPlayingPage(
             ).value.appPreferences
     val musicPrefs = preferences.musicPreferences
 
+    // The season's line, from the same calendar every other surface uses: the Christmas theme
+    // only, in the season, and gone the rest of the year.
+    val today = remember { LocalDate.now() }
+    val season = ChristmasMode.season(today)
+    val christmas = LocalTheme.current == AppThemeColors.CHRISTMAS && season != null
+    val seasonCaption = season?.let { if (christmas) christmasSubtitle(it) else null }
+
+    // A clock the page reads for itself: the cover's transport and the deck follow the same one,
+    // so the two cannot disagree by the moment between two reads of the player.
+    var position by remember { mutableStateOf(player.currentPosition) }
+    var duration by remember { mutableStateOf(player.duration) }
+    var playing by remember { mutableStateOf(player.isPlaying) }
+    LaunchedEffect(player) {
+        while (true) {
+            position = player.currentPosition
+            duration = player.duration
+            playing = player.isPlaying
+            delay(500)
+        }
+    }
+
     val keyHandler =
         remember(preferences) {
             PlaybackKeyHandler(
@@ -113,13 +143,10 @@ fun NowPlayingPage(
                 skipWithLeftRight = false,
                 seekForward = 30.seconds,
                 seekBack = 10.seconds,
-//                seekForward = preferences.playbackPreferences.skipForwardMs.milliseconds,
-//                seekBack = preferences.playbackPreferences.skipBackMs.milliseconds,
                 controllerViewState = controllerViewState,
                 updateSkipIndicator = {},
                 clearSkipIndicator = {},
                 skipBackOnResume = null,
-//                skipBackOnResume = preferences.playbackPreferences.skipBackOnResume,
                 onInteraction = viewModel::reportInteraction,
                 oneClickPause = preferences.playbackPreferences.oneClickPause,
                 onStop = {
@@ -140,26 +167,11 @@ fun NowPlayingPage(
     var showViewOptionsDialog by remember { mutableStateOf(false) }
     var showContextMenu by remember { mutableStateOf<ContextMenu.ForQueue?>(null) }
 
-    var lyricsFocused by remember { mutableStateOf<Date?>(null) }
-
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
-    val lyricsFocusRequester = remember { FocusRequester() }
-    val hasLyrics = musicPrefs.showLyrics && state.hasLyrics
-
-    LaunchedEffect(lyricsFocused) {
-        if (lyricsFocused != null) {
-            controllerViewState.hideControls()
-            delay(5.seconds)
-            if (!controllerViewState.controlsVisible) {
-                focusRequester.tryRequestFocus()
-            }
-            lyricsFocused = null
-        }
-    }
-    BackHandler(lyricsFocused != null) {
-        focusRequester.tryRequestFocus()
-    }
+    // Up from the page opens the deck. This is the page's only key of its own; every other press
+    // stays the player's, so pause, skip and stop behave exactly as they do in a film.
+    var deckRequested by remember { mutableStateOf(false) }
+    val pageFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { pageFocus.tryRequestFocus() }
 
     var showRationaleDialog by remember { mutableStateOf(false) }
     val launcher =
@@ -179,140 +191,58 @@ fun NowPlayingPage(
             useExistingImageAsPlaceholder = true,
             crossfadeDuration = 1.5.seconds,
         )
+        // A dark wash over the whole page: the palette wash is a colour, and copy over a bright
+        // frame cannot be read from a sofa.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.24f),
+                            Color.Black.copy(alpha = 0.10f),
+                            Color.Black.copy(alpha = 0.52f),
+                        ),
+                    ),
+                ),
+        )
+        // Snow across the page in the season, not only in a band: the record is playing in the
+        // room the window looks into. Faint enough to read the lyrics through.
+        if (christmas) {
+            Snowfall(
+                modifier = Modifier.fillMaxSize(),
+                count = 70,
+                alpha = 0.45f,
+            )
+        }
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .onPreviewKeyEvent { key ->
-                        if (!controllerViewState.controlsVisible &&
-                            key.type == KeyEventType.KeyUp &&
-                            isUp(key) &&
-                            hasLyrics
-                        ) {
-                            lyricsFocusRequester.tryRequestFocus()
-                            true
-                        } else {
-                            keyHandler.onKeyEvent(key)
-                        }
-                    }.focusRequester(focusRequester)
+                        keyHandler.onKeyEvent(key)
+                    }.focusRequester(pageFocus)
                     .focusable(),
         )
-        Row(
-            horizontalArrangement = Arrangement.Start,
-            verticalAlignment = Alignment.CenterVertically,
+        NowPlayingBody(
+            current = current,
+            state = state,
+            seasonCaption = seasonCaption,
+            showLyrics = musicPrefs.showLyrics && state.hasLyrics,
+            playing = playing,
+            position = position,
+            duration = duration,
+            onPrevious = {
+                if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)) player.seekToPrevious()
+            },
+            onNext = {
+                if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)) player.seekToNext()
+            },
+            onPlayPause = viewModel::togglePlayPause,
+            onOpenDeck = { deckRequested = true },
             modifier = Modifier.fillMaxSize(),
-        ) {
-            Box(
-                modifier = Modifier.wrapContentWidth(),
-            ) {
-                val enter =
-                    remember {
-                        expandHorizontally(expandFrom = Alignment.Start) + fadeIn()
-                    }
-                val exit =
-                    remember {
-                        shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()
-                    }
-                //noinspection UnnecessaryFullyQualifiedName
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = musicPrefs.showAlbumArt,
-                    enter = enter,
-                    exit = exit,
-                    modifier =
-                        Modifier
-                            .padding(32.dp),
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(.5f),
-                    ) {
-                        AsyncImage(
-                            contentDescription = null,
-                            model = current?.imageUrl,
-                            modifier =
-                                Modifier
-                                    .size(240.dp)
-                                    .clip(RoundedCornerShape(16.dp)),
-                        )
-                        current?.title?.let {
-                            Text(
-                                text = it,
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                        }
-                        current?.albumTitle?.let {
-                            Text(
-                                text = it,
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
-                        current?.artistNames?.let {
-                            Text(
-                                text = it,
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
-                    }
-                }
-                //noinspection UnnecessaryFullyQualifiedName
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = musicPrefs.showVisualizer,
-                    enter = enter,
-                    exit = exit,
-                    modifier =
-                        Modifier
-                            .padding(horizontal = 32.dp)
-                            .align(Alignment.CenterStart),
-                ) {
-                    val visualizerWidth by animateFloatAsState(if (musicPrefs.showLyrics && state.hasLyrics) .5f else 1f)
-                    BarVisualizer(
-                        data = viz,
-                        modifier =
-                            Modifier
-                                .fillMaxHeight(.75f)
-                                .fillMaxWidth(visualizerWidth)
-                                .align(Alignment.CenterStart),
-                    )
-                }
-            }
+        )
 
-            AnimatedVisibility(
-                visible = musicPrefs.showLyrics && state.hasLyrics,
-                enter = expandHorizontally(expandFrom = Alignment.End),
-                exit = shrinkHorizontally(shrinkTowards = Alignment.End),
-                modifier =
-                    Modifier
-                        .focusRequester(lyricsFocusRequester),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier =
-                        Modifier
-                            .padding(horizontal = 32.dp, vertical = 100.dp)
-                            .fillMaxHeight(),
-                ) {
-                    LyricsContent(
-                        lyrics = state.lyrics,
-                        currentLyricPosition = state.currentLyricIndex,
-                        lyricsHaveFocus = lyricsFocused != null,
-                        onFocusLyrics = {
-                            lyricsFocused = Date()
-                        },
-                        onClick = {
-                            it.start
-                                ?.ticks
-                                ?.inWholeMilliseconds
-                                ?.let { player.seekTo(it) }
-                        },
-                        modifier =
-                            Modifier
-                                .fillMaxSize(),
-//                                .width(360.dp),
-                    )
-                }
-            }
-        }
         val showContextForItem =
             remember {
                 { fromLongClick: Boolean, index: Int, song: AudioItem ->
@@ -336,16 +266,18 @@ fun NowPlayingPage(
                 }
             }
 
-        BackHandler(controllerViewState.controlsVisible) {
+        BackHandler(controllerViewState.controlsVisible || deckRequested) {
+            deckRequested = false
             controllerViewState.hideControls()
         }
         AnimatedVisibility(
-            visible = controllerViewState.controlsVisible,
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it },
+            visible = controllerViewState.controlsVisible || deckRequested,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
             modifier =
                 Modifier
-                    .align(Alignment.BottomCenter),
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
         ) {
             NowPlayingOverlay(
                 state = state,
@@ -358,21 +290,8 @@ fun NowPlayingPage(
                 onClickMoreItem = { index, song -> showContextForItem.invoke(false, index, song) },
                 onLongClickSong = { index, song -> showContextForItem.invoke(true, index, song) },
                 onClickStop = { viewModel.stop() },
-                lyricsFocusRequester = lyricsFocusRequester,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .drawBehind {
-                            drawRect(
-                                brush =
-                                    Brush.verticalGradient(
-                                        colors = listOf(Color.Transparent, Color.Black),
-                                        startY = 0f,
-                                        endY = size.height,
-                                    ),
-                            )
-                        },
+                kicker = if (christmas) stringResource(R.string.music_up_next) else null,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         if (state.musicServiceState.loadingState is LoadingState.Loading) {
@@ -421,6 +340,105 @@ fun NowPlayingPage(
                 launcher.launch(Manifest.permission.RECORD_AUDIO)
             },
         )
+    }
+}
+
+/**
+ * The page's body, above the deck.
+ *
+ * Two halves: the record on the left with its song and its transport, the lyric sheet on the
+ * right. Without lyrics the cover takes the middle of the frame, so an unlyricked song is not a
+ * lopsided page with an empty half.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun NowPlayingBody(
+    current: AudioItem?,
+    state: NowPlayingState,
+    seasonCaption: String?,
+    showLyrics: Boolean,
+    playing: Boolean,
+    position: Long,
+    duration: Long,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onPlayPause: () -> Unit,
+    onOpenDeck: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .padding(start = 56.dp, end = 56.dp, top = 64.dp, bottom = 168.dp),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.width(if (showLyrics) 400.dp else 520.dp),
+        ) {
+            AlbumCover(
+                current = current,
+                size = if (showLyrics) 250.dp else 300.dp,
+            )
+            if (seasonCaption != null) {
+                SeasonCaption(seasonCaption)
+            }
+            TrackHeading(current = current)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TransportStrip(
+                    playing = playing,
+                    positionMs = position.takeIf { it > 0 },
+                    durationMs = duration.takeIf { it > 0 },
+                    canSkipPrevious = true,
+                    canSkipNext = true,
+                    onPlayPause = onPlayPause,
+                    onNext = onNext,
+                    onPrevious = onPrevious,
+                )
+                DeckKey(onClick = onOpenDeck)
+            }
+        }
+        if (showLyrics) {
+            LyricsPane(
+                lyrics = state.lyrics,
+                currentLyricPosition = state.currentLyricIndex,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+            )
+        } else {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                Spacer(Modifier.height(2.dp))
+                MusicKicker(stringResource(R.string.music_no_lyrics))
+                Text(
+                    text = stringResource(R.string.music_lyrics_off),
+                    style = GlassType.meta,
+                    color = Color.White.copy(alpha = 0.6f),
+                )
+            }
+        }
+    }
+}
+
+/** The one key that opens the queue: a capsule, so it reads as a door and not as a control. */
+@Composable
+private fun DeckKey(onClick: () -> Unit) {
+    androidx.tv.material3.Button(
+        onClick = onClick,
+    ) {
+        Text(text = stringResource(R.string.queue))
     }
 }
 

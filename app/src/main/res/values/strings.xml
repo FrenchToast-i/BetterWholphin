@@ -1403,4 +1403,18 @@
     <string name="christmas_last_day">Last day of the season</string>
     <string name="christmas_season_sleeping">The festive season</string>
     <string name="tmdb_christmas_after">Something to watch after %1$s</string>
+    <!-- Now playing: the record-deck page. -->
+    <string name="music_now_playing">Now playing</string>
+    <string name="music_up_next">Up next</string>
+    <string name="music_queue_count">%1$d songs</string>
+    <string name="music_no_lyrics">No lyrics for this song</string>
+    <string name="music_lyrics_untimed">These lyrics have no timing, so they do not follow the song</string>
+    <string name="music_paused">Paused</string>
+    <string name="music_playing">Playing</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="pause_string">Pause</string>
+    <string name="christmas_music_kicker">Christmas music</string>
+    <string name="christmas_up_next">Up next · Christmas</string>
+    <string name="music_lyrics_off">Turn lyrics on in the music options and they will follow the song here.</string>
 </resources>

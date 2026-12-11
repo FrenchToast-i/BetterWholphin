@@ -16,4 +16,12 @@ data class NowPlayingState(
     val backdropResult: BackdropResult = BackdropResult.NONE,
 ) {
     val hasLyrics: Boolean get() = lyrics != null && lyrics.lyrics.isNotEmpty()
+
+    /**
+     * Whether the file's lyrics carry timings.
+     *
+     * An untimed sheet is a poem, not a karaoke track: it draws whole and the current line is never
+     * lit, because lighting line one from the first second of the song would be a lie.
+     */
+    val hasTimedLyrics: Boolean get() = LyricScroller.hasTiming(lyrics)
 }

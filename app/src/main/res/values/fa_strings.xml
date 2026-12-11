@@ -71,4 +71,6 @@
     <string name="fa_table_cells_large" translatable="false">&#xf009;</string>
     <string name="fa_hard_drive" translatable="false">&#xf0a0;</string>
     <string name="fa_calendar_day" translatable="false">&#xf783;</string>
+    <string name="fa_angle_left" translatable="false">&#xf104;</string>
+    <string name="fa_angle_right" translatable="false">&#xf105;</string>
 </resources>

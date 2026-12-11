@@ -302,6 +302,20 @@ class NowPlayingViewModel
 
         fun play(index: Int) = viewModelScope.launchDefault { musicService.playIndex(index) }
 
+        /**
+         * Play/pause from the page's own transport.
+         *
+         * The deck already has a play button, but the page draws its keys under the cover while
+         * the deck is closed, and that key has to work without the player's overlay being open.
+         * Reading the player's own state first keeps the two buttons from disagreeing: whichever
+         * one is pressed, the next frame shows the same intent.
+         */
+        fun togglePlayPause() =
+            viewModelScope.launchDefault {
+                if (player.isPlaying) player.pause() else player.play()
+                controllerViewState.pulseControls()
+            }
+
         fun playNext(index: Int) = viewModelScope.launchDefault { musicService.moveQueue(index, 1) }
 
         fun removeFromQueue(index: Int) = viewModelScope.launchDefault { musicService.removeFromQueue(index) }
