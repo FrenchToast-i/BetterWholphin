@@ -223,6 +223,12 @@ fun ServerIconCard(
             ) {
                 // Show connection status indicator or server name/letter
                 when {
+                    connectionStatus == ServerConnectionStatus.Pending -> {
+                        CircularProgress(
+                            modifier = Modifier.size(cardSize * 0.3f),
+                        )
+                    }
+
                     connectionStatus is ServerConnectionStatus.Error || serverVersionSupported != ServerVersionSupported.SUPPORTED -> {
                         // Show warning icon with server letter below
                         Column(
@@ -279,12 +285,6 @@ fun ServerIconCard(
                                     MaterialTheme.colorScheme.onSurface
                                 },
                             textAlign = TextAlign.Center,
-                        )
-                    }
-
-                    connectionStatus == ServerConnectionStatus.Pending -> {
-                        CircularProgress(
-                            modifier = Modifier.size(cardSize * 0.4f),
                         )
                     }
                 }
