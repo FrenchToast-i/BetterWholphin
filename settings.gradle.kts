@@ -8,6 +8,15 @@ pluginManagement {
             }
         }
         mavenCentral()
+        // The Kotlin plugin's marker is a tiny pom that the Gradle Plugin Portal can miss on a
+        // cold CI cache (the v1.15.0 release failed to resolve `org.jetbrains.kotlin.jvm:2.4.21`
+        // there while a local build had it). Maven Central holds the same marker, so it is asked
+        // first and the portal stays as the fallback for everything else.
+        maven("https://repo1.maven.org/maven2") {
+            content {
+                includeGroupByRegex("org\\.jetbrains\\.kotlin.*")
+            }
+        }
         gradlePluginPortal()
     }
 }
