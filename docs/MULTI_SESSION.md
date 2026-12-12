@@ -41,8 +41,9 @@ by `RouteTableTest`.
 | Music | `ui/detail/music/*` (page, deck, scaffold, lyrics, `WordHighlight`, `LyricScroller`) | home, search, top bar, theme |
 | Home | `ui/main/HomePage.kt` | everything else |
 | Search | `ui/search/*` | everything else |
-| Top bar | `ui/nav/GlassTopBar.kt`, `ui/nav/FocusPaths.kt` | everything else |
+| Stream | `services/StreamServerService.kt`, `services/StreamSourcePolicy.kt`, their tests | UI |
 | Season | `ui/theme/Snowfall.kt`, `ui/theme/ChristmasLights.kt`, `ui/theme/ChristmasMode.kt` | pages that use them (ask the owner) |
+| Top bar | `ui/nav/GlassTopBar.kt`, `ui/nav/FocusPaths.kt` | everything else |
 | Stream | `services/StreamServerService.kt`, `services/StreamSourcePolicy.kt`, their tests | UI |
 
 A brief for a session, in full:
