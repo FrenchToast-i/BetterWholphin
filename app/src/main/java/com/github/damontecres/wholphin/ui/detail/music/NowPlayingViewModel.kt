@@ -46,13 +46,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.sync.withLock
 import org.jellyfin.sdk.api.client.ApiClient
-import org.jellyfin.sdk.api.client.extensions.lyricsApi
+import org.jellyfin.sdk.api.client.extensions.get
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.ImageType
-import org.jellyfin.sdk.model.api.LyricDto
 import org.jellyfin.sdk.model.api.request.GetItemsRequest
 import org.jellyfin.sdk.model.extensions.ticks
 import timber.log.Timber
@@ -91,13 +91,21 @@ class NowPlayingViewModel
                 true,
             )
 
-        val state = MutableStateFlow(NowPlayingState(musicService.state.value))
+        internal val state = MutableStateFlow(NowPlayingState(musicService.state.value))
         val player get() = musicService.player
 
         val viz = MutableStateFlow<IntArray>(IntArray(0))
 
+        /** The lyric answer's reader, shared with the tests: unknown keys are not an error. */
+        internal val lyricSheetFormat: Json =
+            Json {
+                ignoreUnknownKeys = true
+                explicitNulls = false
+                coerceInputValues = true
+            }
+
         private val lyricCache =
-            InMemoryKache<UUID, LyricDto>(20) {
+            InMemoryKache<UUID, LyricSheet>(20) {
                 creationScope = CoroutineScope(WholphinDispatchers.IO)
             }
 
@@ -148,14 +156,15 @@ class NowPlayingViewModel
                         val lyrics = fetchAndUpdateLyrics(audio)
                         Timber.d("Got lyrics for %s: %s", audio.id, lyrics != null)
                         while (lyrics != null && isActive) {
-                            val position = onMain { player.currentPosition }.milliseconds
-                            val offset = lyrics.metadata.offset?.ticks ?: Duration.ZERO
-                            val lyricPosition = offset + position
-                            val lyricIndex =
-                                lyrics.lyrics
-                                    .indexOfLast {
-                                        it.start?.ticks?.let { lyricPosition >= it } == true
-                                    }.takeIf { it >= 0 }
+                            // A word-timed lyric moves its fill along the words, so its clock is
+                            // read at the same cadence as the sheet's line: 150 ms is a syllab
+                            // that a karaoke line cannot be late by. `WordHighlight` adds the
+                            // file's offset itself; this loop only finds the line.
+                            val positionMs =
+                                onMain { player.currentPosition }
+                            val offsetMs = lyrics.offsetMs
+                            val lyricalPositionMs = offsetMs + positionMs
+                            val lyricIndex = LyricScroller.indexAt(lyrics.lyrics, lyricalPositionMs)
                             state.update {
                                 it.copy(
                                     lyrics = lyrics,
@@ -184,13 +193,21 @@ class NowPlayingViewModel
             }
         }
 
-        private suspend fun fetchAndUpdateLyrics(audio: AudioItem?): LyricDto? =
+        private suspend fun fetchAndUpdateLyrics(audio: AudioItem?): LyricSheet? =
             audio?.let { audio ->
                 if (audio.hasLyrics) {
                     lyricCache.getOrPut(audio.id) {
-                        // TODO remote lyrics?
+                        // Jellyfin's own lyric route answers the saved lyric (an .elrc, from the
+                        // ArchiveTune Lyrics plugin or any other source) as LyricDto JSON. The
+                        // SDK's model drops word cues, so the same bytes are read into
+                        // `LyricSheet`, which keeps them: a TTML source gives karaoke fill.
                         try {
-                            api.lyricsApi.getLyrics(audio.id).content
+                            // The SDK's decoder sees only Text and Start, so the answer is read
+                            // again from the raw json, where the cues still are.
+                            val json =
+                                api.get<String>("/Audio/{itemId}/Lyrics", pathParameters = mapOf("itemId" to audio.id))
+                                    .content
+                            lyricSheetFormat.decodeFromString<LyricSheet>(json)
                         } catch (ex: CancellationException) {
                             throw ex
                         } catch (ex: Exception) {

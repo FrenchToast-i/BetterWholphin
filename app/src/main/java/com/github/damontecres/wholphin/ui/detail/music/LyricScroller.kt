@@ -1,8 +1,5 @@
 package com.github.damontecres.wholphin.ui.detail.music
 
-import org.jellyfin.sdk.model.api.LyricDto
-import org.jellyfin.sdk.model.api.LyricLine
-
 /**
  * Where the lyrics are, as arithmetic rather than as a list.
  *
@@ -16,17 +13,20 @@ import org.jellyfin.sdk.model.api.LyricLine
  * that must not be off by one when a song starts with an instrumental intro: [indexAt] returns
  * null until the first timed line, so the sheet centres the first line and does not light it too
  * early.
+ *
+ * The lines are [LyricSheetLine], the app's own model, not the SDK's: it carries word cues too, and
+ * one clock and one model is how the whole sheet stays in step with `WordHighlight`.
  */
 internal object LyricScroller {
     /** Timer lines before the first timed line belong to the intro; none of them is current yet. */
     fun indexAt(
-        lines: List<LyricLine>,
+        lines: List<LyricSheetLine>,
         positionMs: Long?,
     ): Int? {
         if (positionMs == null || lines.isEmpty()) return null
         var index: Int? = null
         lines.forEachIndexed { i, line ->
-            val start = line.start?.ticksToMs() ?: return@forEachIndexed
+            val start = line.startMs ?: return@forEachIndexed
             if (positionMs >= start) index = i
         }
         return index
@@ -39,10 +39,10 @@ internal object LyricScroller {
      * against timing) but drawing nothing for them leaves a gap that reads as a dropped line, so
      * they are drawn as a small mark instead.
      */
-    fun isBreak(line: LyricLine): Boolean = line.text.isBlank()
+    fun isBreak(line: LyricSheetLine): Boolean = line.text.isBlank()
 
     /** Whether the file's lyrics carry timings at all. */
-    fun hasTiming(lyrics: LyricDto?): Boolean = lyrics?.lyrics?.any { it.start != null } == true
+    fun hasTiming(lyrics: LyricSheet?): Boolean = lyrics?.lyrics?.any { it.start != null } == true
 }
 
 /** Jellyfin ticks are 100ns; a millisecond is ten thousand of them. */

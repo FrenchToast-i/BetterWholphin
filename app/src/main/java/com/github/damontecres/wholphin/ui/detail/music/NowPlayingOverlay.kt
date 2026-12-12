@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun NowPlayingOverlay(
+internal fun NowPlayingOverlay(
     state: NowPlayingState,
     player: Player,
     current: AudioItem?,

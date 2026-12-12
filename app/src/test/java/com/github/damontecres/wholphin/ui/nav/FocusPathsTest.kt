@@ -96,14 +96,17 @@ class FocusPathsTest {
     }
 
     @Test
-    fun `Right moves to the next control and wraps at the ends`() {
+    fun `Right moves to the next control, wraps at the profile and clamps at settings`() {
         val stops = barStops(showProfile = true, pillCount = 2, showPlaySomething = true, showSearch = true, showSettings = true)
         assertEquals(1, barNeighbour(stops, 0, FocusDirection.Right))
         assertEquals(2, barNeighbour(stops, 1, FocusDirection.Right))
-        // Past the last control is the profile, not nothing.
-        assertEquals(0, barNeighbour(stops, stops.lastIndex, FocusDirection.Right))
-        assertEquals(stops.lastIndex, barNeighbour(stops, 0, FocusDirection.Left))
+        // Settings is the right end and is sticky: a Right there must not cycle back to the
+        // profile, which is what made the gear easy to overshoot.
+        assertNull(barNeighbour(stops, stops.lastIndex, FocusDirection.Right))
+        // Left from settings walks back along the row, and past the profile the far end still
+        // wraps: the profile end was never the problem.
         assertEquals(stops.lastIndex - 1, barNeighbour(stops, stops.lastIndex, FocusDirection.Left))
+        assertEquals(stops.lastIndex, barNeighbour(stops, 0, FocusDirection.Left))
         // Up and Down are not the row's business.
         assertNull(barNeighbour(stops, 1, FocusDirection.Up))
         assertNull(barNeighbour(stops, 1, FocusDirection.Down))

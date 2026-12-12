@@ -463,6 +463,10 @@ fun HomePageContent(
         }
 
     val rowFocusRequesters = remember(homeRows.size) { List(homeRows.size) { FocusRequester() } }
+    // Whether the page's own first focus has landed. Until it has, `position` is whatever the
+    // page was last left on (rememberPosition survives a visit), so a page opened with
+    // `takeFocus = false` — a settings preview or a collection with its own header — must not
+    // believe it is mid-browse and change the scroll behaviour of its rows.
     var firstFocused by remember { mutableStateOf(false) }
 
     val currentPosition by rememberUpdatedState(position)
@@ -595,7 +599,12 @@ fun HomePageContent(
                         ),
                     modifier =
                         Modifier
-                            .focusRestorer(),
+                            // Only after the page has taken its own first focus. A restorer with
+                            // no initial requester starts on `position`, which on a page that
+                            // never took focus is a stale row: the D-pad then entered a row two
+                            // shelves down and the first press of Down in Home appeared to skip
+                            // its way into the page.
+                            .then(if (firstFocused) Modifier.focusRestorer() else Modifier),
                 ) {
                     items(entries, key = { it.key }) { entry ->
                         if (entry is HomeListEntry.Label) {
@@ -632,10 +641,17 @@ fun HomePageContent(
                                 is HomeRowLoadingState.Loading,
                                 is HomeRowLoadingState.Pending,
                                 -> {
+                                    // The placeholder shares the real row's requester and group.
+                                    // A row that is still loading when the page opens can take
+                                    // the initial focus; without these, the request below lands
+                                    // on nothing and the D-pad has no path from there.
                                     FocusableItemRow(
                                         title = r.title.getString(),
                                         subtitle = stringResource(R.string.loading),
-                                        modifier = rowModifier,
+                                        modifier =
+                                            rowModifier
+                                                .focusGroup()
+                                                .focusRequester(rowFocusRequesters[rowIndex]),
                                     )
                                 }
 
@@ -644,7 +660,10 @@ fun HomePageContent(
                                         title = r.title.getString(),
                                         subtitle = r.localizedMessage,
                                         isError = true,
-                                        modifier = rowModifier,
+                                        modifier =
+                                            rowModifier
+                                                .focusGroup()
+                                                .focusRequester(rowFocusRequesters[rowIndex]),
                                     )
                                 }
 

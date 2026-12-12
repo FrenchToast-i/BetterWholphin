@@ -22,10 +22,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -33,12 +35,14 @@ import kotlin.random.Random
  * Snow over a page.
  *
  * Every flake is a circle in a single `Canvas`, so the whole snowfall is one composable and one
- * animation however heavy the page underneath is. Three sizes in three layers (far, mid, near)
- * give the field depth, each layer drifting and falling at its own pace, one loop of the slowest
- * taking [frame]. The flakes sway on their own phase so the field never reads as a grid, and the
- * near layer catches a little light on a slow twinkle so a still picture sparkles.
+ * animation however heavy the page underneath is. Four sizes in four layers (far, mid, near and a
+ * handful of big foreground flakes) give the field depth, each layer drifting and falling at its
+ * own pace, one loop of the slowest taking [frame]. The flakes sway on their own phase so the field
+ * never reads as a grid, and near flakes carry a per-flake sparkle phase so they light one at a
+ * time instead of the whole field pulsing together.
  *
- * Nothing here is interactive. [alpha] fades the field so text on top of it stays readable.
+ * Nothing here is interactive. [alpha] fades the field so text on top of it stays readable, and
+ * [front] (the big foreground layer) fades harder than the rest because it passes over copy.
  */
 @Composable
 fun Snowfall(
@@ -50,6 +54,8 @@ fun Snowfall(
     seed: Int = 2024,
     /** Turn the halo off for a band that sits under bright copy. */
     glow: Boolean = true,
+    /** The big foreground flakes, on top of everything. Their layer is always drawn; this fades it. */
+    front: Float = 1f,
 ) {
     val flakes = rememberFlakes(count, seed)
     // No windows or lights on the front panel: one loop, one field, and the greeting intact.
@@ -76,7 +82,7 @@ fun Snowfall(
             label = "snow_twinkle",
         )
     Canvas(modifier = modifier) {
-        drawSnow(flakes, progress, color.copy(alpha = alpha), glow = glow, twinkle = twinkle)
+        drawSnow(flakes, progress, color.copy(alpha = alpha), glow = glow, twinkle = twinkle, front = front)
     }
 }
 
@@ -124,11 +130,21 @@ internal data class Flake(
     val speed: Float,
     val radius: Float,
     val phase: Float,
-    /** 0 far, 1 mid, 2 near. Far flakes are dimmer and smaller, near ones carry the loop. */
+    /** 0 far, 1 mid, 2 near, 3 the big foreground flakes. Others are dimmer and smaller. */
     val layer: Int = 1,
+    /** Where this flake is in its own sparkle cycle, 0..1, so they do not blink in unison. */
+    val sparkle: Float = 0f,
 )
 
-/** The pure part, tested: a flake's screen position for a 0..1 [progress]. */
+/** How many depth layers the field has, far to front. */
+internal const val FlakeLayers = 4
+
+/**
+ * The pure part, tested: a flake's screen position for a 0..1 [progress].
+ *
+ * The sway is eased towards the edges too: a flake is pushed back inside the width rather than
+ * being clamped onto the edge, which used to pile a column of flakes on the frame.
+ */
 internal fun Flake.position(
     progress: Float,
     height: Float,
@@ -137,25 +153,57 @@ internal fun Flake.position(
     // A speed of 1 falls the full height once per loop; faster flakes pass more often.
     val fall = (progress * speed) % 1f
     val y = fall * (height + radius * 2f) - radius
-    val sway = sin((fall * 2f * Math.PI + phase).toFloat()) * drift
-    return Offset((x * width + sway).coerceIn(0f, width), y)
+    val sway = sin((fall * 2f * PI + phase).toFloat()) * drift
+    val raw = x * width + sway
+    val x =
+        if (raw in 0f..width) {
+            raw
+        } else {
+            // Bounce back inside: at the left edge, a little out; at the right, a little in.
+            abs(raw) % (width + 1f)
+        }
+    return Offset(x.coerceIn(0f, width), y)
 }
 
 /**
  * How strong a flake is drawn.
  *
  * Far flakes are the speckle in the background and must stay faint; near flakes carry the loop.
- * The twinkle lifts only the near layer, so the field shimmers instead of pulsing as a whole.
+ * The twinkle lifts only the near layers, and each flake has its own [Flake.sparkle] phase on top
+ * of it, so a still picture shimmers instead of pulsing as a whole. The foreground layer never
+ * beats a flake near full strength: it falls over the copy.
  */
 internal fun Flake.intensity(twinkle: Float): Float {
     val layerAlpha =
         when (layer) {
             0 -> 0.30f
             2 -> 0.95f
+            3 -> 0.80f
             else -> 0.66f
         }
-    val shimmer = if (layer == 2) 1f + 0.18f * twinkle else 1f
+    val own = 0.5f + 0.5f * sin((sparkle * 2f * PI).toFloat())
+    val shimmer =
+        when (layer) {
+            3 -> 0.75f + 0.25f * (twinkle * own)
+            2 -> 1f + 0.18f * twinkle + 0.10f * own
+            else -> 1f
+        }
     return layerAlpha * shimmer
+}
+
+/**
+ * How much of a flake's strength survives at the top edge of the canvas.
+ *
+ * The front layer crosses headings as it falls, so it is drawn thinner over the first [edgeBand]
+ * of the height: a big flake that sits over a title is ignored, not hidden.
+ */
+internal fun frontEdgeFade(
+    y: Float,
+    height: Float,
+    edgeBand: Float,
+): Float {
+    if (edgeBand <= 0f || height <= 0f) return 1f
+    return (y / edgeBand).coerceIn(0f, 1f)
 }
 
 internal fun DrawScope.drawSnow(
@@ -164,13 +212,18 @@ internal fun DrawScope.drawSnow(
     color: Color,
     glow: Boolean = true,
     twinkle: Float = 0f,
+    front: Float = 1f,
 ) {
     val scale = size.minDimension / 1080f * 2f
+    val edgeBand = size.height * 0.12f
     flakes.forEach { flake ->
         val offset = flake.position(progress, size.height, size.width)
         val radius = flake.radius * scale
-        val flakeColor = color.copy(alpha = (color.alpha * flake.intensity(twinkle)).coerceIn(0f, 1f))
-        if (glow && flake.layer == 2) {
+        val layerAlpha = if (flake.layer == 3) front else 1f
+        val edgeAlpha = if (flake.layer == 3) frontEdgeFade(offset.y, size.height, edgeBand) else 1f
+        val flakeColor =
+            color.copy(alpha = (color.alpha * flake.intensity(twinkle) * layerAlpha * edgeAlpha).coerceIn(0f, 1f))
+        if (glow && flake.layer >= 2) {
             // A near flake catches the light for a moment on its way past.
             drawCircle(
                 brush =
@@ -188,10 +241,11 @@ internal fun DrawScope.drawSnow(
 }
 
 /**
- * The season's front panel: the window light, the snow over it, and the greeting in the middle.
+ * The season's front panel: the lights, the window light, the snow over it, and the greeting.
  *
  * The one place in the app that is dressed for the season rather than tinted by it. [subtitle] is
- * the quiet second line (what is on the shelf below, or how many sleeps).
+ * the quiet second line (what is on the shelf below, or how many sleeps). The lights hang from the
+ * top edge inside the panel, so the panel needs a rounded clip from the caller as before.
  */
 @Composable
 fun ChristmasScene(
@@ -202,30 +256,38 @@ fun ChristmasScene(
 ) {
     val glass = LocalLiquidGlass.current
     Box(
-                    modifier =
-                modifier
-                    .background(
-                        Brush.linearGradient(
-                            colors =
-                                listOf(
-                                    Color(0xFF0B1712),
-                                    Color(0xFF143126),
-                                ),
-                        ),
+        modifier =
+            modifier
+                .background(
+                    Brush.linearGradient(
+                        colors =
+                            listOf(
+                                Color(0xFF0B1712),
+                                Color(0xFF143126),
+                            ),
                     ),
+                ),
     ) {
         WindowLight(modifier = Modifier.fillMaxSize())
         Snowfall(
             modifier = Modifier.fillMaxSize(),
             count = count,
             alpha = if (glass) 0.85f else 0.72f,
+            front = 0.6f,
+        )
+        ChristmasLights(
+            modifier =
+                Modifier
+                    .fillMaxSize(),
+            bulbCount = 16,
+            height = 34.dp,
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier =
                 Modifier
                     .align(Alignment.CenterStart)
-                    .padding(start = 12.dp),
+                    .padding(start = 12.dp, top = 18.dp),
         ) {
             Text(
                 text = greeting,
@@ -243,6 +305,9 @@ fun ChristmasScene(
     }
 }
 
+/** The field's height for sampling positions in a test. */
+internal fun flakeHeight(density: Float): Dp = (density * 100).dp
+
 @Composable
 private fun rememberFlakes(
     count: Int,
@@ -251,29 +316,33 @@ private fun rememberFlakes(
     remember(count, seed) {
         val random = Random(seed)
         List(count) {
-            // One in six flakes is near, three in six are mid, the rest are the far speckle.
+            // One in eight is the big foreground, one in seven near, three in seven mid, the rest
+            // far: four depths, so the field has air between its layers instead of two sizes.
             val layer =
-                when (random.nextInt(6)) {
-                    0 -> 2
-                    1, 2, 3 -> 1
+                when (random.nextInt(14)) {
+                    0 -> 3
+                    1, 2 -> 2
+                    3, 4, 5, 6 -> 1
                     else -> 0
                 }
             val (base, spread) =
                 when (layer) {
+                    3 -> 3.0f to 3.6f
                     2 -> 2.1f to 3.2f
                     1 -> 1.1f to 2.0f
                     else -> 0.6f to 1.1f
                 }
             Flake(
                 x = random.nextFloat(),
-                drift = 4f + random.nextFloat() * 26f,
+                drift = 4f + random.nextFloat() * 26f + layer * 6f,
                 speed = (0.45f + random.nextFloat() * 0.75f) * (1f + layer * 0.35f),
                 radius = base + random.nextFloat() * spread,
                 phase = random.nextFloat() * 2f * PI.toFloat(),
                 layer = layer,
+                sparkle = random.nextFloat(),
             )
         }
     }
 
 /** Enough to read as weather on a 4K screen without becoming confetti. */
-internal const val DefaultFlakes = 90
+internal const val DefaultFlakes = 120

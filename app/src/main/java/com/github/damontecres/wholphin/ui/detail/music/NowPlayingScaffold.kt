@@ -167,8 +167,9 @@ internal fun AlbumCover(
 /** The lyric sheet inside the page's own glass. */
 @Composable
 internal fun LyricsPane(
-    lyrics: org.jellyfin.sdk.model.api.LyricDto?,
+    lyrics: LyricSheet?,
     currentLyricPosition: Int?,
+    positionMs: Long?,
     modifier: Modifier = Modifier,
 ) {
     if (LocalLiquidGlass.current) {
@@ -180,6 +181,7 @@ internal fun LyricsPane(
             LyricsContent(
                 lyrics = lyrics,
                 currentLyricPosition = currentLyricPosition,
+                positionMs = positionMs,
                 glass = true,
                 modifier =
                     Modifier
@@ -199,6 +201,7 @@ internal fun LyricsPane(
             LyricsContent(
                 lyrics = lyrics,
                 currentLyricPosition = currentLyricPosition,
+                positionMs = positionMs,
                 glass = false,
                 modifier =
                     Modifier

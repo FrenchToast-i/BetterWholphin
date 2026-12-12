@@ -85,6 +85,11 @@ fun SearchFieldRow(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var isSearchActive by remember { mutableStateOf(false) }
+    // Whether the field itself holds focus. A focused field edits even if no key has armed it
+    // yet: the remote's Enter opens the keyboard with one press, as before, but a direction key
+    // must leave a focused field first, or the field eats it into an invisible caret and Down
+    // never reaches the results below (the "can't go down from the search bar" fault).
+    var fieldFocused by remember { mutableStateOf(false) }
 
     fun setTyping(active: Boolean) {
         isSearchActive = active
@@ -146,7 +151,7 @@ fun SearchFieldRow(
                 onQueryChange(it)
             },
             onSearchClick = onSearch,
-            readOnly = !isSearchActive,
+            readOnly = !fieldFocused,
             height = if (glass) GlassTokens.pillHeight else 40.dp,
             placeholder =
                 if (glass) {
@@ -181,6 +186,7 @@ fun SearchFieldRow(
                             Modifier
                         },
                     ).onFocusChanged { state ->
+                        fieldFocused = state.isFocused
                         // Leaving the field ends the typing session, so the read-only state
                         // cannot outlive the focus that armed it.
                         if (!state.isFocused) setTyping(false)
@@ -194,7 +200,11 @@ fun SearchFieldRow(
                                     Key.DirectionRight -> FocusDirection.Right
                                     else -> null
                                 }
-                            if (direction != null && !isSearchActive) {
+                            if (direction != null) {
+                                // Down is the press a viewer makes to get into the results. It
+                                // moves focus whether or not the keyboard is armed: a caret
+                                // nobody can see has nowhere to go below a one-line field.
+                                if (direction == FocusDirection.Down) setTyping(false)
                                 focusManager.moveFocus(direction)
                                 return@onPreviewKeyEvent true
                             }

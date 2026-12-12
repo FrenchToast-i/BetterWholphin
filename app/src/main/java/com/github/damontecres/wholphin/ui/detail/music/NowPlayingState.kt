@@ -4,13 +4,12 @@ import androidx.compose.runtime.Stable
 import com.github.damontecres.wholphin.data.model.AudioItem
 import com.github.damontecres.wholphin.services.BackdropResult
 import com.github.damontecres.wholphin.services.MusicServiceState
-import org.jellyfin.sdk.model.api.LyricDto
 
 @Stable
-data class NowPlayingState(
+internal data class NowPlayingState(
     val musicServiceState: MusicServiceState,
     val currentMediaItem: AudioItem? = null,
-    val lyrics: LyricDto? = null,
+    val lyrics: LyricSheet? = null,
     val currentLyricIndex: Int? = null,
     val visualizerPermissions: Boolean = false,
     val backdropResult: BackdropResult = BackdropResult.NONE,
@@ -24,4 +23,7 @@ data class NowPlayingState(
      * lit, because lighting line one from the first second of the song would be a lie.
      */
     val hasTimedLyrics: Boolean get() = LyricScroller.hasTiming(lyrics)
+
+    /** Whether the lyric carries word cues (a TTML source), not only line times. */
+    val hasWordLyrics: Boolean get() = WordHighlight.hasCues(lyrics?.lyrics.orEmpty())
 }

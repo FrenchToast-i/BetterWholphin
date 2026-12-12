@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,9 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -31,8 +33,6 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import kotlin.math.abs
-import org.jellyfin.sdk.model.api.LyricDto
-import org.jellyfin.sdk.model.api.LyricLine
 
 /**
  * The lyric sheet: the line being sung, held in the middle of the pane, everything else fading
@@ -48,11 +48,16 @@ import org.jellyfin.sdk.model.api.LyricLine
  * The line being sung is the only one in the accent the theme gives lyrics (white on glass, the
  * theme's boundary colour otherwise); the line just after it is a step brighter than the rest, so
  * a singer can read ahead without losing the middle.
+ *
+ * On a word-timed lyric (TTML through the ArchiveTune Lyrics plugin) the current line is drawn as
+ * two inks: the words already sung in white, the words still to come dimmed in place, so the fill
+ * moves along the words instead of jumping a whole line at a time.
  */
 @Composable
-fun LyricsContent(
-    lyrics: LyricDto?,
+internal fun LyricsContent(
+    lyrics: LyricSheet?,
     currentLyricPosition: Int?,
+    positionMs: Long?,
     modifier: Modifier = Modifier,
     /** Pane height, so the gradient mask knows where its fade starts. */
     maskHeight: Dp = 360.dp,
@@ -66,6 +71,12 @@ fun LyricsContent(
     // The current line only exists on a timed sheet; an untimed one draws whole and dim, because
     // there is nothing to follow.
     val current = if (timed) currentLyricPosition else null
+    // The offset moves the whole sheet against the song's clock. A positive offset means the
+    // file's times are late, so the sheet is read that much earlier.
+    // `WordHighlight` compares with the cues' own unit, so the page's milliseconds and the file's
+    // millisecond offset are moved to ticks here, once, by `LyricClock`.
+    val sheetPosition = positionMs?.plus(lyrics?.offsetMs ?: 0L)?.let { LyricsParse.msToTicks(it) }
+    val waiting = remember(lines, current, sheetPosition) { WordHighlight.waitingShares(lines, current, sheetPosition) }
     val lineHeight = 62.dp
     val anchor = remember(lines, current) { lyricAnchor(lines, current, lineHeight) }
 
@@ -105,6 +116,7 @@ fun LyricsContent(
                     current = current,
                     lineHeight = lineHeight,
                     glass = glass,
+                    waiting = waiting.getOrElse(index) { 0f },
                 )
             }
         }
@@ -165,14 +177,19 @@ fun LyricsContent(
  * Its size and brightness are a function of the distance from the current line: the current line
  * is full size and full colour, the next two lines are readable, and everything further away is
  * the haze that makes the middle obvious.
+ *
+ * [waiting] is the share of the current line that is not yet sung. The line is one text with two
+ * styles, cut at the character where the voice is, so the dim part stays in place and no word
+ * moves when the fill passes it.
  */
 @Composable
 private fun LyricRow(
-    line: LyricLine,
+    line: LyricSheetLine,
     index: Int,
     current: Int?,
     lineHeight: Dp,
     glass: Boolean,
+    waiting: Float,
 ) {
     val distance = if (current == null) Int.MAX_VALUE else abs(index - current)
     val isCurrent = current == index
@@ -185,13 +202,6 @@ private fun LyricRow(
             distance == 2 -> 0.78f to 0.42f
             distance == 3 -> 0.72f to 0.24f
             else -> 0.66f to 0.12f
-        }
-    val colour =
-        when {
-            isCurrent -> Color.White
-            current == null -> Color.White.copy(alpha = alpha)
-            glass -> Color.White.copy(alpha = alpha)
-            else -> Color.White.copy(alpha = alpha)
         }
     val style =
         if (glass) {
@@ -212,28 +222,52 @@ private fun LyricRow(
                 .graphicsLayer {
                     scaleX = 0.86f + 0.14f * size
                     scaleY = 0.86f + 0.14f * size
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                    transformOrigin = TransformOrigin(0f, 0.5f)
                     this.alpha = if (distance > 6 && current != null) 0f else 1f
                 },
     ) {
-        if (LyricScroller.isBreak(line)) {
-            // A breath between verses, drawn as a small mark rather than as a gap.
-            Box(
-                Modifier
-                    .padding(start = 14.dp)
-                    .width(10.dp)
-                    .height(3.dp)
-                    .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(50)),
-            )
-        } else {
-            Text(
-                text = line.text.trim(),
-                style = style,
-                color = colour,
-                textAlign = TextAlign.Start,
-                maxLines = 3,
-                modifier = Modifier.padding(horizontal = 6.dp),
-            )
+        when {
+            LyricScroller.isBreak(line) -> {
+                // A breath between verses, drawn as a small mark rather than as a gap.
+                Box(
+                    Modifier
+                        .padding(start = 14.dp)
+                        .width(10.dp)
+                        .height(3.dp)
+                        .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(50)),
+                )
+            }
+
+            isCurrent && waiting > 0f -> {
+                // Word-timed: the sung part white, the rest waiting at a third of the light.
+                val text = line.text.trim()
+                val sungEnd = (text.length * (1f - waiting)).toInt().coerceIn(0, text.length)
+                Text(
+                    text =
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color.White)) {
+                                append(text.substring(0, sungEnd))
+                            }
+                            withStyle(SpanStyle(color = Color.White.copy(alpha = 0.34f))) {
+                                append(text.substring(sungEnd))
+                            }
+                        },
+                    style = style,
+                    color = Color.White,
+                    maxLines = 3,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+            }
+
+            else -> {
+                Text(
+                    text = line.text.trim(),
+                    style = style,
+                    color = Color.White.copy(alpha = alpha),
+                    maxLines = 3,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+            }
         }
     }
 }
@@ -245,7 +279,7 @@ private fun LyricRow(
  * origin is simply the current line's top edge, or zero before the first line has come.
  */
 internal fun lyricAnchor(
-    lines: List<LyricLine>,
+    lines: List<LyricSheetLine>,
     current: Int?,
     lineHeight: Dp,
 ): Float {

@@ -65,6 +65,7 @@ import com.github.damontecres.wholphin.ui.nav.Backdrop
 import com.github.damontecres.wholphin.ui.playback.PlaybackKeyHandler
 import com.github.damontecres.wholphin.ui.playback.overlay.BottomDialog
 import com.github.damontecres.wholphin.ui.playback.overlay.BottomDialogItem
+import com.github.damontecres.wholphin.ui.theme.ChristmasLights
 import com.github.damontecres.wholphin.ui.theme.ChristmasMode
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
@@ -206,6 +207,20 @@ fun NowPlayingPage(
                     ),
                 ),
         )
+        // The string of bulbs along the top of the page, in the season: the room the record is
+        // playing in is decorated. Two short strings over the top bar's height, so the glass bar
+        // still reads as glass and the lights hang under it like a mantelpiece.
+        if (christmas) {
+            ChristmasLights(
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                bulbCount = 22,
+                height = 46.dp,
+            )
+        }
         // Snow across the page in the season, not only in a band: the record is playing in the
         // room the window looks into. Faint enough to read the lyrics through.
         if (christmas) {
@@ -406,6 +421,7 @@ private fun NowPlayingBody(
             LyricsPane(
                 lyrics = state.lyrics,
                 currentLyricPosition = state.currentLyricIndex,
+                positionMs = position.takeIf { it > 0 },
                 modifier =
                     Modifier
                         .weight(1f)

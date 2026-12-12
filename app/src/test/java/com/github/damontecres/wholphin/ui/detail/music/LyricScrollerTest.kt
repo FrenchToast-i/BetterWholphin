@@ -1,8 +1,5 @@
 package com.github.damontecres.wholphin.ui.detail.music
 
-import org.jellyfin.sdk.model.api.LyricDto
-import org.jellyfin.sdk.model.api.LyricLine
-import org.jellyfin.sdk.model.api.LyricMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,12 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LyricScrollerTest {
-    private val metadata = LyricMetadata()
-
     private fun timed(
         vararg startsMs: Long,
         text: String = "line",
-    ) = startsMs.map { LyricLine(text = text, start = it * 10_000L) }
+    ) = startsMs.map { LyricSheetLine(text = text, start = it * 10_000L) }
 
     @Test
     fun `nothing is current before the first timed line`() {
@@ -41,21 +36,21 @@ class LyricScrollerTest {
 
     @Test
     fun `untimed lines never become current`() {
-        val untimed = List(3) { LyricLine(text = "x", start = null) }
+        val untimed = List(3) { LyricSheetLine(text = "x", start = null) }
         assertNull(LyricScroller.indexAt(untimed, 30_000))
-        assertFalse(LyricScroller.hasTiming(LyricDto(lyrics = untimed, metadata = metadata)))
+        assertFalse(LyricScroller.hasTiming(LyricSheet(lyrics = untimed)))
     }
 
     @Test
     fun `timing is detected from any timed line`() {
-        val mixed = listOf(LyricLine("x", null), LyricLine("y", 1_000L * 10_000L))
-        assertTrue(LyricScroller.hasTiming(LyricDto(lyrics = mixed, metadata = metadata)))
+        val mixed = listOf(LyricSheetLine("x", null), LyricSheetLine("y", 1_000L * 10_000L))
+        assertTrue(LyricScroller.hasTiming(LyricSheet(lyrics = mixed)))
         assertFalse(LyricScroller.hasTiming(null))
     }
 
     @Test
     fun `blank lines are breaks`() {
-        assertTrue(LyricScroller.isBreak(LyricLine("  ", 0L)))
-        assertFalse(LyricScroller.isBreak(LyricLine("word", 0L)))
+        assertTrue(LyricScroller.isBreak(LyricSheetLine("  ", 0L)))
+        assertFalse(LyricScroller.isBreak(LyricSheetLine("word", 0L)))
     }
 }

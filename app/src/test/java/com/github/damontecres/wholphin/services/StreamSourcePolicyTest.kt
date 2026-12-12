@@ -114,6 +114,66 @@ class StreamSourcePolicyTest {
     }
 
     @Test
+    fun `the two routes a title is resolved from`() {
+        assertEquals("$stream/api/stream/movie/550", StreamSourcePolicy.movieUrl(stream, 550))
+        assertEquals("$stream/api/stream/tv/1399/2/5", StreamSourcePolicy.episodeUrl(stream, 1399, 2, 5))
+    }
+
+    /**
+     * A viewer who pasted a file path gets a bare address, which is no stream server at all: the
+     * feature is off and no request is made. That is the safe outcome, even though the stored
+     * value is odd, so this is pinned as behaviour rather than treated as a bug.
+     */
+    @Test
+    fun `a pasted file path becomes a bare address and still no server`() {
+        assertEquals("http://file///sdcard/x.m3u8", StreamSourcePolicy.normalize("file:///sdcard/x.m3u8"))
+        assertNull(StreamSourcePolicy.normalize(":::"))
+        assertNull(StreamSourcePolicy.normalize("http://:8080"))
+    }
+
+    @Test
+    fun `a websocket keeps its headers`() {
+        assertEquals(
+            CredentialAction.Keep,
+            StreamSourcePolicy.credentialsFor(
+                url = "wss://elsewhere.example/socket",
+                isWebSocket = true,
+                header = "Authorization",
+                streamBase = stream,
+                jellyfinBase = jellyfin,
+            ),
+        )
+    }
+
+    @Test
+    fun `a cookie and a proxy credential are stripped off any non-library host`() {
+        for (header in listOf("Cookie", "Proxy-Authorization")) {
+            assertEquals(
+                header,
+                CredentialAction.Strip,
+                StreamSourcePolicy.credentialsFor(
+                    url = "https://elsewhere.example/a.ts",
+                    isWebSocket = false,
+                    header = header,
+                    streamBase = stream,
+                    jellyfinBase = jellyfin,
+                ),
+            )
+        }
+        // An ordinary header to the stream server itself is kept: the server may need it.
+        assertEquals(
+            CredentialAction.Keep,
+            StreamSourcePolicy.credentialsFor(
+                url = "$stream/hls/a.ts",
+                isWebSocket = false,
+                header = "User-Agent",
+                streamBase = stream,
+                jellyfinBase = jellyfin,
+            ),
+        )
+    }
+
+    @Test
     fun `a bare address gets a scheme and loses its trailing slash`() {
         assertEquals("http://192.168.1.88:3000", StreamSourcePolicy.normalize("192.168.1.88:3000/"))
         assertEquals("https://stream.example", StreamSourcePolicy.normalize(" https://stream.example// "))

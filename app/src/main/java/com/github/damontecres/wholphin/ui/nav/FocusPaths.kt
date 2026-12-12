@@ -59,11 +59,15 @@ fun barStops(
     }
 
 /**
- * Where a Left/Right press at [from] lands, wrapping at both ends.
+ * Where a Left/Right press at [from] lands, or null when the press must stay put.
  *
- * The ends wrap into each other because past the profile there is only the screen edge and past
- * Settings only the far screen edge, which made them the easiest controls on the bar to lose. With
- * one stop there is nowhere else to go and the press is left alone.
+ * The profile end wraps: past it there is only the screen edge, so a Left at the profile is
+ * better spent on the last control than wasted. The right end does **not** wrap. Settings is the
+ * one stop most viewers reach for while scrolling Right along the bar, and wrapping it means a
+ * press that was meant to stop on the gear instead lands on the profile at the far left: the
+ * viewer "cycled past" settings and has to travel the whole row again. Only the settings stop
+ * clamps. Any other rightmost stop keeps the old wrap, so hiding the gear does not change how the
+ * rest of the bar feels.
  */
 fun barNeighbour(
     stops: List<BarStop>,
@@ -77,6 +81,9 @@ fun barNeighbour(
             FocusDirection.Right -> 1
             else -> return null
         }
+    if (from == stops.lastIndex && direction == FocusDirection.Right && stops[from] == BarStop.Settings) {
+        return null
+    }
     return (from + step + stops.size) % stops.size
 }
 

@@ -264,6 +264,10 @@ fun GlassTopBar(
         )
     }
     val enterStop = barEntryStop(stops, selectedIndex, pillCount)
+    // The stop just before the gear, for the gear's own Left. Requested on the disc itself so the
+    // focus search never has to answer it geometrically: the clock is a readout between them, so
+    // "the nearest focusable to my left" is a guess and sometimes a different capsule entirely.
+    val stopBeforeSettings = stops.indexOf(BarStop.Settings).takeIf { it > 0 }?.let { stops[it - 1] }
 
     /**
      * The bar's own arrow handling, attached to every stop.
@@ -278,6 +282,12 @@ fun GlassTopBar(
             if (event.type != KeyEventType.KeyDown) {
                 false
             } else {
+                // On the gear itself, Right leaves along the bar instead of round to the profile.
+                // [barNeighbour] clamps for the bar's shared handler, but this disc owns its own
+                // Right so the path never wraps even when the row's handler is bypassed.
+                if (stop == BarStop.Settings && event.focusDirection() == FocusDirection.Right) {
+                    return@onPreviewKeyEvent true
+                }
                 when (val direction = event.focusDirection()) {
                     FocusDirection.Left, FocusDirection.Right -> {
                         val from = stops.indexOf(stop)
@@ -346,6 +356,10 @@ fun GlassTopBar(
         val capsuleCount = if (barItems.isEmpty()) 0 else 1
         val clockCount = if (showClock) 1 else 0
         val slots = discCount + clockCount + capsuleCount
+        // The gear's slot is wider than a disc (mark plus word), so the width budget measures it
+        // rather than counting it as one pillHeight; otherwise the bar claims to fit and clips.
+        val settingsWidth = if (showSettings) (if (miniBar) SettingsDiscWidth else SettingsDiscWidth + 6.dp) else 0.dp
+        val discWidth = if (showSettings) pillHeight * (discCount - 1) + settingsWidth else pillHeight * discCount
         val gaps = (slots - 1).coerceAtLeast(0)
         val fullClockWidth = measure(time, GlassType.clock) + 26.dp
 
@@ -354,7 +368,7 @@ fun GlassTopBar(
             clockWidth: Dp,
         ): Dp =
             capsuleWidth(compact) +
-                pillHeight * discCount +
+                discWidth +
                 clockWidth * clockCount +
                 barGap * gaps
 
@@ -565,21 +579,33 @@ fun GlassTopBar(
                 }
             }
             if (showSettings) {
+                // The gear has a slot of its own and is the widest disc on the bar: Settings is the
+                // one control a viewer scrolls Right to reach, and a 50dp disc at the very end of
+                // the row was both a small target and easy to cycle past (Right there wrapped to
+                // the profile). It now clamps at the right edge, and its Left is pinned to the
+                // stop beside it rather than left to the focus search.
                 GlassCapsule(
                     modifier =
                         Modifier
-                            .size(pillHeight)
+                            .height(pillHeight)
+                            .width(if (miniBar) SettingsDiscWidth else SettingsDiscWidth + 6.dp)
                             .focusRequester(settingsFocusRequester)
-                            .barArrows(BarStop.Settings),
+                            .then(
+                                if (stopBeforeSettings != null) {
+                                    Modifier.focusProperties { left = requesterFor(stopBeforeSettings) }
+                                } else {
+                                    Modifier
+                                },
+                            ).barArrows(BarStop.Settings),
                 ) {
-                    IconPill(
-                        icon = Icons.Default.Settings,
+                    SettingsPill(
                         description = stringResource(R.string.settings),
                         // Settings is a page, so the bar says so: the gear lights up like any
                         // other selected destination. Without it the last library pill stayed lit
                         // while the viewer was three sub-pages deep in settings.
                         selected = settingsSelected,
                         onClick = onSettingsClick,
+                        width = if (miniBar) SettingsDiscWidth else SettingsDiscWidth + 6.dp,
                         size = pillHeight,
                         mini = miniBar,
                     )
@@ -646,6 +672,64 @@ private fun ProfileButton(
         }
     }
 }
+
+/**
+ * The gear's slot: a capsule wider than every other disc, with the mark and the word.
+ *
+ * The gear is the only control a viewer scrolls the whole bar to reach, so it is drawn as the
+ * widest target there rather than a 50dp dot at the edge. The label rides the glyph inside the
+ * capsule (8dp is the bar's own gap), so the slot is still one object and the trailing margin to
+ * the screen edge does not change.
+ */
+@Composable
+private fun SettingsPill(
+    description: String,
+    onClick: () -> Unit,
+    width: Dp,
+    size: Dp,
+    selected: Boolean,
+    mini: Boolean,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.width(width).height(size),
+        shape = ClickableSurfaceDefaults.shape(shape = BarPillShape),
+        colors = BarColors(selected = selected),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (selected) 1.08f else 1.05f),
+        glow = NoGlow,
+        border = BarFocusedBorder(),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Settings,
+                contentDescription = description,
+                tint = if (selected) Color.Black else Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.size(if (mini) 18.dp else 21.dp),
+            )
+            Text(
+                text = description,
+                style =
+                    if (mini) {
+                        GlassType.tab.copy(fontSize = 11.sp)
+                    } else {
+                        GlassType.tabSelected.copy(fontSize = 13.sp)
+                    },
+                color = if (selected) Color.Black else Color.White.copy(alpha = 0.92f),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** The gear's fixed slot width: a disc plus a short label. */
+private val SettingsDiscWidth = 96.dp
 
 @Composable
 private fun IconPill(
