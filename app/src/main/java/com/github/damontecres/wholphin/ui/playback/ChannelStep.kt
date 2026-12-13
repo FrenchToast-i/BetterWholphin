@@ -12,6 +12,8 @@ data class LiveChannel(
     val id: UUID,
     val number: String?,
     val name: String,
+    /** What is on now, when the tuner told us. Used by the player's channel guide. */
+    val now: String? = null,
 )
 
 /**

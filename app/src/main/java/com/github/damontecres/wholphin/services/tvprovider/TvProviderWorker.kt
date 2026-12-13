@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.database.Cursor
+import android.text.format.DateFormat
 import android.net.Uri
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -34,13 +35,18 @@ import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.firstOrNull
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.ApiClientException
+import org.jellyfin.sdk.api.client.extensions.liveTvApi
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.GetProgramsDto
 import org.jellyfin.sdk.model.api.ImageType
+import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.request.GetLatestMediaRequest
+import org.jellyfin.sdk.model.api.request.GetLiveTvChannelsRequest
 import org.jellyfin.sdk.model.extensions.ticks
 import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import timber.log.Timber
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Date
 import java.util.UUID
@@ -135,6 +141,10 @@ class TvProviderWorker
                 Timber.v("Added %s", addedCount)
 
                 addOtherChannels()
+                // Sport is its own launcher row. A failure here must not cost the viewer the
+                // Continue Watching row, so it is contained rather than part of the main try.
+                runCatching { addLiveSportChannel(userId) }
+                    .onFailure { Timber.w(it, "Could not publish the live sport row") }
 
                 Timber.d("Completed successfully")
             } catch (_: ApiClientException) {
@@ -281,11 +291,16 @@ class TvProviderWorker
             // never re-checked turns that into a permanent failure: the recently added row
             // disappeared for good the first time somebody tidied their home screen.
             repeat(CHANNEL_ATTEMPTS) { attempt ->
-                val channelId = resolveLatestChannel(channelsPrefs)
+                val channelId = resolveChannel(channelsPrefs, KEY_LATEST_CHANNEL, R.string.recently_added)
                 val programs = latest.map { convert(channelId, it).toContentValues() }.toTypedArray()
 
-                // Delete & replace
-                context.contentResolver.delete(TvContractCompat.PreviewPrograms.CONTENT_URI, null, null)
+                // Delete & replace this channel's own rows only. Deleting every preview program
+                // wiped the live sport row every time the recently added row refreshed.
+                context.contentResolver.delete(
+                    TvContractCompat.PreviewPrograms.CONTENT_URI,
+                    "${TvContractCompat.PreviewPrograms.COLUMN_CHANNEL_ID}=?",
+                    arrayOf(ContentUris.parseId(channelId).toString()),
+                )
                 val count =
                     context.contentResolver.bulkInsert(
                         TvContractCompat.PreviewPrograms.CONTENT_URI,
@@ -306,22 +321,26 @@ class TvProviderWorker
          * The channel the recently added programs hang off, created on first use and recreated if
          * the copy remembered in preferences no longer exists.
          */
-        private fun resolveLatestChannel(channelsPrefs: SharedPreferences): Uri {
-            val cached = channelsPrefs.getString(KEY_LATEST_CHANNEL, null)
+        private fun resolveChannel(
+            channelsPrefs: SharedPreferences,
+            key: String,
+            nameRes: Int,
+        ): Uri {
+            val cached = channelsPrefs.getString(key, null)
             if (cached != null) {
                 val cachedUri = cached.toUri()
                 if (channelExists(cachedUri)) {
                     return cachedUri
                 }
                 Timber.d("Cached channel no longer exists, recreating")
-                channelsPrefs.edit(true) { remove(KEY_LATEST_CHANNEL) }
+                channelsPrefs.edit(true) { remove(key) }
             }
 
             val channel =
                 Channel
                     .Builder()
                     .apply {
-                        setDisplayName(context.getString(R.string.recently_added))
+                        setDisplayName(context.getString(nameRes))
                         setType(Channels.TYPE_PREVIEW)
                         setAppLinkIntent(Intent(context, MainActivity::class.java))
                     }.build()
@@ -331,13 +350,121 @@ class TvProviderWorker
                     channel.toContentValues(),
                 ) ?: throw IllegalStateException("channelId was null")
             channelsPrefs.edit(true) {
-                putString(KEY_LATEST_CHANNEL, channelId.toString())
+                putString(key, channelId.toString())
             }
             TvContractCompat.requestChannelBrowsable(
                 context,
                 ContentUris.parseId(channelId),
             )
             return channelId
+        }
+
+        /**
+         * Today's games on the television's own home screen.
+         *
+         * The app cannot ring a bell on a television, but the launcher row is the next best thing:
+         * the viewer sees the fixture before opening the app, and selecting it tunes the channel
+         * directly. Rows are capped at six because the row is a glance, not the guide.
+         */
+        private suspend fun addLiveSportChannel(userId: UUID) {
+            val now = LocalDateTime.now()
+            val channels =
+                api.liveTvApi
+                    .getLiveTvChannels(
+                        GetLiveTvChannelsRequest(
+                            startIndex = 0,
+                            userId = userId,
+                            addCurrentProgram = true,
+                        ),
+                    ).content.items
+                    .associateBy { it.id }
+            val programmes =
+                api.liveTvApi
+                    .getPrograms(
+                        GetProgramsDto(
+                            userId = userId,
+                            isSports = true,
+                            minEndDate = now.minusMinutes(1),
+                            maxStartDate = now.plusHours(12),
+                            sortBy = listOf(ItemSortBy.START_DATE),
+                            enableImages = true,
+                            imageTypeLimit = 1,
+                            limit = 24,
+                        ),
+                    ).content.items
+            val games =
+                programmes
+                    .filter { dto -> dto.startDate != null && dto.endDate != null && dto.channelId != null }
+                    .mapNotNull { dto -> dto.channelId?.let { channel -> channel to dto } }
+                    .filter { (channelId, dto) -> channels.containsKey(channelId) && dto.endDate!!.isAfter(now) }
+                    .sortedWith(
+                        compareBy(
+                            { (_, dto) -> dto.endDate!!.isBefore(now) },
+                            { (_, dto) ->
+                                java.time.Duration.between(dto.startDate!!, dto.endDate!!).toHours() > 6
+                            },
+                            { (_, dto) -> dto.startDate },
+                        ),
+                    ).distinctBy { (channelId, _) -> channelId }
+                    .take(6)
+
+            val channelsPrefs = context.getSharedPreferences(CHANNELS_PREFS, Context.MODE_PRIVATE)
+            val channelUri = resolveChannel(channelsPrefs, KEY_SPORT_CHANNEL, R.string.live_sport_row)
+            // Replace only this row. The recently added row has its own programs.
+            context.contentResolver.delete(
+                TvContractCompat.PreviewPrograms.CONTENT_URI,
+                "${TvContractCompat.PreviewPrograms.COLUMN_CHANNEL_ID}=?",
+                arrayOf(ContentUris.parseId(channelUri).toString()),
+            )
+            val rows =
+                games.mapNotNull { (channelId, dto) ->
+                    val channel = channels[channelId] ?: return@mapNotNull null
+                    val imageUrl =
+                        imageUrlService.getItemImageUrl(
+                            dto.id,
+                            ImageType.PRIMARY,
+                            tag = dto.imageTags?.get(ImageType.PRIMARY),
+                        ) ?: channels[channelId]?.let { channelDto ->
+                            imageUrlService.getItemImageUrl(
+                                channelDto.id,
+                                ImageType.PRIMARY,
+                                tag = channelDto.imageTags?.get(ImageType.PRIMARY),
+                            )
+                        } ?: return@mapNotNull null
+                    val title = (dto.seriesName ?: dto.name)?.replace(Regex("\\s+"), " ")?.trim()
+                    if (title.isNullOrBlank()) return@mapNotNull null
+                    val time =
+                        DateFormat
+                            .getTimeFormat(context)
+                            .format(Date.from(dto.startDate!!.atZone(ZoneId.systemDefault()).toInstant()))
+                    val channelName = channel.channelName ?: channel.name
+                    PreviewProgram
+                        .Builder()
+                        .setChannelId(ContentUris.parseId(channelUri))
+                        .setInternalProviderId(dto.id.toString())
+                        .setType(WatchNextPrograms.TYPE_TV_EPISODE)
+                        .setTitle(title)
+                        .setDescription(
+                            context.getString(
+                                R.string.live_sport_row_description,
+                                channelName ?: title,
+                                time,
+                            ),
+                        )
+                        .setPosterArtAspectRatio(TvContractCompat.PreviewProgramColumns.ASPECT_RATIO_16_9)
+                        .setPosterArtUri(imageUrl.toUri())
+                        .setIntent(
+                            Intent(context, MainActivity::class.java)
+                                .putExtra(IntentService.INTENT_ITEM_ID, channelId.toString())
+                                .putExtra(IntentService.INTENT_ITEM_TYPE, BaseItemKind.TV_CHANNEL.serialName),
+                        ).build()
+                }
+            val count =
+                context.contentResolver.bulkInsert(
+                    TvContractCompat.PreviewPrograms.CONTENT_URI,
+                    rows.map { it.toContentValues() }.toTypedArray(),
+                )
+            Timber.v("Inserted %s live sport rows", count)
         }
 
         private fun channelExists(channelUri: Uri): Boolean =
@@ -428,6 +555,7 @@ class TvProviderWorker
 
             private const val CHANNELS_PREFS = "channels"
             private const val KEY_LATEST_CHANNEL = "latest"
+            private const val KEY_SPORT_CHANNEL = "sport"
 
             /**
              * One rebuild of a vanished channel, then give up: a second failure is not a stale id.

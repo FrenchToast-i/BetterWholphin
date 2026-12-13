@@ -33,6 +33,7 @@ import com.github.damontecres.wholphin.ui.detail.collection.CollectionDetails
 import com.github.damontecres.wholphin.ui.detail.discover.DiscoverMovieDetails
 import com.github.damontecres.wholphin.ui.detail.livetv.LiveTvSportsPage
 import com.github.damontecres.wholphin.ui.detail.mcu.McuTimelinePage
+import com.github.damontecres.wholphin.ui.multiview.MultiViewPage
 import com.github.damontecres.wholphin.ui.detail.mcu.mcuCollectionCard
 import com.github.damontecres.wholphin.ui.detail.discover.DiscoverPersonPage
 import com.github.damontecres.wholphin.ui.detail.discover.DiscoverSeriesDetails
@@ -383,6 +384,14 @@ fun DestinationContent(
         Destination.Sports -> {
             LaunchedEffect(Unit) { onClearBackdrop.invoke() }
             LiveTvSportsPage(
+                preferences = preferences,
+                modifier = modifier,
+            )
+        }
+
+        Destination.MultiView -> {
+            LaunchedEffect(Unit) { onClearBackdrop.invoke() }
+            MultiViewPage(
                 preferences = preferences,
                 modifier = modifier,
             )

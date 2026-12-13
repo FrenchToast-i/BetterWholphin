@@ -202,6 +202,41 @@ class PlayerFactory
             return PlayerCreation(newPlayer, assHandler)
         }
 
+        /**
+         * A player the factory does not track.
+         *
+         * The game wall shows four channels at once. [createVideoPlayer] deliberately owns one
+         * current player — switching a title replaces it — so the wall needs players that live
+         * beside the transport instead of in its slot. They are still built here, so the network
+         * stack, extractors and audio attributes stay the app's, not a second configuration.
+         */
+        @OptIn(UnstableApi::class)
+        fun createStandaloneVideoPlayer(): ExoPlayer {
+            val mediaSourceFactory =
+                DefaultMediaSourceFactory(
+                    ProviderHostDataSourceFactory(context) { api.baseUrl },
+                    createExtractorsFactory(),
+                )
+            return ExoPlayer
+                .Builder(context)
+                .setMediaSourceFactory(mediaSourceFactory)
+                .setTrackSelector(createTrackSelector(disableAudioOffload = true))
+                .build()
+                .apply {
+                    // The wall plays four players at once. If each one took audio focus, every
+                    // play() would pause the tile before it and only one moving picture would be
+                    // left; volume (set by the wall) is the mixer instead.
+                    setAudioAttributes(
+                        AudioAttributes
+                            .Builder()
+                            .setUsage(C.USAGE_MEDIA)
+                            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                            .build(),
+                        false,
+                    )
+                }
+        }
+
         fun createAudioPlayer(
             disableAudioOffload: Boolean,
             extensions: MediaExtensionStatus = MediaExtensionStatus.MES_FALLBACK,

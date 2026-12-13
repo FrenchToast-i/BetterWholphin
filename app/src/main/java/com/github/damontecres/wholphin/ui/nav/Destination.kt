@@ -221,6 +221,15 @@ sealed class Destination(
     data object Sports : Destination(false)
 
     /**
+     * The game wall: up to four live channels at once, one of them with sound.
+     *
+     * It is full screen because it is a picture, not a page: a bar over four games would both
+     * cover one of them and take the frame the wall exists to use.
+     */
+    @Serializable
+    data object MultiView : Destination(true)
+
+    /**
      * The MCU shelf: every Marvel Studios film in release order, on a timeline.
      *
      * Reached from the MCU tile in a movie library's Collections tab. Films the server owns play

@@ -70,8 +70,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="wholphin" />
             </intent-filter>
+            <!-- Put the app in the television's global search. -->
+            <meta-data
+                android:name="android.app.searchable"
+                android:resource="@xml/searchable" />
         </activity>
 
+        <provider
+            android:name=".services.search.MediaSearchProvider"
+            android:authorities="com.github.damontecres.wholphin.search"
+            android:exported="true" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.provider"

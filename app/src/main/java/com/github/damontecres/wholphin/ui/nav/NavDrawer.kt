@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.nav
 
 import android.content.Context
+import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.VisibilityThreshold
@@ -77,6 +78,8 @@ import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.BackdropService
+import com.github.damontecres.wholphin.services.LiveSportsPick
+import com.github.damontecres.wholphin.services.LiveSportsService
 import com.github.damontecres.wholphin.services.MusicService
 import com.github.damontecres.wholphin.services.NavDrawerItemState
 import com.github.damontecres.wholphin.services.NavDrawerService
@@ -104,6 +107,9 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
 import org.jellyfin.sdk.model.api.CollectionType
 import timber.log.Timber
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
 
@@ -454,6 +460,15 @@ fun NavDrawer(
         return
     }
 
+    // The glass bar has the live capsule; the classic drawer gets the same one-press game as a
+    // row of its own, because that is the shell most televisions (including this one) run.
+    val liveSportsViewModel: LiveSportsViewModel = hiltViewModel()
+    val liveSports by liveSportsViewModel.snapshot.collectAsState()
+    val liveGame =
+        remember(liveSports) {
+            LiveSportsPick.spotlight(liveSports.games, LocalDateTime.now())
+        }
+
     val closedDrawerWidth = CollapsedDrawerItemWidth
     val openDrawerWidth = ExpandedDrawerItemWidth
     val offset by animateIntOffsetAsState(
@@ -579,6 +594,28 @@ fun NavDrawer(
                                             Modifier.focusRequester(searchFocusRequester),
                                         ),
                             )
+                        }
+                        liveGame?.let { game ->
+                            item(key = "live_game") {
+                                val interactionSource = remember { MutableInteractionSource() }
+                                val liveNow = game.isLiveAt(LocalDateTime.now())
+                                IconNavItem(
+                                    text =
+                                        stringResource(
+                                            if (liveNow) R.string.live_game_drawer_live else R.string.live_game_drawer_next,
+                                        ),
+                                    subtext = game.title,
+                                    icon = Icons.Default.PlayArrow,
+                                    selected = false,
+                                    drawerOpen = isOpen,
+                                    interactionSource = interactionSource,
+                                    onClick = {
+                                        viewModel.navigationManager.navigateTo(
+                                            Destination.Playback(game.channelId, 0L),
+                                        )
+                                    },
+                                )
+                            }
                         }
                         item {
                             val interactionSource = remember { MutableInteractionSource() }
@@ -961,6 +998,28 @@ private fun GlassTopBarScaffold(
     // unpinned from the drawer.
     val topBar = preferences.appPreferences.interfacePreferences.topBarPreferences
     val surpriseViewModel: SurpriseViewModel = hiltViewModel()
+    // The live game capsule lives with the shell, not with a page: the point of it is that the
+    // viewer can start the game from wherever they are.
+    val liveSportsViewModel: LiveSportsViewModel = hiltViewModel()
+    val liveSports by liveSportsViewModel.snapshot.collectAsState()
+    val barContext = LocalContext.current
+    val liveGame =
+        remember(liveSports) {
+            LiveSportsPick.spotlight(liveSports.games, LocalDateTime.now())
+        }
+    val liveGameIsLive = liveGame?.isLiveAt(LocalDateTime.now()) == true
+    val liveGameLabel =
+        liveGame?.let { game ->
+            if (liveGameIsLive) {
+                game.title
+            } else {
+                val time =
+                    DateFormat
+                        .getTimeFormat(barContext)
+                        .format(Date.from(game.start.atZone(ZoneId.systemDefault()).toInstant()))
+                barContext.getString(R.string.live_game_bar_starts, "$time · ${game.title}")
+            }
+        }
     // Live TV is a listing page: it gets the bar, not a band of empty artwork above the schedule.
     // The bar keeps every control but shrinks to 38dp, and the page starts immediately under it.
     val liveTvGuide =
@@ -1028,6 +1087,17 @@ private fun GlassTopBarScaffold(
                     destination !is Destination.Search &&
                     destination !is Destination.Settings,
             showPlaySomething = !topBar.hideShuffle,
+            // The mini bar over the guide has no room for a fifth capsule, and the guide is
+            // already the place the viewer picks a channel from.
+            liveGameLabel = liveGameLabel.takeUnless { liveTvGuide },
+            liveGameLive = liveGameIsLive,
+            onLiveGameClick = {
+                liveGame?.let { game ->
+                    viewModel.navigationManager.navigateTo(
+                        Destination.Playback(game.channelId, 0L),
+                    )
+                }
+            },
             onProfileClick = {
                 viewModel.navigateToSetup(SetupDestination.UserList(server))
             },

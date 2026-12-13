@@ -2411,7 +2411,8 @@ class PlaybackViewModel
                                 GetLiveTvChannelsRequest(
                                     startIndex = 0,
                                     userId = serverRepository.currentUser?.id,
-                                    addCurrentProgram = false,
+                                    // The in-player guide shows what is on each channel now.
+                                    addCurrentProgram = true,
                                 ),
                             ).content.items
                             .map { dto ->

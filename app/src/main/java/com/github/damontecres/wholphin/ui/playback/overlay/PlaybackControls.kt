@@ -98,6 +98,7 @@ import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.MediaSegmentDto
 import org.jellyfin.sdk.model.extensions.ticks
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -183,6 +184,8 @@ fun PlaybackControls(
     /** Live TV: the programme that is on can be recorded from the deck. */
     showRecord: Boolean = false,
     onRecord: () -> Unit = {},
+    /** Live TV: the channel list, over the picture the viewer is already watching. */
+    onShowChannelGuide: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
 
@@ -196,6 +199,22 @@ fun PlaybackControls(
     LaunchedEffect(controllerViewState.controlsVisible) {
         if (controllerViewState.controlsVisible) {
             initialFocusRequester.tryRequestFocus()
+        }
+    }
+    // How far the picture is behind the live edge. A negative value means the stream did not
+    // report a seekable live window, in which case replay and Go live are not offered at all.
+    var liveOffsetMs by remember(player) { mutableLongStateOf(-1L) }
+    LaunchedEffect(player, isLive) {
+        if (!isLive) {
+            liveOffsetMs = -1L
+            return@LaunchedEffect
+        }
+        while (isActive) {
+            liveOffsetMs =
+                runCatching {
+                    if (player.isCurrentMediaItemSeekable) player.currentLiveOffset else -1L
+                }.getOrDefault(-1L)
+            delay(1_000)
         }
     }
     val glass = LocalLiquidGlass.current
@@ -252,6 +271,19 @@ fun PlaybackControls(
                 onRecord = {
                     onControllerInteraction.invoke()
                     onRecord.invoke()
+                },
+                showChannelGuide = isLive,
+                onShowChannelGuide = {
+                    onControllerInteraction.invoke()
+                    onShowChannelGuide.invoke()
+                },
+                liveOffsetMs = liveOffsetMs.takeIf { it >= 0 },
+                onReplay = {
+                    player.seekTo((player.currentPosition - 30_000L).coerceAtLeast(0L))
+                },
+                onGoLive = {
+                    player.seekToDefaultPosition()
+                    player.play()
                 },
                 modifier = Modifier.align(Alignment.CenterStart),
             )
@@ -427,11 +459,27 @@ fun LeftPlaybackButtons(
     onShowGames: () -> Unit = {},
     showRecord: Boolean = false,
     onRecord: () -> Unit = {},
+    showChannelGuide: Boolean = false,
+    onShowChannelGuide: () -> Unit = {},
+    liveOffsetMs: Long? = null,
+    onReplay: () -> Unit = {},
+    onGoLive: () -> Unit = {},
 ) {
     Row(
         modifier = modifier.focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
     ) {
+        if (showChannelGuide) {
+            // The channel list is the guide, over the game. It is on the transport because a
+            // viewer who is flipping games should not have to leave the player to see the rest.
+            PlaybackFaButton(
+                enabled = true,
+                iconRes = R.string.fa_tv,
+                onClick = onShowChannelGuide,
+                onControllerInteraction = onControllerInteraction,
+                modifier = Modifier,
+            )
+        }
         if (showGames) {
             // A ball rather than a word: the transport's left cluster is the first thing the
             // D-pad reaches, and on a sports channel the switch is the most useful key there.
@@ -455,6 +503,30 @@ fun LeftPlaybackButtons(
                 modifier = Modifier,
                 textColor = Color(0xFFE53935),
             )
+        }
+        if (liveOffsetMs != null) {
+            PlaybackFaButton(
+                enabled = true,
+                iconRes = R.string.fa_rotate_left,
+                onClick = {
+                    onControllerInteraction.invoke()
+                    onReplay.invoke()
+                },
+                onControllerInteraction = onControllerInteraction,
+                modifier = Modifier,
+            )
+            // The words "12s behind live" sat between two buttons and pushed the left cluster
+            // into the centred transport on a 960dp television. The Go live pill is the action;
+            // it appears once the viewer is far enough back for it to matter.
+            if (liveOffsetMs > 15_000L) {
+                TextButton(
+                    stringRes = R.string.live_game_go_live,
+                    onClick = {
+                        onControllerInteraction.invoke()
+                        onGoLive.invoke()
+                    },
+                )
+            }
         }
         PlaybackButton(
             iconRes = R.drawable.vector_settings,

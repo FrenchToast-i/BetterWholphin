@@ -233,6 +233,11 @@ fun PlaybackPageContent(
         }
     }
 
+    // The channel list over the game. Opening it does not touch the player, which is the point:
+    // the viewer can look around without losing the channel they are on.
+    val liveChannels by viewModel.liveChannels.collectAsState()
+    var channelGuide by remember { mutableStateOf(false) }
+
     var contentScale by remember(playerBackend) {
         mutableStateOf(
             if (playerBackend == PlayerBackend.MPV) {
@@ -592,7 +597,20 @@ fun PlaybackPageContent(
                 onSelectGame = { viewModel.switchToChannel(it.channelId) },
                 showRecord = state.isLiveTv,
                 onRecord = viewModel::recordCurrentProgram,
+                onShowChannelGuide = { channelGuide = true },
             )
+
+            if (channelGuide) {
+                LiveChannelGuideDialog(
+                    channels = liveChannels,
+                    currentChannelId = state.currentPlayback?.item?.id,
+                    onSelect = { channel ->
+                        channelGuide = false
+                        viewModel.switchToChannel(channel.id)
+                    },
+                    onDismissRequest = { channelGuide = false },
+                )
+            }
 
             if (watchPartyDialog) {
                 WatchPartyDialog(

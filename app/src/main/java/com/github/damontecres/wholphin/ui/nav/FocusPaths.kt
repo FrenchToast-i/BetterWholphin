@@ -35,6 +35,14 @@ sealed interface BarStop {
     /** The shuffle disc: play something now. */
     data object PlaySomething : BarStop
 
+    /**
+     * The live game capsule: the sport that is on, one press from any page.
+     *
+     * It is a capsule rather than a disc because the game's name is the point. It is absent when
+     * no sport is on, so the bar is unchanged on a quiet afternoon.
+     */
+    data object LiveGame : BarStop
+
     /** The magnifier disc. Hidden on Search and Settings, where it would not mean anything. */
     data object Search : BarStop
 
@@ -49,11 +57,15 @@ fun barStops(
     showPlaySomething: Boolean,
     showSearch: Boolean,
     showSettings: Boolean,
+    showLiveGame: Boolean = false,
 ): List<BarStop> =
     buildList {
         if (showProfile) add(BarStop.Profile)
         repeat(pillCount.coerceAtLeast(0)) { add(BarStop.Pill(it)) }
         if (showPlaySomething) add(BarStop.PlaySomething)
+        // Beside the shuffle: both are global actions, and the live game is the one action a
+        // sports household reaches for without wanting to open a page first.
+        if (showLiveGame) add(BarStop.LiveGame)
         if (showSearch) add(BarStop.Search)
         if (showSettings) add(BarStop.Settings)
     }

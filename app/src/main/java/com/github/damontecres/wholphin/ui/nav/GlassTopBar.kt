@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.nav
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,6 +130,10 @@ fun GlassTopBar(
     showProfile: Boolean,
     showSearch: Boolean,
     showPlaySomething: Boolean,
+    /** The live game worth one press, or null when nothing is on. */
+    liveGameLabel: String? = null,
+    /** Draw the red dot: the game is on air rather than merely next. */
+    liveGameLive: Boolean = false,
     settingsSelected: Boolean,
     onProfileClick: () -> Unit,
     onNowPlayingClick: () -> Unit,
@@ -138,6 +143,7 @@ fun GlassTopBar(
     onSettingsClick: () -> Unit,
     onSearchClick: () -> Unit,
     onPlaySomethingClick: () -> Unit,
+    onLiveGameClick: () -> Unit = {},
     /**
      * Leaves the bar for the page the current pill belongs to. A pill for the page you are already
      * on cannot navigate anywhere, and every destination press resets the back stack to Home first,
@@ -232,6 +238,7 @@ fun GlassTopBar(
     val pillFocusRequesters = remember(pillCount) { List(pillCount) { FocusRequester() } }
     val profileFocusRequester = remember { FocusRequester() }
     val playSomethingFocusRequester = remember { FocusRequester() }
+    val liveGameFocusRequester = remember { FocusRequester() }
     val searchFocusRequester = remember { FocusRequester() }
     val settingsFocusRequester = remember { FocusRequester() }
     val stops =
@@ -241,12 +248,14 @@ fun GlassTopBar(
             showPlaySomething = showPlaySomething,
             showSearch = showSearch,
             showSettings = showSettings,
+            showLiveGame = liveGameLabel != null,
         )
     fun requesterFor(stop: BarStop): FocusRequester =
         when (stop) {
             BarStop.Profile -> profileFocusRequester
             is BarStop.Pill -> pillFocusRequesters[stop.index]
             BarStop.PlaySomething -> playSomethingFocusRequester
+            BarStop.LiveGame -> liveGameFocusRequester
             BarStop.Search -> searchFocusRequester
             BarStop.Settings -> settingsFocusRequester
         }
@@ -355,7 +364,8 @@ fun GlassTopBar(
             listOf(showProfile, showPlaySomething, showSearch, showSettings).count { it }
         val capsuleCount = if (barItems.isEmpty()) 0 else 1
         val clockCount = if (showClock) 1 else 0
-        val slots = discCount + clockCount + capsuleCount
+        val liveGameCount = if (liveGameLabel != null) 1 else 0
+        val slots = discCount + clockCount + capsuleCount + liveGameCount
         // The gear's slot is wider than a disc (mark plus word), so the width budget measures it
         // rather than counting it as one pillHeight; otherwise the bar claims to fit and clips.
         val settingsWidth = if (showSettings) (if (miniBar) SettingsDiscWidth else SettingsDiscWidth + 6.dp) else 0.dp
@@ -370,6 +380,7 @@ fun GlassTopBar(
             capsuleWidth(compact) +
                 discWidth +
                 clockWidth * clockCount +
+                if (liveGameCount > 0) LiveGameWidth else 0.dp +
                 barGap * gaps
 
         // Spacious until the labels stop fitting, compact until even the smaller type stops
@@ -497,6 +508,51 @@ fun GlassTopBar(
                         size = pillHeight,
                         mini = miniBar,
                     )
+                }
+            }
+            if (liveGameLabel != null) {
+                // One press to the game. The label carries the fixture because "there is sport"
+                // is not the question a viewer asks; "which game, and is it on?" is.
+                GlassCapsule(
+                    modifier =
+                        Modifier
+                            .width(LiveGameWidth)
+                            .height(pillHeight)
+                            .focusRequester(liveGameFocusRequester)
+                            .barArrows(BarStop.LiveGame),
+                ) {
+                    Surface(
+                        onClick = onLiveGameClick,
+                        modifier = Modifier.fillMaxSize(),
+                        shape = ClickableSurfaceDefaults.shape(shape = BarPillShape),
+                        colors = BarColors(selected = false),
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+                        glow = NoGlow,
+                        border = BarFocusedBorder(),
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (liveGameLive) {
+                                Box(
+                                    Modifier
+                                        .size(7.dp)
+                                        .background(LiveBarRed, RoundedCornerShape(percent = 50)),
+                                )
+                            }
+                            Text(
+                                text = liveGameLabel,
+                                style = if (miniBar) compactTab else GlassType.tab,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
             if (showSearch) {
@@ -730,6 +786,15 @@ private fun SettingsPill(
 
 /** The gear's fixed slot width: a disc plus a short label. */
 private val SettingsDiscWidth = 96.dp
+
+/**
+ * The live game's slot. Wide enough for "Chiefs at Bills" and a red dot, narrow enough that a bar
+ * with three libraries still fits a 960dp television.
+ */
+private val LiveGameWidth = 176.dp
+
+/** The app's live red, kept local so the bar does not depend on the Sports page's palette. */
+private val LiveBarRed = Color(0xFFE5484D)
 
 @Composable
 private fun IconPill(

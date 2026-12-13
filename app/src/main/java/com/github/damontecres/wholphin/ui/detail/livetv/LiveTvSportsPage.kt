@@ -39,6 +39,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
@@ -141,6 +142,12 @@ fun LiveTvSportsPage(
             upcoming = upcoming,
             activeFilterCount = filters.activeCount,
             onFilters = { showFilters = true },
+            onWatchAll =
+                if (liveCount >= 2) {
+                    { viewModel.navigationManager.navigateTo(Destination.MultiView) }
+                } else {
+                    null
+                },
             modifier = Modifier.fillMaxWidth(),
         )
         LiveTvSportsTab(
@@ -235,6 +242,7 @@ private fun SportsPageHeader(
     upcoming: Int,
     activeFilterCount: Int,
     onFilters: () -> Unit,
+    onWatchAll: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalLiquidGlass.current
@@ -274,6 +282,25 @@ private fun SportsPageHeader(
             )
         }
         Spacer(Modifier.weight(1f))
+        onWatchAll?.let { watchAll ->
+            // Two games on at once is the moment a wall is worth more than a list. The pill is
+            // only drawn when there is something to put in it.
+            Button(
+                onClick = watchAll,
+                glassFilled = true,
+                shape =
+                    androidx.tv.material3.ClickableSurfaceDefaults.shape(
+                        RoundedCornerShape(GlassTokens.pillRadius),
+                    ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                contentHeight = 40.dp,
+            ) {
+                Text(
+                    text = stringResource(R.string.live_game_wall_open),
+                    style = if (glass) GlassType.button else MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
         Button(
             onClick = onFilters,
             glassFilled = true,

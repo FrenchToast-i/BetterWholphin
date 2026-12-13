@@ -182,6 +182,11 @@ class IntentService
                                     episodeNumber = episodeNumber,
                                 ),
                         )
+                    } else if (type == BaseItemKind.TV_CHANNEL) {
+                        // A channel is not a page with a Play button on it: the launcher row and the
+                        // remote's own shortcuts are all "put the game on", so a channel goes
+                        // straight to the player.
+                        Destination.Playback(itemId, 0L)
                     } else {
                         Destination.MediaItem(itemId, type)
                     }

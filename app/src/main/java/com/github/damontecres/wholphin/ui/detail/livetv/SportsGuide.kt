@@ -103,8 +103,10 @@ fun LiveTvSportsTab(
 ) {
     val state by viewModel.state.collectAsState()
     val scores by scoreboardViewModel.scores.collectAsState()
-    val scoreFor: (String?) -> ScoreboardService.GameScore? = { title ->
-        ScoreMatcher.scoreFor(title, scores)
+    val scoreFor: (String?, LocalDate?) -> ScoreboardService.GameScore? = { title, day ->
+        // A score belongs to a day. Without this, Friday's final appeared on next week's
+        // fixture with the same team names.
+        ScoreMatcher.scoreFor(title, scores, day)
     }
     when (val loading = state.loading) {
         LoadingState.Pending,
@@ -195,7 +197,7 @@ fun LiveTvSportsTab(
                                 program = featured,
                                 channel = channelsById[featured.channelId],
                                 now = now,
-                                score = scoreFor(featured.name),
+                                score = scoreFor(featured.name, featured.start.toLocalDate()),
                                 onClick = { onClickProgram(featured) },
                                 onLongClick = { onLongClickProgram?.invoke(featured) },
                                 onFocus = { viewModel.warmChannel(featured.channelId) },
@@ -320,7 +322,7 @@ private fun SportsFeature(
                 // Focus is the earliest honest sign that this game is the one about to be
                 // pressed, so the stream is opened now instead of after the press.
                 .onFocusChanged { if (it.isFocused) onFocus() },
-        onLongClick = {},
+        onLongClick = onLongClick,
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),
@@ -584,7 +586,7 @@ private fun SportsRow(
     title: String,
     programs: List<TvProgram>,
     channelsById: Map<UUID, TvChannel>,
-    scoreFor: (String?) -> ScoreboardService.GameScore?,
+    scoreFor: (String?, LocalDate?) -> ScoreboardService.GameScore?,
     onClick: (TvProgram) -> Unit,
     onLongClick: ((TvProgram) -> Unit)?,
     onFocusProgram: ((TvProgram) -> Unit)?,
@@ -614,7 +616,7 @@ private fun SportsRow(
                 SportsProgramCard(
                     program = program,
                     channel = channelsById[program.channelId],
-                    score = scoreFor(program.name),
+                    score = scoreFor(program.name, program.start.toLocalDate()),
                     live = live || (program.start <= now && now.isBefore(program.end)),
                     onClick = { onClick(program) },
                     onLongClick = { onLongClick?.invoke(program) },

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_game_bar_starts">Starts %1$s</string>
+    <string name="live_game_bar_watch">Watch %1$s</string>
+    <string name="live_game_bar_next">Next: %1$s</string>
+    <string name="live_game_wall_open">Watch them all</string>
+    <string name="live_game_wall_title">Every game</string>
+    <string name="live_game_wall_empty">No live games right now</string>
+    <string name="live_game_wall_empty_hint">This wall needs two or more games that are on at the same time.</string>
+    <string name="live_game_wall_hint">Use the arrows to pick a game. Select goes fullscreen.</string>
+    <string name="live_game_wall_muted">Sound follows the highlighted game</string>
+    <string name="live_game_wall_failed">This channel is not streaming</string>
+    <string name="live_game_drawer_live">Live game</string>
+    <string name="live_game_drawer_next">Next game</string>
+    <string name="live_sport_row">Live sport</string>
+    <string name="live_sport_row_description">%1$s · %2$s</string>
+    <string name="live_game_score_final">Final</string>
+    <string name="live_game_score_na">Score unavailable</string>
+    <string name="live_game_guide_title">Channels</string>
+    <string name="live_game_guide_hint">Pick a channel. The game keeps playing until you do.</string>
+    <string name="live_game_guide_empty">The channel list is still loading.</string>
+    <string name="live_game_replay">Replay 30s</string>
+    <string name="live_game_go_live">Go live</string>
+    <string name="live_game_behind">%1$s behind live</string>
+</resources>
