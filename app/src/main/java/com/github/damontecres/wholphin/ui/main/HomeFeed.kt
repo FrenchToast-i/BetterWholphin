@@ -121,7 +121,12 @@ internal fun buildHomeFeed(
             .filter { source -> source.items().isNotEmpty() }
             .map { HomeLibraryRow(it.index, it.state as HomeRowLoadingState.Success) }
 
-    val leadLive = live.firstOrNull()
+    val leadLive =
+        HomeLiveLeadPolicy.pick(
+            live,
+            start = { it.item.data.startDate },
+            end = { it.item.data.endDate },
+        )
     val leadKeep = watching.firstOrNull()
     val leadNew = new.firstOrNull()
     val leadLibrary = library.firstOrNull()?.firstItem()

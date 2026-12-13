@@ -131,6 +131,9 @@
     <string name="recommended">Recommended</string>
     <string name="record_program">Record Program</string>
     <string name="record_series">Record Series</string>
+    <string name="live_tv_record_no_program">No programme to record</string>
+    <string name="live_tv_recording_started">Recording %1$s</string>
+    <string name="live_tv_record_failed">Could not start recording</string>
     <string name="remove_favorite">Unfavorite</string>
     <string name="restart">Restart</string>
     <string name="resume">Resume</string>
@@ -667,6 +670,7 @@
     <string name="live_tv_games_count">%1$d on now</string>
     <string name="live_tv_games_on">WATCHING</string>
     <string name="live_tv_games_time_left">%1$s · %2$dm left</string>
+    <string name="live_tv_games_time_left_short">%1$s · %2$s left</string>
     <string name="live_tv_channel_switch_failed">Could not switch to that game</string>
     <string name="favorite_channels_at_beginning">Show favorite channels first</string>
     <string name="sort_channels_recently_watched">Sort channels by recently watched</string>
@@ -1417,4 +1421,5 @@
     <string name="christmas_music_kicker">Christmas music</string>
     <string name="christmas_up_next">Up next · Christmas</string>
     <string name="music_lyrics_off">Turn lyrics on in the music options and they will follow the song here.</string>
+    <string name="music_lyrics_off_kicker">Lyrics are off</string>
 </resources>

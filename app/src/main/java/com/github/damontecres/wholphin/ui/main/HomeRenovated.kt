@@ -84,12 +84,15 @@ import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.ui.theme.ChristmasScene
 import com.github.damontecres.wholphin.ui.theme.Snowfall
+import com.github.damontecres.wholphin.ui.util.ProgramTime
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.api.ImageType
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Date
+import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
@@ -1524,9 +1527,15 @@ private fun rememberLocalTimeRange(
             null
         } else {
             val formatter = DateFormat.getTimeFormat(context)
-            fun format(value: LocalDateTime): String =
+            val day = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+            fun formatTime(value: LocalDateTime): String =
                 formatter.format(Date.from(value.atZone(ZoneId.systemDefault()).toInstant()))
-            "${format(start)} – ${format(end)}"
+            ProgramTime.range(
+                start = start,
+                end = end,
+                formatTime = ::formatTime,
+                formatDay = { day.format(it) },
+            )
         }
     }
 }
@@ -1553,7 +1562,7 @@ private fun remainingLiveLabel(
     val resources = LocalContext.current.resources
     return resources.getString(
         R.string.time_left,
-        resources.formatDuration(minutes.minutes),
+        ProgramTime.shortMinutes(minutes),
     )
 }
 

@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -83,7 +84,17 @@ internal fun NowPlayingOverlay(
     // The deck takes focus too: without a requester of its own the D-pad lands on the queue's
     // first row and skips the transport entirely.
     val transportFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { transportFocus.tryRequestFocus() }
+    // The sheet is composed inside an AnimatedVisibility, so on the first frame its buttons are
+    // not placed yet and a focus request goes nowhere. Wait a frame, then ask a few times until a
+    // node answers: without this the page's own key handler keeps every press, and Right seeks
+    // through the song instead of walking the transport.
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        repeat(6) {
+            if (transportFocus.tryRequestFocus()) return@LaunchedEffect
+            delay(50)
+        }
+    }
 
     val listState =
         rememberLazyListState(

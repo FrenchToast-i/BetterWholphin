@@ -298,6 +298,16 @@ fun SearchPage(
             modifier = Modifier.fillMaxWidth(),
         ) {
             val textFieldFocusRequester = remember { FocusRequester() }
+            // Down from the field goes to what the viewer pressed Down to reach: the first
+            // result row. Without this, focus search picks the nearest focusable below the
+            // field, which is the navigation rail, and the results cannot be entered downward.
+            val downFromField =
+                when {
+                    query.isBlank() && recentSearches.isNotEmpty() -> recentSearchFocusRequester
+                    state.includedSearchableTypes.isNotEmpty() -> focusRequesters[RESULTS_START]
+                    recentSearches.isNotEmpty() -> recentSearchFocusRequester
+                    else -> null
+                }
 
             // Opening Search should put the caret in the field. Navigating in from the bar used
             // to leave focus on the bar capsule, so the first thing a viewer had to do was find
@@ -335,7 +345,7 @@ fun SearchPage(
                 focusRequester = textFieldFocusRequester,
                 glass = glass,
                 showVoiceSearch = voiceSearchButtonVisible,
-                downFocusRequester = recentSearchFocusRequester.takeIf { recentSearches.isNotEmpty() },
+                downFocusRequester = downFromField,
                 onOpenViewOptions = { showViewOptions = true },
                 modifier =
                     Modifier

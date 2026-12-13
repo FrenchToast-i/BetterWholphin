@@ -1,7 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
 import android.content.Context
-import android.text.format.DateUtils
+import android.text.format.DateFormat
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.buildAnnotatedString
@@ -36,6 +36,7 @@ import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.showToast
+import com.github.damontecres.wholphin.ui.util.ProgramTime
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.LoadingState
@@ -43,6 +44,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,7 +70,10 @@ import timber.log.Timber
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -234,6 +239,16 @@ class LiveTvViewModel
                     // Initially, quickly load the first 10 channels (only some are visible immediately), then below will load more
                     // This makes the guide appear faster, and load more usable data in the background
                     val initial = 10
+                    val fullRange =
+                        if (channels.size > initial) {
+                            0..<range.coerceAtMost(channels.size)
+                        } else {
+                            null
+                        }
+                    // The guide can take focus as soon as the first ten channels paint. Mark the
+                    // whole tuner as in flight before that paint, so the focus callback does not
+                    // queue the same request behind it (including the pages after the first range).
+                    fullGuideFetchInFlight = 0..<channels.size
                     fetchPrograms(guideStart, channels, 0..<initial.coerceAtMost(channels.size))
 
                     _state.update {
@@ -251,9 +266,7 @@ class LiveTvViewModel
                     viewModelScope.launchDefault { fetchSportFixtures(guideStart) }
                     fetchStartingSoon(guideStart)
                     // Now load the full range
-                    if (channels.size > initial) {
-                        fetchPrograms(guideStart, channels, 0..<range.coerceAtMost(channels.size))
-                    }
+                    fullRange?.let { fetchPrograms(guideStart, channels, it) }
                     // A tuner can carry more than one page of channels. The guide used to stop at
                     // the first hundred, leaving the rest as channel names with no listings. Load
                     // the remaining pages in the background, one page at a time, and merge them as
@@ -270,6 +283,8 @@ class LiveTvViewModel
                 } catch (ex: Exception) {
                     Timber.e(ex, "Erroring during init")
                     _state.update { it.copy(loading = LoadingState.Error(ex)) }
+                } finally {
+                    fullGuideFetchInFlight = null
                 }
             }
         }
@@ -886,6 +901,10 @@ class LiveTvViewModel
 
         private var focusLoadingJob: Job? = null
 
+        /** The full range init is already fetching, so focus must not queue it again. */
+        @Volatile
+        private var fullGuideFetchInFlight: IntRange? = null
+
         /**
          * Callback when focusing on the EPG grid
          *
@@ -920,14 +939,17 @@ class LiveTvViewModel
             val fetchStart = (position.row - range).coerceAtLeast(0)
             val fetchEnd = (position.row + range).coerceAtMost(channels.size)
             val newFetchRange = fetchStart..<fetchEnd
-            // If current channel  is not within +/- range
-            // And the potential new fetch range is not wholly within the current (eg not near the top or bottom)
-            // Fetch new data
-            if (position.row !in testRange && !newFetchRange.within(fetchedRange)) {
+            // If current channel is not within +/- range and the potential new fetch range is
+            // not already loaded or already being fetched, fetch new data. The debounce absorbs
+            // the two focus callbacks a single guide entry can emit.
+            if (position.row !in testRange &&
+                LiveTvRangePolicy.shouldFetch(fetchedRange, fullGuideFetchInFlight, newFetchRange)
+            ) {
                 Timber.v("Loading more programs for channels $newFetchRange")
                 focusLoadingJob?.cancel()
                 focusLoadingJob =
                     viewModelScope.launchIO {
+                        delay(120)
                         refreshPrograms(channels, newFetchRange)
                     }
             }
@@ -1039,33 +1061,28 @@ data class TvProgram(
     val quickDetails by lazy {
         val now = LocalDateTime.now()
         buildAnnotatedString {
-            val differentDay = start.toLocalDate() != now.toLocalDate()
-            val time =
-                DateUtils.formatDateRange(
-                    WholphinApplication.instance,
-                    start
-                        .atZone(ZoneId.systemDefault())
-                        .toInstant()
-                        .epochSecond * 1000,
-                    end
-                        .atZone(ZoneId.systemDefault())
-                        .toInstant()
-                        .epochSecond * 1000,
-                    DateUtils.FORMAT_SHOW_TIME or if (differentDay) DateUtils.FORMAT_SHOW_WEEKDAY else 0,
-                )
-            append(time)
+            val context = WholphinApplication.instance
+            val timeFormat = DateFormat.getTimeFormat(context)
+            val dayFormat = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+            val formatTime: (LocalDateTime) -> String = { value ->
+                timeFormat.format(Date.from(value.atZone(ZoneId.systemDefault()).toInstant()))
+            }
+            val formatDay = { value: java.time.LocalDate -> dayFormat.format(value) }
+            append(ProgramTime.range(start, end, formatTime, formatDay))
 
             if (!isFake) {
-                val resources = WholphinApplication.instance.resources
+                val resources = context.resources
                 dot()
                 append(resources.formatDuration(duration.roundMinutes))
                 if (now.isAfter(start) && now.isBefore(end)) {
                     dot()
-                    java.time.Duration
-                        .between(now, end)
-                        .toKotlinDuration()
-                        .roundMinutes
-                        .let { append(resources.getString(R.string.time_left, resources.formatDuration(it))) }
+                    val remaining = java.time.Duration.between(now, end)
+                    append(
+                        resources.getString(
+                            R.string.time_left,
+                            ProgramTime.shortDuration(remaining),
+                        ),
+                    )
                 }
                 formatSeasonEpisode(seasonEpisode?.season, seasonEpisode?.episode)?.let {
                     dot()

@@ -53,6 +53,7 @@ import com.github.damontecres.wholphin.preferences.enabled
 import com.github.damontecres.wholphin.services.DatePlayedService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
+import com.github.damontecres.wholphin.services.LiveTvService
 import com.github.damontecres.wholphin.services.MusicService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.PlayerFactory
@@ -129,6 +130,7 @@ import org.jellyfin.sdk.api.sockets.subscribe
 import org.jellyfin.sdk.model.DeviceInfo
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.request.GetLiveTvChannelsRequest
 import org.jellyfin.sdk.model.api.GetProgramsDto
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.ItemSortBy
@@ -229,6 +231,7 @@ class PlaybackViewModel
         private val imageUrlService: ImageUrlService,
         private val screensaverService: ScreensaverService,
         private val musicService: MusicService,
+        private val liveTvService: LiveTvService,
         private val watchPartyService: WatchPartyService,
         private val streamUpgradeService: StreamUpgradeService,
         private val streamServerService: StreamServerService,
@@ -2369,6 +2372,137 @@ class PlaybackViewModel
         // The games on the air, for the player's own switcher.
         private val _liveGames = MutableStateFlow<List<LiveGame>>(emptyList())
         val liveGames: StateFlow<List<LiveGame>> = _liveGames
+
+        // The tuner's channel list, for channel-up/down on a normal channel.
+        private val _liveChannels = MutableStateFlow<List<LiveChannel>>(emptyList())
+        val liveChannels: StateFlow<List<LiveChannel>> = _liveChannels
+        private var liveChannelsLoaded = false
+
+        /**
+         * Load the tuner's channel order once, so a channel step does not fetch 48 rows on every press.
+         *
+         * The guide and the player must agree about what "next channel" means, so this uses the
+         * same request and the same order as the Live TV page. A failure is silent: a player with
+         * no channel list is still a player.
+         */
+        fun refreshLiveChannels() {
+            if (!state.value.isLiveTv || liveChannelsLoaded) return
+            viewModelScope.launchDefault {
+                try {
+                    val channels =
+                        api.liveTvApi
+                            .getLiveTvChannels(
+                                GetLiveTvChannelsRequest(
+                                    startIndex = 0,
+                                    userId = serverRepository.currentUser?.id,
+                                    addCurrentProgram = false,
+                                ),
+                            ).content.items
+                            .map { dto ->
+                                LiveChannel(
+                                    id = dto.id,
+                                    number = dto.channelNumber,
+                                    name = dto.channelName ?: dto.name.orEmpty(),
+                                )
+                            }
+                    _liveChannels.value = channels
+                    liveChannelsLoaded = true
+                    Timber.v("Got ${channels.size} channels for channel stepping")
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Could not load the live channels for channel stepping")
+                }
+            }
+        }
+
+        /**
+         * Step one channel, or one game when the channel is carrying a set of them.
+         *
+         * Channel Up/Down is the remote's live-TV primitive. On a sports channel the strip's
+         * games are the useful neighbours; on every other channel the tuner's own order is.
+         */
+        fun stepChannel(step: Int): Boolean {
+            if (!state.value.isLiveTv || step == 0) return false
+            val currentId = state.value.currentPlayback?.item?.id
+            val forward = step > 0
+            val currentGame =
+                if (liveGames.value.size > 1) {
+                    liveGames.value.firstOrNull { it.channelId == currentId }
+                } else {
+                    null
+                }
+            if (currentGame != null) {
+                val next = LiveGameSwitch.neighbour(liveGames.value, currentId, forward) ?: return false
+                val title = next.title
+                viewModelScope.launchDefault {
+                    showToast(context, "Tuning $title…", Toast.LENGTH_SHORT)
+                }
+                switchToChannel(next.channelId)
+                return true
+            }
+            if (_liveChannels.value.isEmpty()) {
+                refreshLiveChannels()
+                return false
+            }
+            val channel = ChannelStep.neighbour(_liveChannels.value, currentId, forward) ?: return false
+            val label = listOfNotNull(channel.number, channel.name).joinToString(" ")
+            viewModelScope.launchDefault {
+                showToast(context, "Tuning $label…", Toast.LENGTH_SHORT)
+            }
+            switchToChannel(channel.id)
+            return true
+        }
+
+        /**
+         * Record the programme on the channel that is playing.
+         *
+         * The deck's record key acts on the game in front of the viewer; the programme dialog is
+         * still the place to record a future fixture or a whole series.
+         */
+        fun recordCurrentProgram() {
+            if (!state.value.isLiveTv) return
+            val channelId = state.value.currentPlayback?.item?.id ?: return
+            viewModelScope.launchDefault {
+                try {
+                    val now = LocalDateTime.now()
+                    val program =
+                        api.liveTvApi
+                            .getPrograms(
+                                GetProgramsDto(
+                                    channelIds = listOf(channelId),
+                                    minEndDate = now,
+                                    maxStartDate = now,
+                                    limit = 1,
+                                ),
+                            ).content.items
+                            .firstOrNull()
+                    if (program == null) {
+                        showToast(
+                            context,
+                            context.getString(R.string.live_tv_record_no_program),
+                            Toast.LENGTH_SHORT,
+                        )
+                        return@launchDefault
+                    }
+                    liveTvService.record(program.id, series = false)
+                    showToast(
+                        context,
+                        context.getString(R.string.live_tv_recording_started, program.name.orEmpty()),
+                        Toast.LENGTH_SHORT,
+                    )
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Could not start a recording")
+                    showToast(
+                        context,
+                        context.getString(R.string.live_tv_record_failed),
+                        Toast.LENGTH_SHORT,
+                    )
+                }
+            }
+        }
 
         /**
          * Ask the guide which other games are on right now.

@@ -78,6 +78,8 @@ fun PlaybackController(
     isLive: Boolean = false,
     showGames: Boolean = false,
     onShowGames: () -> Unit = {},
+    showRecord: Boolean = false,
+    onRecord: () -> Unit = {},
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -107,6 +109,8 @@ fun PlaybackController(
             isLive = isLive,
             showGames = showGames,
             onShowGames = onShowGames,
+            showRecord = showRecord,
+            onRecord = onRecord,
             modifier = Modifier,
         )
         when (nextState) {
@@ -177,6 +181,8 @@ fun Controller(
     isLive: Boolean = false,
     showGames: Boolean = false,
     onShowGames: () -> Unit = {},
+    showRecord: Boolean = false,
+    onRecord: () -> Unit = {},
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     val verticalOffset by animateDpAsState(
@@ -307,6 +313,8 @@ fun Controller(
             isLive = isLive,
             showGames = showGames,
             onShowGames = onShowGames,
+            showRecord = showRecord,
+            onRecord = onRecord,
         )
     }
 }

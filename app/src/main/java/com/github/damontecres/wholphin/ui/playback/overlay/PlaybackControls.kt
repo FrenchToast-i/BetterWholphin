@@ -180,6 +180,9 @@ fun PlaybackControls(
     /** Whether there is a set of games to switch between; the ball key is absent without one. */
     showGames: Boolean = false,
     onShowGames: () -> Unit = {},
+    /** Live TV: the programme that is on can be recorded from the deck. */
+    showRecord: Boolean = false,
+    onRecord: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
 
@@ -244,6 +247,11 @@ fun PlaybackControls(
                 onShowGames = {
                     onControllerInteraction.invoke()
                     onShowGames.invoke()
+                },
+                showRecord = showRecord,
+                onRecord = {
+                    onControllerInteraction.invoke()
+                    onRecord.invoke()
                 },
                 modifier = Modifier.align(Alignment.CenterStart),
             )
@@ -417,6 +425,8 @@ fun LeftPlaybackButtons(
     modifier: Modifier = Modifier,
     showGames: Boolean = false,
     onShowGames: () -> Unit = {},
+    showRecord: Boolean = false,
+    onRecord: () -> Unit = {},
 ) {
     Row(
         modifier = modifier.focusGroup(),
@@ -431,6 +441,19 @@ fun LeftPlaybackButtons(
                 onClick = onShowGames,
                 onControllerInteraction = onControllerInteraction,
                 modifier = Modifier,
+            )
+        }
+        if (showRecord) {
+            PlaybackFaButton(
+                enabled = true,
+                iconRes = R.string.fa_circle,
+                onClick = {
+                    onControllerInteraction.invoke()
+                    onRecord.invoke()
+                },
+                onControllerInteraction = onControllerInteraction,
+                modifier = Modifier,
+                textColor = Color(0xFFE53935),
             )
         }
         PlaybackButton(

@@ -159,7 +159,7 @@ fun LiveTvSportsTab(
             } else {
                 val onNow = remember(sports, now) { sports.filter { it.start <= now && now.isBefore(it.end) } }
                 val later = remember(sports, now) { sports.filter { it.start.isAfter(now) } }
-                val featured = onNow.firstOrNull() ?: later.firstOrNull()
+                val featured = SportsFeaturePolicy.pick(onNow, later)
                 val featureIsLive = featured != null && onNow.any { it.id == featured.id }
                 // The feature card already *is* the first live game, so the shelf underneath
                 // carries the rest. Repeating the same fixture one tile lower reads as a page

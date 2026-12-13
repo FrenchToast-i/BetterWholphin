@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.main
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -51,6 +52,9 @@ import timber.log.Timber
 import java.util.UUID
 import javax.inject.Inject
 
+/** A return to Home inside this window reuses the rows instead of re-querying every shelf. */
+private const val HOME_REFRESH_TTL_MS = 60_000L
+
 @HiltViewModel
 class HomeViewModel
     @Inject
@@ -73,6 +77,8 @@ class HomeViewModel
         val state: StateFlow<HomeState> = _state
 
         private var dataLoadingJob: Job? = null
+        @Volatile
+        private var lastLoadedAtMs = 0L
 
         init {
             datePlayedService.invalidateAll()
@@ -112,13 +118,22 @@ class HomeViewModel
                 }
         }
 
-        fun init() {
+        fun init(force: Boolean = false) {
             viewModelScope.launchIO {
                 Timber.d("init HomeViewModel")
                 serverRepository.currentUserDto?.let { userDto ->
                     if (dataLoadingJob?.isActive == false) {
                         val settings =
                             homeSettingsService.currentSettings.first { it != HomePageResolvedSettings.EMPTY }
+                        val fresh =
+                            !force &&
+                                state.value.loadingState == LoadingState.Success &&
+                                state.value.settings == settings &&
+                                SystemClock.elapsedRealtime() - lastLoadedAtMs < HOME_REFRESH_TTL_MS
+                        if (fresh) {
+                            Timber.v("Home rows are fresh; skipping reload")
+                            return@let
+                        }
                         if (userDto.id == settings.userId) {
                             dataLoadingJob =
                                 viewModelScope.launchIO {
@@ -262,6 +277,7 @@ class HomeViewModel
                         refreshState = LoadingState.Success,
                     )
                 }
+                lastLoadedAtMs = SystemClock.elapsedRealtime()
                 Timber.d("Home page load complete")
             } catch (ex: CancellationException) {
                 throw ex
@@ -284,7 +300,7 @@ class HomeViewModel
         ) = viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
             favoriteWatchManager.setWatched(itemId, played)
             withContext(WholphinDispatchers.Main) {
-                init()
+                init(force = true)
             }
         }
 
@@ -294,7 +310,7 @@ class HomeViewModel
         ) = viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
             favoriteWatchManager.setFavorite(itemId, favorite)
             withContext(WholphinDispatchers.Main) {
-                init()
+                init(force = true)
             }
         }
 
@@ -339,7 +355,7 @@ class HomeViewModel
                 viewModelScope.launchDefault {
                     serverRepository.currentUser?.id?.let { userId ->
                         latestNextUpService.removeFromNextUp(userId, item)
-                        init()
+                        init(force = true)
                     }
                 }
             } else {

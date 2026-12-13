@@ -437,12 +437,19 @@ private fun NowPlayingBody(
                 horizontalAlignment = Alignment.Start,
             ) {
                 Spacer(Modifier.height(2.dp))
-                MusicKicker(stringResource(R.string.music_no_lyrics))
-                Text(
-                    text = stringResource(R.string.music_lyrics_off),
-                    style = GlassType.meta,
-                    color = Color.White.copy(alpha = 0.6f),
-                )
+                // Two different facts, said differently: a song with nothing saved, and a song
+                // whose words are there but switched off. Saying "no lyrics" for the second one
+                // tells the viewer the file has none, which is not true.
+                if (state.hasLyrics) {
+                    MusicKicker(stringResource(R.string.music_lyrics_off_kicker))
+                    Text(
+                        text = stringResource(R.string.music_lyrics_off),
+                        style = GlassType.meta,
+                        color = Color.White.copy(alpha = 0.6f),
+                    )
+                } else {
+                    MusicKicker(stringResource(R.string.music_no_lyrics))
+                }
             }
         }
     }

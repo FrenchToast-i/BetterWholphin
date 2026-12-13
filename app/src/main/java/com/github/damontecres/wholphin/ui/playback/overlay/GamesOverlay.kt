@@ -54,6 +54,7 @@ import com.github.damontecres.wholphin.ui.playback.LiveGame
 import com.github.damontecres.wholphin.ui.playback.LiveGameSwitch
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.util.ProgramTime
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -184,7 +185,11 @@ private fun GameCard(
     val timeFormatter = remember { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) }
     val startLabel = remember(game.start) { game.start.format(timeFormatter) }
     val meta =
-        stringResource(R.string.live_tv_games_time_left, startLabel, game.minutesLeftAt(now))
+        stringResource(
+            R.string.live_tv_games_time_left_short,
+            startLabel,
+            ProgramTime.shortMinutes(game.minutesLeftAt(now)),
+        )
     Card(
         onClick = onClick,
         modifier = modifier.width(GAME_CARD_WIDTH).aspectRatio(16f / 9f),

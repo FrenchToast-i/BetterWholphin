@@ -402,15 +402,14 @@ sealed interface AppPreference<Pref, T> {
         /**
          * The one switch that decides whether the server may re-encode anything.
          *
-         * Off by default: the household plays files it already owns, and a transcode spends the
-         * server's CPU and lowers the picture. A title that genuinely cannot direct play should
-         * say so rather than quietly convert; "Play with transcoding" on the item remains the
+         * The household opted in: the server may re-encode a title this device cannot play.
+         * Direct play is still preferred; "Play with transcoding" on the item remains the
          * deliberate, per-title escape hatch.
          */
         val AllowTranscoding =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.allow_transcoding,
-                defaultValue = false,
+                defaultValue = true,
                 getter = { it.playbackPreferences.allowTranscoding },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences { allowTranscoding = value }

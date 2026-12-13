@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.sync.withLock
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.get
@@ -204,9 +205,13 @@ class NowPlayingViewModel
                         try {
                             // The SDK's decoder sees only Text and Start, so the answer is read
                             // again from the raw json, where the cues still are.
+                            // Read as a JsonElement, not a String: the route answers a JSON object,
+                            // and a String target makes the SDK try to deserialize an object into a
+                            // string literal, which fails before any lyric is parsed.
                             val json =
-                                api.get<String>("/Audio/{itemId}/Lyrics", pathParameters = mapOf("itemId" to audio.id))
+                                api.get<JsonElement>("/Audio/{itemId}/Lyrics", pathParameters = mapOf("itemId" to audio.id))
                                     .content
+                                    .toString()
                             lyricSheetFormat.decodeFromString<LyricSheet>(json)
                         } catch (ex: CancellationException) {
                             throw ex

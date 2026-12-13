@@ -33,7 +33,9 @@ fun getMusicPreferences() =
         ),
         AppSwitchPreference<AppPreferences>(
             title = R.string.show_lyrics,
-            defaultValue = false,
+            // On for a new install: a song with saved lyrics and a page that hides them reads as
+            // "this file has none". Upgrades already turn it on for the same reason.
+            defaultValue = true,
             getter = { it.musicPreferences.showLyrics },
             setter = { prefs, value ->
                 prefs.updateMusicPreferences { showLyrics = value }

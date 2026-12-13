@@ -108,6 +108,8 @@ fun PlaybackOverlay(
     onGamesOpenChange: (Boolean) -> Unit = {},
     onSelectGame: (LiveGame) -> Unit = {},
     isLive: Boolean = false,
+    showRecord: Boolean = false,
+    onRecord: () -> Unit = {},
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     // Will be used for preview/trick play images
@@ -220,6 +222,8 @@ fun PlaybackOverlay(
                         isLive = isLive,
                         showGames = games.size > 1,
                         onShowGames = { onChangeState(OverlayViewState.GAMES) },
+                        showRecord = showRecord,
+                        onRecord = onRecord,
                         player = player,
                         controllerViewState = controllerViewState,
                         showPlay = showPlay,

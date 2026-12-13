@@ -189,7 +189,10 @@ fun PlaybackPageContent(
     // rather than held from the page that opened it: the player can be reached from the guide,
     // the sports tab or the Now board, and only the first of those had a list at hand.
     LaunchedEffect(state.isLiveTv) {
-        if (state.isLiveTv) viewModel.refreshLiveGames()
+        if (state.isLiveTv) {
+            viewModel.refreshLiveGames()
+            viewModel.refreshLiveChannels()
+        }
     }
     val density = LocalDensity.current
     LaunchedEffect(density) { viewModel.updateDensity(density) }
@@ -339,16 +342,7 @@ fun PlaybackPageContent(
                     }
                     hasGames
                 },
-                onChannelStep = { step ->
-                    val next =
-                        LiveGameSwitch.neighbour(
-                            viewModel.liveGames.value,
-                            viewModel.state.value.currentPlayback?.item?.id,
-                            forward = step > 0,
-                        )
-                    next?.let { viewModel.switchToChannel(it.channelId) }
-                    next != null
-                },
+                onChannelStep = { step -> viewModel.stepChannel(step) },
                 nextEpisodeAvailable = {
                     val s = viewModel.state.value
                     !s.isLiveTv && (s.hasNext || s.nextUp != null)
@@ -596,6 +590,8 @@ fun PlaybackPageContent(
                 gamesOpen = gamesDeck,
                 onGamesOpenChange = { gamesDeck = it },
                 onSelectGame = { viewModel.switchToChannel(it.channelId) },
+                showRecord = state.isLiveTv,
+                onRecord = viewModel::recordCurrentProgram,
             )
 
             if (watchPartyDialog) {
