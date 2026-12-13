@@ -125,7 +125,10 @@ class MediaCodecCapabilitiesTest(
             CodecProfileLevel.HEVCMainTierLevel62 to 186,
         )
 
-    fun supportsAV1(): Boolean = hasCodecForMime(MimeTypes.VIDEO_AV1)
+    // Upstream #2200: ignore the platform's software AV1 decoder (c2.android.av1-dav1d). It is
+    // advertised on many boxes but too slow to play, and asking the server for AV1 because of it
+    // puts a stuttering picture on the screen instead of a transcode that works.
+    fun supportsAV1(): Boolean = hasCodecForMime(MimeTypes.VIDEO_AV1, hardwareOnly = true)
 
     fun supportsAV1Main10(): Boolean =
         hasDecoder(
@@ -313,9 +316,13 @@ class MediaCodecCapabilitiesTest(
         return false
     }
 
-    private fun hasCodecForMime(mime: String): Boolean {
+    private fun hasCodecForMime(
+        mime: String,
+        hardwareOnly: Boolean = false,
+    ): Boolean {
         for (info in mediaCodecList.codecInfos) {
             if (info.isEncoder) continue
+            if (hardwareOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !info.isHardwareAccelerated) continue
 
             if (info.supportedTypes.any { it.equals(mime, ignoreCase = true) }) {
                 Timber.i("found codec %s for mime %s", info.name, mime)
@@ -346,12 +353,41 @@ class MediaCodecCapabilitiesTest(
         return false
     }
 
+    /**
+     * Returns the maximum resolution advertised for [mime].
+     *
+     * Upstream #2024: some devices have software-only decoders that advertise a higher resolution
+     * than the hardware decoder. Reporting the software ceiling made the server transcode to a
+     * size the hardware decoder cannot play. Hardware is asked first, and software is the
+     * fallback for a device that has no hardware decoder for this mime type at all.
+     */
     fun getMaxResolution(mime: String): Size {
+        var hardware = true
+        var (maxWidth, maxHeight) = getMaxResolution(mime, hardwareOnly = true)
+        if (maxWidth == 0 || maxHeight == 0) {
+            val (softwareWidth, softwareHeight) = getMaxResolution(mime, hardwareOnly = false)
+            if (softwareWidth > 0 && softwareHeight > 0) {
+                maxWidth = softwareWidth
+                maxHeight = softwareHeight
+                hardware = false
+            }
+        }
+
+        Timber.v("Computed max resolution (hardware=%s) for %s: %dx%d", hardware, mime, maxWidth, maxHeight)
+
+        return Size(maxWidth, maxHeight)
+    }
+
+    private fun getMaxResolution(
+        mime: String,
+        hardwareOnly: Boolean,
+    ): Pair<Int, Int> {
         var maxWidth = 0
         var maxHeight = 0
 
         for (info in mediaCodecList.codecInfos) {
             if (info.isEncoder) continue
+            if (hardwareOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && info.isSoftwareOnly) continue
 
             try {
                 val capabilities = info.getCapabilitiesForType(mime)
@@ -366,8 +402,6 @@ class MediaCodecCapabilitiesTest(
             }
         }
 
-        Timber.d("Computed max resolution for %s: %dx%d", mime, maxWidth, maxHeight)
-
-        return Size(maxWidth, maxHeight)
+        return maxWidth to maxHeight
     }
 }

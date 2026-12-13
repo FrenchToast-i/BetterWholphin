@@ -22,6 +22,7 @@ import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LiveTvCache
 import com.github.damontecres.wholphin.services.LiveTvCachePolicy
 import com.github.damontecres.wholphin.services.LiveTvReminderWorker
+import com.github.damontecres.wholphin.services.LiveStreamWarmup
 import com.github.damontecres.wholphin.services.LiveTvService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.ui.AppColors
@@ -107,6 +108,7 @@ class LiveTvViewModel
         private val favoriteWatchManager: FavoriteWatchManager,
         private val liveTvService: LiveTvService,
         private val liveTvCache: LiveTvCache,
+        private val liveStreamWarmup: LiveStreamWarmup,
     ) : ViewModel() {
         private lateinit var channelsIdToIndex: Map<UUID, Int>
         private val mutex = Mutex()
@@ -906,6 +908,21 @@ class LiveTvViewModel
         private var fullGuideFetchInFlight: IntRange? = null
 
         /**
+         * Open a channel's stream while the viewer is still looking at it.
+         *
+         * The server needs about ten seconds to produce the first live segment, and that wait
+         * otherwise sits between the press and the picture. Focus is the earliest honest signal
+         * that this channel is next, so the hand-off does not have to start from cold.
+         */
+        fun warmChannel(channel: TvChannel) {
+            warmChannel(channel.id)
+        }
+
+        fun warmChannel(channelId: UUID) {
+            viewModelScope.launchIO { liveStreamWarmup.warm(channelId) }
+        }
+
+        /**
          * Callback when focusing on the EPG grid
          *
          * This determines if more programs/channels should be fetched based on the current position
@@ -953,6 +970,8 @@ class LiveTvViewModel
                         refreshPrograms(channels, newFetchRange)
                     }
             }
+            // The row under the focus is the channel a press would tune, so warm its stream now.
+            channels.getOrNull(position.row)?.let(::warmChannel)
         }
 
         fun toggleFavorite(

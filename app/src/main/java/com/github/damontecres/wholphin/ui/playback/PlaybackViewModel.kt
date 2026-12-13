@@ -53,6 +53,7 @@ import com.github.damontecres.wholphin.preferences.enabled
 import com.github.damontecres.wholphin.services.DatePlayedService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
+import com.github.damontecres.wholphin.services.LiveStreamWarmup
 import com.github.damontecres.wholphin.services.LiveTvService
 import com.github.damontecres.wholphin.services.MusicService
 import com.github.damontecres.wholphin.services.NavigationManager
@@ -143,6 +144,7 @@ import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.PlayMethod
 import org.jellyfin.sdk.model.api.PlaybackInfoDto
+import org.jellyfin.sdk.model.api.PlaybackInfoResponse
 import org.jellyfin.sdk.model.api.PlaystateCommand
 import org.jellyfin.sdk.model.api.PlaystateMessage
 import org.jellyfin.sdk.model.api.PlaystateRequest
@@ -232,6 +234,7 @@ class PlaybackViewModel
         private val screensaverService: ScreensaverService,
         private val musicService: MusicService,
         private val liveTvService: LiveTvService,
+        private val liveStreamWarmup: LiveStreamWarmup,
         private val watchPartyService: WatchPartyService,
         private val streamUpgradeService: StreamUpgradeService,
         private val streamServerService: StreamServerService,
@@ -1228,7 +1231,7 @@ class PlaybackViewModel
                 val subtitleStc =
                     streamChoiceService.getSeriesTrackChoices(
                         base,
-                        SeriesTrackChoiceType.AUDIO,
+                        SeriesTrackChoiceType.SUBTITLE,
                     )
 
                 if (mediaSource == null && !isLiveTv) {
@@ -1415,36 +1418,49 @@ class PlaybackViewModel
                 )
                 _state.update { it.copy(maxBitrate = maxBitrate) }
 
-                val response by
-                    api.mediaInfoApi
-                        .getPostedPlaybackInfo(
-                            itemId,
-                            PlaybackInfoDto(
-                                startTimeTicks = null,
-                                deviceProfile =
-                                    if (currentPlayer.value!!.backend == PlayerBackend.EXO_PLAYER) {
-                                        deviceProfileService.getOrCreateDeviceProfile(
-                                            preferences.appPreferences,
-                                            serverRepository.currentServer?.serverVersion,
-                                        )
-                                    } else {
-                                        mpvDeviceProfile
-                                    },
-                                maxAudioChannels = null,
-                                audioStreamIndex = audioIndex,
-                                subtitleStreamIndex = subtitleIndex,
-                                mediaSourceId = sourceId,
-                                alwaysBurnInSubtitleWhenTranscoding = false,
-                                maxStreamingBitrate =
-                                    if (allowTranscoding) maxBitrate.toInt() else UNLIMITED_BITRATE,
-                                enableDirectPlay = enableDirectPlay,
-                                enableDirectStream = enableDirectStream,
-                                allowVideoStreamCopy = enableDirectStream,
-                                allowAudioStreamCopy = enableDirectStream,
-                                enableTranscoding = allowTranscoding,
-                                autoOpenLiveStream = true,
-                            ),
-                        )
+                // A live channel that was opened while the viewer looked at it is already
+                // running on the server: its first segments exist, so taking that answer removes
+                // the encoder's start-up from between the press and the picture. The answer is
+                // only reused when it matches this exact request.
+                val liveWarm =
+                    if (item.type == BaseItemKind.TV_CHANNEL &&
+                        currentPlayer.value?.backend == PlayerBackend.EXO_PLAYER
+                    ) {
+                        liveStreamWarmup.take(itemId, allowTranscoding, maxBitrate)
+                    } else {
+                        null
+                    }
+                val response: PlaybackInfoResponse =
+                    liveWarm
+                        ?: api.mediaInfoApi
+                            .getPostedPlaybackInfo(
+                                itemId,
+                                PlaybackInfoDto(
+                                    startTimeTicks = null,
+                                    deviceProfile =
+                                        if (currentPlayer.value!!.backend == PlayerBackend.EXO_PLAYER) {
+                                            deviceProfileService.getOrCreateDeviceProfile(
+                                                preferences.appPreferences,
+                                                serverRepository.currentServer?.serverVersion,
+                                            )
+                                        } else {
+                                            mpvDeviceProfile
+                                        },
+                                    maxAudioChannels = null,
+                                    audioStreamIndex = audioIndex,
+                                    subtitleStreamIndex = subtitleIndex,
+                                    mediaSourceId = sourceId,
+                                    alwaysBurnInSubtitleWhenTranscoding = false,
+                                    maxStreamingBitrate =
+                                        if (allowTranscoding) maxBitrate.toInt() else UNLIMITED_BITRATE,
+                                    enableDirectPlay = enableDirectPlay,
+                                    enableDirectStream = enableDirectStream,
+                                    allowVideoStreamCopy = enableDirectStream,
+                                    allowAudioStreamCopy = enableDirectStream,
+                                    enableTranscoding = allowTranscoding,
+                                    autoOpenLiveStream = true,
+                                ),
+                            ).content
                 if (response.errorCode != null) {
                     Timber.e("Error in PostedPlaybackInfo: %s", response.errorCode)
                     _state.update { it.copy(loading = LoadingState.Error(response.errorCode?.serialName)) }
@@ -2403,6 +2419,7 @@ class PlaybackViewModel
                                     id = dto.id,
                                     number = dto.channelNumber,
                                     name = dto.channelName ?: dto.name.orEmpty(),
+                                    now = dto.currentProgram?.let { it.seriesName ?: it.name },
                                 )
                             }
                     _liveChannels.value = channels

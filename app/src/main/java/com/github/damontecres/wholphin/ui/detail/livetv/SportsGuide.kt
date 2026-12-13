@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -51,6 +52,8 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.services.ScoreboardService
+import com.github.damontecres.wholphin.services.ScoreMatcher
 import com.github.damontecres.wholphin.ui.cards.glassCardBorder
 import com.github.damontecres.wholphin.ui.cards.glassCardGlow
 import com.github.damontecres.wholphin.ui.cards.glassCardScale
@@ -96,8 +99,13 @@ fun LiveTvSportsTab(
     /** The Live TV band's "live now" filter: only the fixtures airing at this moment. */
     liveOnly: Boolean = false,
     viewModel: LiveTvViewModel = hiltViewModel(),
+    scoreboardViewModel: ScoreboardViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val scores by scoreboardViewModel.scores.collectAsState()
+    val scoreFor: (String?) -> ScoreboardService.GameScore? = { title ->
+        ScoreMatcher.scoreFor(title, scores)
+    }
     when (val loading = state.loading) {
         LoadingState.Pending,
         LoadingState.Loading,
@@ -187,8 +195,10 @@ fun LiveTvSportsTab(
                                 program = featured,
                                 channel = channelsById[featured.channelId],
                                 now = now,
+                                score = scoreFor(featured.name),
                                 onClick = { onClickProgram(featured) },
                                 onLongClick = { onLongClickProgram?.invoke(featured) },
+                                onFocus = { viewModel.warmChannel(featured.channelId) },
                                 focusRequester = focusRequester,
                             )
                         }
@@ -202,8 +212,10 @@ fun LiveTvSportsTab(
                                     ),
                                 programs = otherLive,
                                 channelsById = channelsById,
+                                scoreFor = scoreFor,
                                 onClick = onClickProgram,
                                 onLongClick = onLongClickProgram,
+                                onFocusProgram = { viewModel.warmChannel(it.channelId) },
                                 now = now,
                                 live = true,
                             )
@@ -215,8 +227,10 @@ fun LiveTvSportsTab(
                                 title = dayLabel(day, now.toLocalDate()),
                                 programs = games,
                                 channelsById = channelsById,
+                                scoreFor = scoreFor,
                                 onClick = onClickProgram,
                                 onLongClick = onLongClickProgram,
+                                onFocusProgram = { viewModel.warmChannel(it.channelId) },
                                 now = now,
                                 live = false,
                             )
@@ -286,8 +300,10 @@ private fun SportsFeature(
     program: TvProgram,
     channel: TvChannel?,
     now: LocalDateTime,
+    score: ScoreboardService.GameScore?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onFocus: () -> Unit,
     focusRequester: FocusRequester?,
 ) {
     val context = LocalContext.current
@@ -300,7 +316,10 @@ private fun SportsFeature(
                 .padding(horizontal = pageStartPadding())
                 .fillMaxWidth()
                 .height(FEATURE_HEIGHT)
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                // Focus is the earliest honest sign that this game is the one about to be
+                // pressed, so the stream is opened now instead of after the press.
+                .onFocusChanged { if (it.isFocused) onFocus() },
         onLongClick = {},
         shape = glassCardShape(),
         border = glassCardBorder(),
@@ -396,9 +415,10 @@ private fun SportsFeature(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = program.quickDetails,
+                    text = if (score != null) score.line() else program.quickDetails.toString(),
                     style = if (glass) GlassType.meta else MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.8f),
+                    color = if (score != null) Color.White else Color.White.copy(alpha = 0.8f),
+                    fontWeight = if (score != null) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -564,8 +584,10 @@ private fun SportsRow(
     title: String,
     programs: List<TvProgram>,
     channelsById: Map<UUID, TvChannel>,
+    scoreFor: (String?) -> ScoreboardService.GameScore?,
     onClick: (TvProgram) -> Unit,
     onLongClick: ((TvProgram) -> Unit)?,
+    onFocusProgram: ((TvProgram) -> Unit)?,
     now: LocalDateTime,
     live: Boolean,
 ) {
@@ -592,9 +614,11 @@ private fun SportsRow(
                 SportsProgramCard(
                     program = program,
                     channel = channelsById[program.channelId],
+                    score = scoreFor(program.name),
                     live = live || (program.start <= now && now.isBefore(program.end)),
                     onClick = { onClick(program) },
                     onLongClick = { onLongClick?.invoke(program) },
+                    onFocus = { onFocusProgram?.invoke(program) },
                 )
             }
         }
@@ -605,16 +629,22 @@ private fun SportsRow(
 private fun SportsProgramCard(
     program: TvProgram,
     channel: TvChannel?,
+    score: ScoreboardService.GameScore?,
     live: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onFocus: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val glass = LocalLiquidGlass.current
     Card(
         onClick = onClick,
-        modifier = modifier.width(CARD_WIDTH).aspectRatio(16f / 9f),
+        modifier =
+            modifier
+                .width(CARD_WIDTH)
+                .aspectRatio(16f / 9f)
+                .onFocusChanged { if (it.isFocused) onFocus() },
         onLongClick = onLongClick,
         shape = glassCardShape(),
         border = glassCardBorder(),
@@ -684,9 +714,10 @@ private fun SportsProgramCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = program.quickDetails,
+                    text = if (score != null) score.line() else program.quickDetails.toString(),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.78f),
+                    color = if (score != null) Color.White else Color.White.copy(alpha = 0.78f),
+                    fontWeight = if (score != null) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

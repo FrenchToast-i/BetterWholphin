@@ -633,6 +633,17 @@ actually asked.
   beside `setMediaItem` instead of before it (`requestDisplayMode`). The switch blocks up to five
   seconds on the display listener plus a two second non-seamless settle, and a 60fps channel always
   matches a different mode, so every game used to sit on a black screen for it.
+- **A channel is opened before the press, not after it.** Measured against this household's server
+  (Jellyfin 12.4.0, QSV hardware encoding, 13 December 2026): `PlaybackInfo` answers in 0.08s and
+  the HLS master playlist in 0.02s, but the first segment does not exist for about **ten seconds**
+  while the tuner and encoder start. That wait sat between the press and the picture on every tune
+  and every channel step, and no client setting can shorten it. `LiveStreamWarmup` therefore asks
+  the server to open the channel when focus lands on it (a sports card, the guide row) and the
+  player takes that answer instead of asking again. The warm answer is kept with the request flags
+  that produced it and reused only for an identical request; it expires after 30 seconds; one
+  channel is held at a time, because a tuner is a scarce device and browsing must not exhaust it.
+  The player still asks the server itself whenever the cache misses, so a cold press works exactly
+  as it did.
 - **A channel that answers 5xx while its encoder starts is retried, not abandoned.** A remux or a
   transcode has no first segment until ffmpeg produces one, and the error handler read that as
   "this game has not started" and returned to the guide. `PlaybackSourcePolicy.retriesLiveStream`
@@ -767,6 +778,22 @@ actually asked.
   play URL), the `ApiRequestPager` serializer fix for artist requests, the Seerr add-server
   endless-loading fix, and the 2026-11 translations. Dependency-only bumps (AGP, nav3, DataStore)
   are skipped while the fork is still on SDK 1.7.1.
+- Taken in the 13 December 2026 pass, ported by hand because the working tree carried another
+  session's changes: remembered subtitles (`#2229` — the subtitle series choice was read as the
+  *audio* one in both `PlaybackViewModel` and `StreamChoiceService`, so a chosen subtitle track
+  was replaced on the next episode), hardware decoders first when reporting the maximum
+  resolution (`#2024` — a software decoder that advertises more than the hardware one made the
+  server transcode to a size the television cannot play), and AV1 reported only for hardware
+  decoders (`#2200` — the platform's software AV1 decoder advertised support the box cannot
+  play).
+- Reviewed and **not** taken yet, with the reason: the DOVIInvalid direct-play switch (`#2065`,
+  useful but it needs a proto field, a preference and a profile rebuild), the AVC/HEVC level
+  override settings (`#2320`, same reason, larger), `#2196` (Home row cancellation conflicts with
+  this fork's 60-second freshness window), the launcher-image-over-http fix (`#2162`), the URL
+  intent fix (`#2354`) and the end/remaining-time fix (`#2037`) — all three touch files another
+  session had open when this pass ran, so they are left for a pass on a clean tree. Translations,
+  dependency bumps, card-overlay customization (`#2281`), the home filtered-library row (`#2297`)
+  and the Seerr discover grid rework (`#2335`) are out of scope for this fork's glass UI.
 
 ## Request ledger and local credentials
 

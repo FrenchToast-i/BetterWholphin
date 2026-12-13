@@ -22,6 +22,7 @@ import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.services.DatePlayedService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
+import com.github.damontecres.wholphin.services.LiveStreamWarmup
 import com.github.damontecres.wholphin.services.LiveTvService
 import com.github.damontecres.wholphin.services.MusicService
 import com.github.damontecres.wholphin.services.NavigationManager
@@ -113,6 +114,13 @@ class PlaybackViewModelTests {
     private val mockImageUrlService = mockk<ImageUrlService>(relaxed = true)
     private val mockScreensaverService = mockk<ScreensaverService>(relaxed = true)
     private val mockMusicService = mockk<MusicService>(relaxed = true)
+
+    // No test here warms a channel. A relaxed mock would hand back an empty response object and
+    // the player would try to play it, so the cache says plainly that it has nothing.
+    private val mockLiveStreamWarmup =
+        mockk<LiveStreamWarmup>(relaxed = true) {
+            coEvery { take(any(), any(), any()) } returns null
+        }
     private val mockWatchPartyService =
         mockk<WatchPartyService>(relaxed = true) {
             every { party } returns MutableStateFlow(null)
@@ -147,6 +155,7 @@ class PlaybackViewModelTests {
             screensaverService = mockScreensaverService,
             musicService = mockMusicService,
             liveTvService = mockk<LiveTvService>(relaxed = true),
+            liveStreamWarmup = mockLiveStreamWarmup,
             watchPartyService = mockWatchPartyService,
             // The stream branch is entered only by a stream destination, which no test here
             // builds; these are the two collaborators it would need.
