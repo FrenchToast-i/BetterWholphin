@@ -595,6 +595,53 @@ actually asked.
   range and the knob cannot move. The live mark takes the header slot that a file uses for "Ends
   at", and the transport is what is left.
 
+### Split games
+
+- **Split games is the live-sport multi-view wall** (`Destination.MultiView`,
+  `ui/multiview`). The Sports page's **Watch them all** pill opens it only when two or more
+  live sport programmes are on different channels; the wall never shows one channel twice.
+  See `docs/split-games.md` for the full design brief.
+- **Layout follows tile count:** one full tile, two side by side, three as one large tile on
+  the left with two stacked on the right, four as a two by two grid. Tiles keep the full
+  picture with letterboxing; never crop a live game to fill a tile.
+- **Sound follows the highlighted tile** and every other tile is muted. Wall players do not
+  take Android audio focus (`createStandaloneVideoPlayer`), and `focusTile` is the single
+  owner of volume. The focused tile carries a visible sound mark and white outline.
+- **Auto-pick is pure and tested** (`SplitGamesPlanner`): live only, real fixtures before
+  filler, one game per channel, one fixture per wall, most recent kickoff first. Fewer than
+  two live games gives an empty state, not players.
+- **Change game** in the header (Up from the top row, or the remote's menu or info key) lists
+  every live game. Picking an unused game replaces the highlighted slot and restarts only
+  that tile; picking a game already on the wall exchanges the two tiles without restarting
+  any player. Focus returns to the highlighted tile when the picker closes.
+- **Tiles draw scores** through `ScoreboardService` and `ScoreMatcher` (title plus the
+  game's local day). With no confident match they show the channel name instead.
+- **Tiles start progressively.** Tiles appear as connecting placeholders as soon as the
+  cached live-sport snapshot names the games, then each player starts on its own. Do not
+  wait for all streams before showing the wall.
+- **The wall follows Allow transcoding.** When allowed, it asks for a small forced transcode
+  per tile (about 3 Mbps). When off, it requests direct play or direct stream with no bitrate
+  cap and never forces a transcode; a channel that needs conversion shows a turn-on-
+  transcoding tile error. The rules live in `SplitGameStreamPolicy` and are tested.
+- **A 5xx start-up error is retried silently** twice (about 1.5 s apart) while the tile reads
+  as reconnecting; after that, or on a direct-play failure, the tile shows an error and
+  Select retries it in place. Non-5xx errors fail straight away. A live stream that ends is
+  a failed tile, not a finished film.
+- **The wall owns four tuner streams.** Leaving, full screen, background, retry and tile
+  replacement cancel in-flight requests, ignore late answers, release players, and report
+  playback stopped on the server best-effort so its live stream and tuner close when the last
+  consumer stops. Keep-screen-on is paired with release.
+- **Selection and focus survive full screen and background** for the session: the view model
+  remembers chosen channel ids and the focused tile, `load()` restores them in slot order
+  and repairs games that have ended. Do not reset to the auto-pick.
+- **No hardcoded English in the view model.** State exposes enums (`EmptyReason`,
+  `WallFailure`, `TileStatus`) and the page resolves resources; new wall strings live in
+  `values/strings_live_extra.xml`.
+- **The picker and wall stay inside the grid's focus model:** Up from the top row reaches
+  Change game, Down returns to the highlighted tile, Select opens the game full screen or
+  retries a not-streaming failed tile (a needs-transcoding tile opens full screen instead),
+  and Back closes the picker before leaving the wall.
+
 ## Live TV details worth keeping
 
 - **The guide draws gaps as gaps.** A tuner publishes one listing per fixture, so most of a

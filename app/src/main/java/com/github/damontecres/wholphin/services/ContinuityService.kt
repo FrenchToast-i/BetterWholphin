@@ -35,6 +35,9 @@ object ContinuityPolicy {
             is Destination.PlaybackStream,
             is Destination.PlaybackList,
             is Destination.Slideshow,
+            // The wall is live playback, not a place: reopening it from a cold start would
+            // open up to four tuner streams without a press.
+            is Destination.MultiView,
             -> true
 
             else -> false

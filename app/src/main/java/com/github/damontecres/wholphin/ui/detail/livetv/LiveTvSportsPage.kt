@@ -38,7 +38,9 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
+import com.github.damontecres.wholphin.services.LiveSportsService
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.multiview.SplitGamesPlanner
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
@@ -129,6 +131,29 @@ fun LiveTvSportsPage(
         }
     val sports = remember(sportPrograms) { sportPrograms }
     val liveCount = sports.count { it.isLiveAt(now) }
+    // The pill follows the same rules as the wall itself: one programme per channel, one
+    // channel per fixture, real games before filler. A simulcast on two channels would leave
+    // the wall with a single game, so it does not count as two games here.
+    val liveWallGameCount =
+        remember(sports, now) {
+            val games =
+                sports.map { program ->
+                    LiveSportsService.SportsGame(
+                        programId = program.id,
+                        channelId = program.channelId,
+                        title = program.name.orEmpty(),
+                        channelName = null,
+                        channelNumber = null,
+                        start = program.start,
+                        end = program.end,
+                        imageUrl = program.imageUrl,
+                        channelImageUrl = null,
+                    )
+                }
+            SplitGamesPlanner
+                .initialWall(SplitGamesPlanner.liveGames(games, now))
+                .size
+        }
     val upcoming = sports.count { it.start.isAfter(now) }
 
     fun openProgram(program: TvProgram) {
@@ -143,7 +168,7 @@ fun LiveTvSportsPage(
             activeFilterCount = filters.activeCount,
             onFilters = { showFilters = true },
             onWatchAll =
-                if (liveCount >= 2) {
+                if (liveWallGameCount >= 2) {
                     { viewModel.navigationManager.navigateTo(Destination.MultiView) }
                 } else {
                     null

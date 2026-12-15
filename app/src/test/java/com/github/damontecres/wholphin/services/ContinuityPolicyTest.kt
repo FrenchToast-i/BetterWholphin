@@ -44,6 +44,7 @@ class ContinuityPolicyTest {
             listOf(
                 Destination.Playback(UUID(0, 9), 0),
                 Destination.PlaybackList(UUID(0, 9)),
+                Destination.MultiView,
                 Destination.Slideshow(
                     parentId = null,
                     index = 0,
