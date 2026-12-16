@@ -73,7 +73,7 @@ fun PersonRow(
                         Modifier
                             .width(personRowCardWidth)
                             .ifElse(index == position, Modifier.focusRequester(firstFocus))
-                            .expressiveAnimateItem(this),
+                            .expressiveAnimateItem(this, keepClassicAnimation = true),
                 )
             }
         }
@@ -120,7 +120,7 @@ fun DiscoverPersonRow(
                         Modifier
                             .width(personRowCardWidth)
                             .ifElse(index == 0, Modifier.focusRequester(firstFocus))
-                            .expressiveAnimateItem(this),
+                            .expressiveAnimateItem(this, keepClassicAnimation = true),
                 )
             }
         }

@@ -342,20 +342,26 @@ fun Modifier.expressiveScale(
 
 /**
  * Expressive list mutations: new rows fade in on the effects spring and moved rows settle with
- * the spatial spring. Classic keeps the platform default item animation.
+ * the spatial spring. With the toggle off this leaves the list unchanged, except for callers
+ * that already animated rows in classic (`keepClassicAnimation = true`), which keep the
+ * platform default item animation.
  */
 @Composable
-fun Modifier.expressiveAnimateItem(scope: LazyItemScope): Modifier =
-    with(scope) {
-        if (LocalMaterialExpressive.current) {
-            animateItem(
-                fadeInSpec = expressiveEffectsSpec(),
-                placementSpec = expressiveSpatialSpec(),
-                fadeOutSpec = expressiveEffectsSpec(),
-            )
-        } else {
-            animateItem()
-        }
+fun Modifier.expressiveAnimateItem(
+    scope: LazyItemScope,
+    keepClassicAnimation: Boolean = false,
+): Modifier =
+    when {
+        LocalMaterialExpressive.current ->
+            with(scope) {
+                animateItem(
+                    fadeInSpec = expressiveEffectsSpec(),
+                    placementSpec = expressiveSpatialSpec(),
+                    fadeOutSpec = expressiveEffectsSpec(),
+                )
+            }
+        keepClassicAnimation -> with(scope) { animateItem() }
+        else -> this
     }
 
 /**

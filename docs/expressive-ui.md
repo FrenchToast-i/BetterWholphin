@@ -45,8 +45,10 @@ provides `MaterialExpressiveTheme` for color/typography/shapes/motion, then the 
 - `Modifier.expressiveScale(...)`: spring focus/press scale on a `MutableInteractionSource`.
   TV components use their own tween focus scale, so callers disable that built-in scale and
   apply this on the same interaction source.
-- `Modifier.expressiveAnimateItem(scope)`: Lazy list item enter/exit fades and placement
-  springs; baseline `animateItem()` when the toggle is off.
+- `Modifier.expressiveAnimateItem(scope, keepClassicAnimation = false)`: Lazy list item
+  enter/exit fades and placement springs when the toggle is on; leaves the list unchanged when
+  off unless `keepClassicAnimation = true` (rows that already animated in classic keep
+  `animateItem()`).
 - `Modifier.expressiveEnter(...)`: spring scale/alpha entrance for dialogs and panes.
 - `LocalReduceMotion` / `rememberReduceMotion()`: reads
   `Settings.Global.ANIMATOR_DURATION_SCALE`. When it is 0, looping marks (`LivePulseDot`,

@@ -203,7 +203,7 @@ fun HomeSettingsRowList(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .expressiveAnimateItem(this)
+                            .expressiveAnimateItem(this, keepClassicAnimation = true)
                             .focusRequester(focusRequesters[itemsBeforeRows + index]),
                 )
             }

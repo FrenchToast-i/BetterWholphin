@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,7 +28,6 @@ import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.data.RowColumn
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
-import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
@@ -137,15 +135,9 @@ private fun LoadingRowSkeleton(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 16.dp,
 ) {
-    val glass = LocalLiquidGlass.current
     val reduced = LocalReduceMotion.current
     val shimmer = rememberShimmer(shimmerBounds = ShimmerBounds.View)
-    val skeletonColor =
-        if (glass) {
-            Color.White.copy(alpha = 0.16f)
-        } else {
-            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-        }
+    val skeletonColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.padding(bottom = 32.dp),
@@ -153,7 +145,7 @@ private fun LoadingRowSkeleton(
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            color = if (glass) Color.White else MaterialTheme.colorScheme.onBackground,
+            color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(start = horizontalPadding),
         )
         Row(
@@ -161,12 +153,11 @@ private fun LoadingRowSkeleton(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (glass) 0.dp else horizontalPadding)
+                    .padding(horizontal = horizontalPadding)
                     .then(if (reduced) Modifier else Modifier.shimmer(shimmer)),
         ) {
             val posterWidth = Cards.height2x3 * (2f / 3f)
-            // Glass posters round to the glass card radius; classic posters use Expressive.
-            val posterShape = if (glass) RoundedCornerShape(GlassTokens.cardRadius) else ExpressiveTokens.cardShape
+            val posterShape = ExpressiveTokens.cardShape
             repeat(6) {
                 Box(
                     modifier =

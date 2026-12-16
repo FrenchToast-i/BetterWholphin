@@ -201,7 +201,7 @@ fun NavDrawerPreferenceDialog(
                         },
                         modifier =
                             Modifier
-                                .expressiveAnimateItem(this)
+                                .expressiveAnimateItem(this, keepClassicAnimation = true)
                                 .bringIntoViewRequester(bringIntoViewRequesters[index]),
                     )
                 }
