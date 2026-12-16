@@ -1,6 +1,8 @@
 package com.github.damontecres.wholphin.ui.cards
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,6 +33,11 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.components.ViewOptionImageType
 import com.github.damontecres.wholphin.ui.enableMarquee
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import kotlinx.coroutines.delay
 
 /**
@@ -68,19 +75,38 @@ fun GridCard(
         focusedAfterDelay = false
     }
 
+    val expressive = LocalMaterialExpressive.current
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier,
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (expressive) {
+                            Modifier.expressiveScale(
+                                interactionSource = interactionSource,
+                                focusedScale = ExpressiveTokens.cardFocusScale,
+                                pressedScale = ExpressiveTokens.pressScale,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
             onClick = onClick,
             onLongClick = onLongClick,
             interactionSource = interactionSource,
             shape = glassCardShape(),
             border = glassCardBorder(),
             glow = glassCardGlow(),
-            scale = glassCardScale(),
+            scale =
+                if (expressive) {
+                    CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                } else {
+                    glassCardScale()
+                },
             colors =
                 CardDefaults.colors(
                     containerColor = Color.Transparent,
@@ -108,7 +134,21 @@ fun GridCard(
                         .background(MaterialTheme.colorScheme.surfaceVariant),
             )
         }
-        AnimatedVisibility(showTitle) {
+        val titleEnter =
+            if (expressive) {
+                fadeIn(animationSpec = expressiveEffectsSpec()) +
+                    androidx.compose.animation.expandVertically(animationSpec = expressiveSpatialSpec())
+            } else {
+                fadeIn() + androidx.compose.animation.expandVertically()
+            }
+        val titleExit =
+            if (expressive) {
+                fadeOut(animationSpec = expressiveEffectsSpec()) +
+                    androidx.compose.animation.shrinkVertically(animationSpec = expressiveSpatialSpec())
+            } else {
+                fadeOut() + androidx.compose.animation.shrinkVertically()
+            }
+        AnimatedVisibility(showTitle, enter = titleEnter, exit = titleExit) {
             SlidingCardText(focused) {
                 Text(
                     text = item?.title ?: "",

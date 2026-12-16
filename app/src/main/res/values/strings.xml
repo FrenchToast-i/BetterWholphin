@@ -379,6 +379,8 @@
     <string name="advanced_settings">Advanced Settings</string>
     <string name="advanced_ui">Advanced UI</string>
     <string name="app_theme">Application Theme</string>
+    <string name="material_expressive_mode">Material 3 Expressive mode</string>
+    <string name="material_expressive_mode_summary">Bold shapes, spring motion and expressive loading marks throughout the app. Saved for this profile.</string>
     <string name="liquid_glass_mode">Liquid Glass mode</string>
     <string name="liquid_glass_mode_summary">Floating glass panels and an Apple TV-style layout. Saved for this profile.</string>
     <string name="liquid_glass_play">Play</string>

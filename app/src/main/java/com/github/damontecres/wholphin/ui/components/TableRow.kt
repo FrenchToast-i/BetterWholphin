@@ -2,6 +2,8 @@ package com.github.damontecres.wholphin.ui.components
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -25,6 +28,10 @@ import androidx.tv.material3.ProvideTextStyle
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 
 @Composable
 fun TableRowComposable(
@@ -37,17 +44,35 @@ fun TableRowComposable(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val background =
-        if (isFocused && row.onClick != null) {
-            MaterialTheme.colorScheme.border.copy(alpha = .75f)
-        } else if (isFocused) {
-            MaterialTheme.colorScheme.onBackground.copy(alpha = .25f)
-        } else {
-            Color.Unspecified
+    val expressive = LocalMaterialExpressive.current
+    val targetBackground =
+        when {
+            !isFocused -> Color.Unspecified
+            expressive && row.onClick != null -> MaterialTheme.colorScheme.secondaryContainer
+            expressive -> MaterialTheme.colorScheme.onSurface.copy(alpha = .12f)
+            row.onClick != null -> MaterialTheme.colorScheme.border.copy(alpha = .75f)
+            else -> MaterialTheme.colorScheme.onBackground.copy(alpha = .25f)
         }
+    val background by
+        animateColorAsState(
+            targetValue = targetBackground,
+            animationSpec = if (expressive) expressiveEffectsSpec() else snap(),
+            label = "tableRowBackground",
+        )
     Row(
         modifier
-            .background(background)
+            .then(
+                if (expressive) {
+                    Modifier
+                        .expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.02f,
+                            pressedScale = 0.99f,
+                        ).clip(ExpressiveTokens.cardShape)
+                } else {
+                    Modifier
+                },
+            ).background(background)
             .ifElse(
                 row.onClick != null,
                 ifTrueModifier =

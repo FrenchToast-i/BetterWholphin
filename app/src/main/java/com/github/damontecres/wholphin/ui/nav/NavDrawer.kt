@@ -5,6 +5,7 @@ import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
@@ -46,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -96,6 +98,8 @@ import com.github.damontecres.wholphin.ui.setup.UserIconCardImage
 import com.github.damontecres.wholphin.ui.spacedByWithFooter
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.ui.toServerString
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -481,10 +485,14 @@ fun NavDrawer(
                 y = 0,
             ),
         animationSpec =
-            spring(
-                stiffness = DrawerAnimationStiffness,
-                visibilityThreshold = IntOffset.VisibilityThreshold,
-            ),
+            if (LocalMaterialExpressive.current) {
+                expressiveSpatialSpec()
+            } else {
+                spring(
+                    stiffness = DrawerAnimationStiffness,
+                    visibilityThreshold = IntOffset.VisibilityThreshold,
+                )
+            },
     )
 
     ModalNavigationDrawer(
@@ -521,10 +529,27 @@ fun NavDrawer(
                                 .focusRequester(profileFocusRequester)
                                 .wrapsDrawer(DrawerStop.Profile),
                     )
+                    val expressiveDrawer = LocalMaterialExpressive.current
                     AnimatedVisibility(
                         visible = serviceState.nowPlayingEnabled,
-                        enter = expandVertically(expandFrom = Alignment.Top),
-                        exit = shrinkVertically(shrinkTowards = Alignment.Top),
+                        enter =
+                            if (expressiveDrawer) {
+                                expandVertically(
+                                    animationSpec = expressiveSpatialSpec(),
+                                    expandFrom = Alignment.Top,
+                                )
+                            } else {
+                                expandVertically(expandFrom = Alignment.Top)
+                            },
+                        exit =
+                            if (expressiveDrawer) {
+                                shrinkVertically(
+                                    animationSpec = expressiveSpatialSpec(),
+                                    shrinkTowards = Alignment.Top,
+                                )
+                            } else {
+                                shrinkVertically(shrinkTowards = Alignment.Top)
+                            },
                     ) {
                         val interactionSource = remember { MutableInteractionSource() }
                         IconNavItem(
@@ -818,12 +843,13 @@ fun NavigationDrawerScope.IconNavItem(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val focused by interactionSource.collectIsFocusedAsState()
+    val expressive = LocalMaterialExpressive.current
     NavigationDrawerItem(
         modifier = modifier,
         selected = false,
         onClick = onClick,
         leadingContent = {
-            val color = navItemColor(selected, focused, drawerOpen)
+            val color = if (expressive) LocalContentColor.current else navItemColor(selected, focused, drawerOpen)
             Icon(
                 icon,
                 contentDescription = null,
@@ -864,6 +890,18 @@ fun NavigationDrawerScope.NavItem(
     val context = LocalContext.current
     val (icon, useFont) = rememberNavDrawerItemIcon(library)
     val focused by interactionSource.collectIsFocusedAsState()
+    val expressive = LocalMaterialExpressive.current
+    val moreRotation by
+        animateFloatAsState(
+            targetValue = if (moreExpanded) 180f else 0f,
+            animationSpec =
+                if (expressive) {
+                    expressiveSpatialSpec()
+                } else {
+                    androidx.compose.animation.core.snap()
+                },
+            label = "navMoreRotation",
+        )
     NavigationDrawerItem(
         modifier = modifier,
         selected = false,
@@ -873,7 +911,7 @@ fun NavigationDrawerScope.NavItem(
                 containerColor = containerColor,
             ),
         leadingContent = {
-            val color = navItemColor(selected, focused, drawerOpen)
+            val color = if (expressive) LocalContentColor.current else navItemColor(selected, focused, drawerOpen)
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (useFont) {
                     Text(
@@ -900,6 +938,12 @@ fun NavigationDrawerScope.NavItem(
                     Icon(
                         imageVector = if (moreExpanded) Icons.Default.ArrowDropDown else Icons.Default.KeyboardArrowLeft,
                         contentDescription = null,
+                        modifier =
+                            if (expressive) {
+                                Modifier.graphicsLayer { rotationZ = moreRotation }
+                            } else {
+                                Modifier
+                            },
                     )
                 }
             } else {

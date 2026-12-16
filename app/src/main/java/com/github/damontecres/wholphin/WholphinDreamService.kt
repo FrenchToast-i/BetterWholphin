@@ -4,6 +4,7 @@ import android.service.dreams.DreamService
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,11 +26,14 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.github.damontecres.wholphin.data.RestoredSession
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.services.AccountPreferences
+import com.github.damontecres.wholphin.services.AccountPreferencesService
 import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.ui.CoilConfig
 import com.github.damontecres.wholphin.ui.components.AppScreensaverContent
 import com.github.damontecres.wholphin.ui.launchDefault
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.util.ProvideLocalClock
 import dagger.hilt.android.AndroidEntryPoint
@@ -48,6 +52,9 @@ class WholphinDreamService :
 
     @Inject
     lateinit var screensaverService: ScreensaverService
+
+    @Inject
+    lateinit var accountPreferencesService: AccountPreferencesService
 
     @Inject
     lateinit var preferencesDataStore: DataStore<AppPreferences>
@@ -92,6 +99,7 @@ class WholphinDreamService :
                 setViewTreeSavedStateRegistryOwner(this@WholphinDreamService)
                 setContent {
                     val user by serverRepository.currentUserFlow.collectAsState(null)
+                    val account by accountPreferencesService.current.collectAsState(AccountPreferences.Default)
                     if (user != null) {
                         var prefs by remember { mutableStateOf<AppPreferences?>(null) }
                         LaunchedEffect(Unit) {
@@ -104,7 +112,19 @@ class WholphinDreamService :
                                 debugLogging = false,
                                 enableCache = true,
                             )
-                            WholphinTheme(appThemeColors = prefs.interfacePreferences.appThemeColors) {
+                            // Resolve the profile look the same way the app shell does; glass still
+                            // wins when an account asked for both, and the dream keeps its existing
+                            // non-glass theme choice.
+                            val expressive =
+                                account.liquidGlass != true &&
+                                    (account.materialExpressive ?: prefs.interfacePreferences.materialExpressive)
+                            WholphinTheme(
+                                appThemeColors = prefs.interfacePreferences.appThemeColors,
+                                materialExpressive = expressive,
+                            ) {
+                                CompositionLocalProvider(
+                                    LocalMaterialExpressive provides expressive,
+                                ) {
                                 ProvideLocalClock {
                                     val screensaverPrefs = prefs.interfacePreferences.screensaverPreference
                                     val currentItem by itemFlow.collectAsState(null)
@@ -125,6 +145,7 @@ class WholphinDreamService :
                                             )
                                         }
                                     }
+                                }
                                 }
                             }
                         }

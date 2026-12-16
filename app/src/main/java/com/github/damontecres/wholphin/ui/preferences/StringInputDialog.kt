@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -40,7 +41,10 @@ import com.github.damontecres.wholphin.ui.components.EditTextBox
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
 import com.github.damontecres.wholphin.ui.ifElse
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 
@@ -89,19 +93,29 @@ fun StringInputDialog(
         },
     ) {
         val glass = LocalLiquidGlass.current
+        val expressive = LocalMaterialExpressive.current
+        val panelShape =
+            when {
+                glass -> GlassTokens.panelShape
+                expressive -> ExpressiveTokens.panelShape
+                else -> RoundedCornerShape(8.dp)
+            }
         Box(
             contentAlignment = Alignment.Center,
             modifier =
                 Modifier
                     .padding(16.dp)
                     .width(512.dp)
+                    .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
                     .ifElse(
                         glass,
-                        Modifier.glassDialogSurface(shape = GlassTokens.panelShape),
-                        Modifier.background(
-                            color = MaterialTheme.colorScheme.surfaceColorAtElevation(elevation),
-                            shape = RoundedCornerShape(8.dp),
-                        ),
+                        Modifier.glassDialogSurface(shape = panelShape),
+                        Modifier
+                            .clip(panelShape)
+                            .background(
+                                color = MaterialTheme.colorScheme.surfaceColorAtElevation(elevation),
+                                shape = panelShape,
+                            ),
                     ),
         ) {
             Column(

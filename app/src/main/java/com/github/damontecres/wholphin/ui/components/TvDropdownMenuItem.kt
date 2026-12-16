@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -11,13 +13,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.surfaceColorAtElevation
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 
 @Composable
 fun TvDropdownMenuItem(
@@ -36,15 +43,26 @@ fun TvDropdownMenuItem(
     // transparent rather than each painting an opaque elevation slab inside it. Focus is the same
     // wash of light the bar and the settings cards use.
     val glass = LocalLiquidGlass.current
-    val backgroundColor =
+    val expressive = LocalMaterialExpressive.current
+    val targetBackground =
         when {
             glass -> if (focused) Color.White.copy(alpha = 0.18f) else Color.Transparent
+            expressive && focused -> MaterialTheme.colorScheme.secondaryContainer
+            expressive -> Color.Transparent
             focused -> MaterialTheme.colorScheme.inverseSurface
             else -> MaterialTheme.colorScheme.surfaceColorAtElevation(elevation)
         }
+    val backgroundColor by
+        animateColorAsState(
+            targetValue = targetBackground,
+            animationSpec = if (expressive) expressiveEffectsSpec() else snap(),
+            label = "dropdownItemBackground",
+        )
     val contentColor =
         when {
             glass -> if (focused) Color.White else Color.White.copy(alpha = 0.90f)
+            expressive && focused -> MaterialTheme.colorScheme.onSecondaryContainer
+            expressive -> MaterialTheme.colorScheme.onSurface
             focused -> MaterialTheme.colorScheme.inverseOnSurface
             else -> MaterialTheme.colorScheme.onSurface
         }
@@ -64,7 +82,19 @@ fun TvDropdownMenuItem(
             interactionSource = interactionSource,
             contentPadding = contentPadding,
             modifier =
-                modifier.background(backgroundColor),
+                modifier
+                    .then(
+                        if (expressive) {
+                            Modifier
+                                .expressiveScale(
+                                    interactionSource = interactionSource,
+                                    focusedScale = 1.02f,
+                                    pressedScale = 0.98f,
+                                ).clip(ExpressiveTokens.cardShape)
+                        } else {
+                            Modifier
+                        },
+                    ).background(backgroundColor),
         )
     }
 }

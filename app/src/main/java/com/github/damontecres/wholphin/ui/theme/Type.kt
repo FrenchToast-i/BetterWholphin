@@ -164,3 +164,27 @@ val GlassTypography: Typography =
         labelMedium = AppTypography.labelMedium.forGlass(),
         labelSmall = AppTypography.labelSmall.forGlass(),
     )
+
+/**
+ * Compose Material's type roles in Inter, for dialogs and other Material3 components in glass mode.
+ */
+val GlassMaterialTypography: androidx.compose.material3.Typography =
+    androidx.compose.material3.Typography().let { base ->
+        base.copy(
+            displayLarge = base.displayLarge.copy(fontFamily = InterFamily),
+            displayMedium = base.displayMedium.copy(fontFamily = InterFamily),
+            displaySmall = base.displaySmall.copy(fontFamily = InterFamily),
+            headlineLarge = base.headlineLarge.copy(fontFamily = InterFamily),
+            headlineMedium = base.headlineMedium.copy(fontFamily = InterFamily),
+            headlineSmall = base.headlineSmall.copy(fontFamily = InterFamily),
+            titleLarge = base.titleLarge.copy(fontFamily = InterFamily),
+            titleMedium = base.titleMedium.copy(fontFamily = InterFamily),
+            titleSmall = base.titleSmall.copy(fontFamily = InterFamily),
+            bodyLarge = base.bodyLarge.copy(fontFamily = InterFamily),
+            bodyMedium = base.bodyMedium.copy(fontFamily = InterFamily),
+            bodySmall = base.bodySmall.copy(fontFamily = InterFamily),
+            labelLarge = base.labelLarge.copy(fontFamily = InterFamily),
+            labelMedium = base.labelMedium.copy(fontFamily = InterFamily),
+            labelSmall = base.labelSmall.copy(fontFamily = InterFamily),
+        )
+    }

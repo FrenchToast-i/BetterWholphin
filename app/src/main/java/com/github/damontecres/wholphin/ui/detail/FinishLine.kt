@@ -22,6 +22,7 @@ import com.github.damontecres.wholphin.services.FinishLinePlanner
 import com.github.damontecres.wholphin.services.FinishLineService
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,10 +56,23 @@ fun FinishLine(
     val plan by viewModel.plan.collectAsStateWithLifecycle()
     val current = plan ?: return
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     Text(
         text = finishLineCopy(current),
-        style = if (glass) GlassType.meta else MaterialTheme.typography.labelMedium,
-        color = if (current.overrun) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.72f),
+        style =
+            when {
+                glass -> GlassType.meta
+                expressive -> MaterialTheme.typography.labelLarge
+                else -> MaterialTheme.typography.labelMedium
+            },
+        color =
+            if (current.overrun) {
+                MaterialTheme.colorScheme.tertiary
+            } else if (expressive) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                Color.White.copy(alpha = 0.72f)
+            },
         modifier = modifier.padding(PaddingValues(top = 8.dp, start = 2.dp)),
     )
 }

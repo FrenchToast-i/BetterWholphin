@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.main.settings
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,9 +39,16 @@ import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LatestNextUpService
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.formatDateTime
 import com.github.damontecres.wholphin.ui.launchDefault
+import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
+import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
+import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
+import com.github.damontecres.wholphin.ui.preferences.glassListItemShape
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.toBaseItems
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -199,7 +207,16 @@ fun RemovedNextUpContent(
                                     remember {
                                         { viewModel.remove(item) }
                                     },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (LocalMaterialExpressive.current) {
+                                                Modifier.expressiveAnimateItem(this)
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                             )
                         }
                     }
@@ -216,6 +233,8 @@ fun RemovedListItem(
     onClickRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val expressive = LocalMaterialExpressive.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -241,8 +260,30 @@ fun RemovedListItem(
                     text = formatDateTime(item.datetime),
                 )
             },
-            scale = ListItemDefaults.scale(focusedScale = 1f),
-            modifier = Modifier.weight(1f),
+            colors = glassListItemColors(),
+            shape = glassListItemShape(),
+            scale =
+                if (expressive) {
+                    ListItemDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                } else {
+                    ListItemDefaults.scale(focusedScale = 1f)
+                },
+            glow = glassListItemGlow(),
+            interactionSource = interactionSource,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .then(
+                        if (expressive) {
+                            Modifier.expressiveScale(
+                                interactionSource = interactionSource,
+                                focusedScale = 1.03f,
+                                pressedScale = 0.98f,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
         )
         Button(
             onClick = onClickRemove,

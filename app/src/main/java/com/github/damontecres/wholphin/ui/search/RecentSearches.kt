@@ -33,6 +33,8 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.theme.glassCapsule
 
 /**
@@ -77,7 +79,12 @@ fun RecentSearches(
         Text(
             text = stringResource(R.string.recent_searches),
             style = if (glass) GlassType.sectionLabel else MaterialTheme.typography.labelMedium,
-            color = Color.White.copy(alpha = 0.55f),
+            color =
+                when {
+                    glass -> Color.White.copy(alpha = 0.55f)
+                    LocalMaterialExpressive.current -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> Color.White.copy(alpha = 0.55f)
+                },
             modifier = Modifier.padding(bottom = 10.dp),
         )
         FlowRow(
@@ -125,6 +132,7 @@ private fun RecentSearchChip(
     muted: Boolean = false,
 ) {
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
 
@@ -159,11 +167,44 @@ private fun RecentSearchChip(
                     ClickableSurfaceDefaults.colors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        focusedContainerColor = MaterialTheme.colorScheme.onSurface,
-                        focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                        // Expressive uses the tonal accent focus fill, matching Button:
+                        // clearly brighter than the dim idle chip on every theme. Classic keeps
+                        // the original onSurface / inverseOnSurface pair.
+                        focusedContainerColor =
+                            if (expressive) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        focusedContentColor =
+                            if (expressive) {
+                                MaterialTheme.colorScheme.onSecondary
+                            } else {
+                                MaterialTheme.colorScheme.inverseOnSurface
+                            },
+                        pressedContainerColor =
+                            if (expressive) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        pressedContentColor =
+                            if (expressive) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.inverseOnSurface
+                            },
                     )
                 },
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) 1.06f else 1f),
+            scale =
+                if (expressive) {
+                    // Expressive gets the spring scale below instead of the built-in tween.
+                    ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                } else if (glass) {
+                    ClickableSurfaceDefaults.scale(focusedScale = 1.06f)
+                } else {
+                    ClickableSurfaceDefaults.scale(focusedScale = 1f)
+                },
             glow =
                 ClickableSurfaceDefaults.glow(
                     glow = Glow.None,
@@ -174,7 +215,20 @@ private fun RecentSearchChip(
             // Height only. A `fillMaxSize` surface inside a Box sizes itself to the row's whole
             // width, which turned every chip into a full-width bar; the capsule has to hug its
             // label the way a pill does.
-            modifier = Modifier.fillMaxHeight(),
+            modifier =
+                Modifier
+                    .fillMaxHeight()
+                    .then(
+                        if (expressive) {
+                            Modifier.expressiveScale(
+                                interactionSource = interactionSource,
+                                focusedScale = 1.06f,
+                                pressedScale = 0.95f,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
         ) {
             // A tv Material surface measures its slot at natural size and pins it top-left, so
             // the label centres itself inside the capsule.

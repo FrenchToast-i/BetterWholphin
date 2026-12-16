@@ -25,6 +25,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.skipStringRes
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.PreviewInteractionSource
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import org.jellyfin.sdk.model.api.MediaSegmentType
@@ -37,9 +38,10 @@ fun SkipSegmentButton(
     onLongClick: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
 ) {
+    val expressive = LocalMaterialExpressive.current
     val infiniteTransition = rememberInfiniteTransition("SkipSegmentButton")
     val color by infiniteTransition.animateColor(
-        initialValue = MaterialTheme.colorScheme.onSurface,
+        initialValue = if (expressive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
         targetValue = Color.Transparent,
         animationSpec =
             InfiniteRepeatableSpec(

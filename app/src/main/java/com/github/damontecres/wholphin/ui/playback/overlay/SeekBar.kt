@@ -19,6 +19,8 @@ package com.github.damontecres.wholphin.ui.playback.overlay
  */
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -49,6 +51,8 @@ import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.calculateSeekAccelerationMultiplier
 import com.github.damontecres.wholphin.ui.playback.isDpadLeft
 import com.github.damontecres.wholphin.ui.playback.isDpadRight
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import kotlinx.coroutines.FlowPreview
 import timber.log.Timber
 import kotlin.time.Duration
@@ -206,8 +210,19 @@ private fun SeekBarDisplay(
     val isFocused by interactionSource.collectIsFocusedAsState()
     var leftHandledByRepeat by remember { mutableStateOf(false) }
     var rightHandledByRepeat by remember { mutableStateOf(false) }
+    val expressive = LocalMaterialExpressive.current
     val animatedIndicatorHeight by animateDpAsState(
         targetValue = 6.dp.times((if (isFocused) 2f else 1f)),
+        animationSpec = if (expressive) expressiveSpatialSpec() else spring(),
+        label = "seekBarHeight",
+    )
+    // The knob's focus halo grows on the expressive spatial spring. Read only inside onDraw, so
+    // the spring drives the draw phase instead of recomposing the bar every frame.
+    val knobFocus by animateFloatAsState(
+        // Glass and classic keep their original flat knob; the growing focus halo is Expressive.
+        targetValue = if (isFocused && expressive) 1f else 0f,
+        animationSpec = expressiveSpatialSpec(),
+        label = "seekKnobFocus",
     )
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -313,14 +328,23 @@ private fun SeekBarDisplay(
                     strokeWidth = size.height,
                     cap = StrokeCap.Round,
                 )
+                val knobCenter =
+                    Offset(
+                        x = size.width.times(progress),
+                        y = yOffset,
+                    )
+                val knobRadius = size.height + 2 + 1.5f * knobFocus
+                if (knobFocus > 0f) {
+                    drawCircle(
+                        color = color.copy(alpha = 0.24f * knobFocus),
+                        radius = knobRadius + 6f * knobFocus,
+                        center = knobCenter,
+                    )
+                }
                 drawCircle(
                     color = Color.White,
-                    radius = size.height + 2,
-                    center =
-                        Offset(
-                            x = size.width.times(progress),
-                            y = yOffset,
-                        ),
+                    radius = knobRadius,
+                    center = knobCenter,
                 )
             },
         )

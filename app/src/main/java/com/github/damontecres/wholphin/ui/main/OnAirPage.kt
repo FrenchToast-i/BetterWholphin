@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.main
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,7 +75,10 @@ import com.github.damontecres.wholphin.ui.seasonEpisode
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -370,25 +374,64 @@ private fun ChannelCard(
     val context = LocalContext.current
     val item = program?.let { channel.itemFor(it.entry.id)?.item }
     val title = item?.let { nowTitle(it) } ?: stringResource(R.string.on_air_loading_program)
+    val expressive = LocalMaterialExpressive.current
+    val scheme = MaterialTheme.colorScheme
+    val cardShape = if (expressive) ExpressiveTokens.panelShape else RoundedCornerShape(18.dp)
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         modifier =
             modifier
                 .fillMaxWidth()
-                .onFocusChanged { if (it.isFocused) onFocus() },
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(18.dp)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+                .then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.04f,
+                            pressedScale = 0.98f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).onFocusChanged { if (it.isFocused) onFocus() },
+        shape = ClickableSurfaceDefaults.shape(cardShape),
+        scale = ClickableSurfaceDefaults.scale(if (expressive) 1f else 1.03f, 1f, if (expressive) 0.98f else 1f),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = Color.White.copy(alpha = if (selected) 0.15f else 0.055f),
-                contentColor = Color.White,
-                focusedContainerColor = Color.White.copy(alpha = 0.22f),
-                focusedContentColor = Color.White,
+                containerColor =
+                    if (expressive) {
+                        if (selected) scheme.secondaryContainer else scheme.surfaceVariant
+                    } else {
+                        Color.White.copy(alpha = if (selected) 0.15f else 0.055f)
+                    },
+                contentColor = if (expressive) (if (selected) scheme.onSecondaryContainer else scheme.onSurface) else Color.White,
+                focusedContainerColor =
+                    if (expressive) {
+                        scheme.secondary
+                    } else {
+                        Color.White.copy(alpha = 0.22f)
+                    },
+                focusedContentColor = if (expressive) scheme.onSecondary else Color.White,
             ),
         border =
             ClickableSurfaceDefaults.border(
-                border = channelBorder(if (selected) 0.32f else 0.08f),
-                focusedBorder = channelBorder(0.40f),
+                border =
+                    channelBorder(
+                        if (selected) 0.32f else 0.08f,
+                        cardShape,
+                        if (expressive) {
+                            if (selected) scheme.primary else scheme.borderVariant
+                        } else {
+                            Color.White.copy(alpha = if (selected) 0.32f else 0.08f)
+                        },
+                    ),
+                focusedBorder =
+                    channelBorder(
+                        0.40f,
+                        cardShape,
+                        if (expressive) scheme.primary else Color.White.copy(alpha = 0.40f),
+                    ),
             ),
     ) {
         Column(
@@ -410,16 +453,16 @@ private fun ChannelCard(
                 )
                 Text(
                     text = channelTitle(channel),
-                    style = GlassType.settingsTitle,
-                    color = Color.White,
+                    style = if (expressive) MaterialTheme.typography.titleSmall else GlassType.settingsTitle,
+                    color = androidx.tv.material3.LocalContentColor.current,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Text(
                 text = title,
-                style = GlassType.meta,
-                color = Color.White.copy(alpha = 0.72f),
+                style = if (expressive) MaterialTheme.typography.bodyMedium else GlassType.meta,
+                color = androidx.tv.material3.LocalContentColor.current.copy(alpha = 0.72f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -431,8 +474,8 @@ private fun ChannelCard(
                 Text(
                     text =
                         "${formatClock(context, program.startMs)} – ${formatClock(context, program.endMs)}",
-                    style = GlassType.settingsSummary,
-                    color = Color.White.copy(alpha = 0.52f),
+                    style = if (expressive) MaterialTheme.typography.bodySmall else GlassType.settingsSummary,
+                    color = androidx.tv.material3.LocalContentColor.current.copy(alpha = 0.62f),
                     maxLines = 1,
                 )
             }
@@ -457,9 +500,19 @@ private fun HeroPanel(
     val backdropUrl = imageUrlService.rememberImageUrl(item, org.jellyfin.sdk.model.api.ImageType.BACKDROP)
     val join = tune ?: current
     val joinItem = join?.let { channel.itemFor(it.entry.id)?.item }
+    val expressive = LocalMaterialExpressive.current
+    val scheme = MaterialTheme.colorScheme
+    val ink = if (expressive) scheme.onSurface else Color.White
+    val inkDim = if (expressive) scheme.onSurfaceVariant else Color.White.copy(alpha = 0.78f)
+    val heroModifier =
+        if (expressive) {
+            modifier.clip(ExpressiveTokens.panelShape).background(scheme.surface, ExpressiveTokens.panelShape)
+        } else {
+            modifier
+        }
 
     GlassPanel(
-        modifier = modifier,
+        modifier = heroModifier,
         tint = GlassTokens.heroTint,
         scrim = 0.8f,
         chromaticAberration = false,
@@ -477,11 +530,19 @@ private fun HeroPanel(
                 Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.42f to Color.Black.copy(alpha = 0.20f),
-                            1f to Color.Black.copy(alpha = 0.90f),
-                        ),
+                        if (expressive) {
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.42f to scheme.surface.copy(alpha = 0.35f),
+                                1f to scheme.surface,
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.42f to Color.Black.copy(alpha = 0.20f),
+                                1f to Color.Black.copy(alpha = 0.90f),
+                            )
+                        },
                     ),
         )
         if (item == null || join == null || joinItem == null) {
@@ -491,8 +552,8 @@ private fun HeroPanel(
             ) {
                 Text(
                     text = stringResource(R.string.on_air_loading_program),
-                    style = GlassType.sectionTitle,
-                    color = Color.White,
+                    style = if (expressive) MaterialTheme.typography.headlineSmall else GlassType.sectionTitle,
+                    color = ink,
                 )
             }
         } else {
@@ -517,20 +578,20 @@ private fun HeroPanel(
                     ) {
                         Text(
                             text = stringResource(R.string.on_air_badge).uppercase(),
-                            style = GlassType.posterBadge,
+                            style = if (expressive) MaterialTheme.typography.labelSmall else GlassType.posterBadge,
                             color = Color.White,
                         )
                     }
                     Text(
                         text = channelTitle(channel),
-                        style = GlassType.chip,
-                        color = Color.White.copy(alpha = 0.78f),
+                        style = if (expressive) MaterialTheme.typography.labelLarge else GlassType.chip,
+                        color = if (expressive) scheme.onSurfaceVariant else Color.White.copy(alpha = 0.78f),
                     )
                 }
                 Text(
                     text = item.title.orEmpty(),
-                    style = GlassType.pageTitle,
-                    color = Color.White,
+                    style = if (expressive) MaterialTheme.typography.headlineMedium else GlassType.pageTitle,
+                    color = ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -543,8 +604,8 @@ private fun HeroPanel(
                 subtitle?.takeIf { it.isNotBlank() }?.let {
                     Text(
                         text = it,
-                        style = GlassType.meta,
-                        color = Color.White.copy(alpha = 0.82f),
+                        style = if (expressive) MaterialTheme.typography.bodyMedium else GlassType.meta,
+                        color = inkDim,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -552,8 +613,8 @@ private fun HeroPanel(
                 item.data.overview?.takeIf { it.isNotBlank() }?.let {
                     Text(
                         text = it,
-                        style = GlassType.settingsSummary,
-                        color = Color.White.copy(alpha = 0.72f),
+                        style = if (expressive) MaterialTheme.typography.bodyMedium else GlassType.settingsSummary,
+                        color = inkDim,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -570,8 +631,8 @@ private fun HeroPanel(
                     Text(
                         text =
                             startedLabel(context, current, nowMs),
-                        style = GlassType.settingsSummary,
-                        color = Color.White.copy(alpha = 0.72f),
+                        style = if (expressive) MaterialTheme.typography.bodyMedium else GlassType.settingsSummary,
+                        color = inkDim,
                         maxLines = 1,
                     )
                 }
@@ -595,7 +656,7 @@ private fun HeroPanel(
                         Spacer(Modifier.width(9.dp))
                         Text(
                             text = stringResource(R.string.on_air_tune_in),
-                            style = GlassType.button,
+                            style = if (expressive) MaterialTheme.typography.labelLarge else GlassType.button,
                         )
                     }
                     Button(
@@ -613,20 +674,21 @@ private fun HeroPanel(
                         Spacer(Modifier.width(9.dp))
                         Text(
                             text = stringResource(R.string.liquid_glass_details),
-                            style = GlassType.button,
+                            style = if (expressive) MaterialTheme.typography.labelLarge else GlassType.button,
                         )
                     }
                 }
                 val upcoming = programs.drop(1).take(2)
                 if (upcoming.isNotEmpty()) {
+                    val rowInk = androidx.tv.material3.LocalContentColor.current
                     Column(
                         verticalArrangement = Arrangement.spacedBy(1.dp),
                         modifier = Modifier.padding(top = 3.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.on_air_up_next).uppercase(),
-                            style = GlassType.sectionLabel,
-                            color = Color.White.copy(alpha = 0.50f),
+                            style = if (expressive) MaterialTheme.typography.labelSmall else GlassType.sectionLabel,
+                            color = rowInk.copy(alpha = 0.55f),
                         )
                         upcoming.forEach { next ->
                             val nextItem = channel.itemFor(next.entry.id)?.item
@@ -636,8 +698,8 @@ private fun HeroPanel(
                                         formatClock(context, next.startMs),
                                         nextItem?.let { nowTitle(it) },
                                     ).joinToString(" · "),
-                                style = GlassType.settingsSummary,
-                                color = Color.White.copy(alpha = 0.68f),
+                                style = if (expressive) MaterialTheme.typography.bodyMedium else GlassType.settingsSummary,
+                                color = rowInk.copy(alpha = if (expressive) 0.78f else 0.68f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -649,11 +711,14 @@ private fun HeroPanel(
     }
 }
 
-private fun channelBorder(alpha: Float) =
-    androidx.tv.material3.Border(
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = alpha)),
-        shape = RoundedCornerShape(18.dp),
-    )
+private fun channelBorder(
+    alpha: Float,
+    shape: RoundedCornerShape = RoundedCornerShape(18.dp),
+    color: Color = Color.White.copy(alpha = alpha),
+) = androidx.tv.material3.Border(
+    border = androidx.compose.foundation.BorderStroke(1.dp, color),
+    shape = shape,
+)
 
 @Composable
 private fun OnAirMessage(
@@ -667,8 +732,21 @@ private fun OnAirMessage(
         contentAlignment = Alignment.Center,
         modifier = modifier.fillMaxSize(),
     ) {
+        val expressive = LocalMaterialExpressive.current
+        val scheme = MaterialTheme.colorScheme
         GlassPanel(
-            modifier = Modifier.width(520.dp),
+            modifier =
+                Modifier
+                    .width(520.dp)
+                    .then(
+                        if (expressive) {
+                            Modifier
+                                .clip(ExpressiveTokens.panelShape)
+                                .background(scheme.surfaceVariant, ExpressiveTokens.panelShape)
+                        } else {
+                            Modifier
+                        },
+                    ),
             scrim = 0.4f,
             chromaticAberration = false,
         ) {
@@ -679,13 +757,13 @@ private fun OnAirMessage(
             ) {
                 Text(
                     text = title,
-                    style = GlassType.sectionTitle,
-                    color = Color.White,
+                    style = if (expressive) MaterialTheme.typography.headlineSmall else GlassType.sectionTitle,
+                    color = if (expressive) scheme.onSurface else Color.White,
                 )
                 Text(
                     text = body,
-                    style = GlassType.settingsSummary,
-                    color = Color.White.copy(alpha = 0.72f),
+                    style = if (expressive) MaterialTheme.typography.bodyMedium else GlassType.settingsSummary,
+                    color = if (expressive) scheme.onSurfaceVariant else Color.White.copy(alpha = 0.72f),
                 )
                 Spacer(Modifier.height(4.dp))
                 Button(
@@ -695,7 +773,10 @@ private fun OnAirMessage(
                     contentHeight = 40.dp,
                     contentPadding = PaddingValues(horizontal = 22.dp),
                 ) {
-                    Text(text = action, style = GlassType.button)
+                    Text(
+                        text = action,
+                        style = if (expressive) MaterialTheme.typography.labelLarge else GlassType.button,
+                    )
                 }
             }
         }
@@ -708,19 +789,32 @@ private fun OnAirProgress(
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     Box(
         modifier =
             modifier
-                .height(4.dp)
+                .height(if (expressive) 6.dp else 4.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.18f)),
+                .background(
+                    if (expressive) {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                    } else {
+                        Color.White.copy(alpha = 0.18f)
+                    },
+                ),
     ) {
         Box(
             modifier =
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(progress.coerceIn(0f, 1f))
-                    .background(if (glass) Color.White else MaterialTheme.colorScheme.border),
+                    .background(
+                        when {
+                            glass -> Color.White
+                            expressive -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.border
+                        },
+                    ),
         )
     }
 }

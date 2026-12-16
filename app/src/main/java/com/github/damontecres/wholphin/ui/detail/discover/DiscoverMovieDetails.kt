@@ -1,5 +1,10 @@
 package com.github.damontecres.wholphin.ui.detail.discover
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -201,6 +206,7 @@ fun DiscoverMovieDetailsContent(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val expressive = LocalMaterialExpressive.current
     var position by rememberInt(0)
     val focusRequesters = remember { List(RECOMMENDED_ROW + 1) { FocusRequester() } }
 
@@ -211,7 +217,7 @@ fun DiscoverMovieDetailsContent(
     Box(modifier = modifier) {
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(horizontal = 32.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = if (expressive) 16.dp else 32.dp, vertical = 8.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             item {
@@ -219,8 +225,17 @@ fun DiscoverMovieDetailsContent(
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                     modifier =
                         Modifier
-                            .fillMaxWidth()
-                            .bringIntoViewRequester(bringIntoViewRequester),
+                            .fillMaxWidth(if (expressive) 0.72f else 1f)
+                            .then(
+                                if (expressive) {
+                                    Modifier
+                                        .clip(ExpressiveTokens.panelShape)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+                                        .padding(horizontal = 20.dp, vertical = 18.dp)
+                                } else {
+                                    Modifier
+                                },
+                            ).bringIntoViewRequester(bringIntoViewRequester),
                 ) {
                     DiscoverMovieDetailsHeader(
                         preferences = preferences,
@@ -232,7 +247,10 @@ fun DiscoverMovieDetailsContent(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(top = HeaderUtils.topPadding, bottom = 16.dp),
+                                .padding(
+                                    top = if (expressive) 0.dp else HeaderUtils.topPadding,
+                                    bottom = if (expressive) 8.dp else 16.dp,
+                                ),
                     )
                     ExpandableDiscoverButtons(
                         availableTextRes = R.string.play,
@@ -258,7 +276,7 @@ fun DiscoverMovieDetailsContent(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 16.dp)
+                                .padding(bottom = if (expressive) 0.dp else 16.dp)
                                 .focusRequester(focusRequesters[HEADER_ROW]),
                     )
                 }

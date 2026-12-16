@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.detail.livetv
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -13,6 +14,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 
 /**
  * The schedule's own surface.
@@ -87,6 +90,20 @@ internal fun Modifier.guideSlate(shape: Shape = GuideSlate.shape): Modifier =
         .clip(shape)
         .background(Brush.verticalGradient(listOf(GuideSlate.top, GuideSlate.bottom)))
         .border(1.dp, GuideSlate.edge, shape)
+
+/**
+ * The Material 3 Expressive guide board: a large-radius tonal sheet instead of the glass slate
+ * or the flat black reference grid. Colours come from the active Material theme so the board
+ * follows every palette, and the edge is the theme outline instead of a painted highlight.
+ */
+@Composable
+internal fun Modifier.expressiveGuideBoard(shape: Shape = ExpressiveTokens.panelShape): Modifier {
+    val scheme = MaterialTheme.colorScheme
+    return this
+        .clip(shape)
+        .background(scheme.surface)
+        .border(1.dp, scheme.borderVariant, shape)
+}
 
 /** A hairline under a measured box, used by the ruler and the channel column. */
 internal fun Modifier.bottomHairline(color: Color = GuideSlate.hairline): Modifier =

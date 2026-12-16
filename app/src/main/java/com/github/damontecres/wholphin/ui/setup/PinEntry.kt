@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.setup
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +37,9 @@ import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.playback.isEnterKey
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 
 @Composable
 fun PinEntry(
@@ -202,13 +205,24 @@ fun PinEntryDots(
     count: Int,
     modifier: Modifier = Modifier,
 ) {
+    val expressive = LocalMaterialExpressive.current
     Row(
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (expressive) 4.dp else 2.dp),
         modifier =
             modifier
                 .defaultMinSize(minWidth = 180.dp, minHeight = 40.dp)
-                .background(
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                .then(
+                    if (expressive) {
+                        Modifier.animateContentSize(animationSpec = expressiveSpatialSpec())
+                    } else {
+                        Modifier
+                    },
+                ).background(
+                    if (expressive) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
+                    },
                     shape = CircleShape,
                 ).padding(vertical = 16.dp),
     ) {
@@ -218,8 +232,13 @@ fun PinEntryDots(
                     Modifier
                         .padding(horizontal = 8.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 1f))
-                        .size(8.dp),
+                        .background(
+                            if (expressive) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 1f)
+                            },
+                        ).size(if (expressive) 10.dp else 8.dp),
             )
         }
     }

@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.main.settings
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,13 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.services.SuggestionsWorker
 import com.github.damontecres.wholphin.ui.ifElse
+import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
+import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
+import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
+import com.github.damontecres.wholphin.ui.preferences.glassListItemShape
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import org.jellyfin.sdk.model.api.CollectionType
 
@@ -39,6 +47,8 @@ fun HomeLibraryRowTypeList(
                     .focusRestorer(firstFocus),
         ) {
             itemsIndexed(items) { index, rowType ->
+                val interactionSource = remember { MutableInteractionSource() }
+                val expressive = LocalMaterialExpressive.current
                 ListItem(
                     selected = false,
                     headlineContent = {
@@ -47,10 +57,26 @@ fun HomeLibraryRowTypeList(
                         )
                     },
                     onClick = { onClick.invoke(rowType) },
+                    colors = glassListItemColors(),
+                    shape = glassListItemShape(),
+                    scale = glassListItemScale(),
+                    glow = glassListItemGlow(),
+                    interactionSource = interactionSource,
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .ifElse(index == 0, Modifier.focusRequester(firstFocus)),
+                            .ifElse(index == 0, Modifier.focusRequester(firstFocus))
+                            .then(
+                                if (expressive) {
+                                    Modifier.expressiveScale(
+                                        interactionSource = interactionSource,
+                                        focusedScale = 1.03f,
+                                        pressedScale = 0.98f,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ).expressiveAnimateItem(this),
                 )
             }
         }

@@ -17,6 +17,7 @@ import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 
@@ -32,7 +33,11 @@ fun WatchedIcon(
         modifier =
             modifier
                 .background(WatchedIconBackground(), shape = CircleShape)
-                .border(.5.dp, Color.Black, CircleShape)
+                .border(
+                    .5.dp,
+                    if (LocalMaterialExpressive.current) MaterialTheme.colorScheme.primary else Color.Black,
+                    CircleShape,
+                )
                 .padding(padding),
     )
 }
@@ -43,6 +48,7 @@ fun WatchedIconBackground(): Color {
     // not a fill: used as one it produced a white disc. The badge takes the material's white
     // instead, and its tick goes dark (below).
     if (LocalLiquidGlass.current) return Color.White
+    if (LocalMaterialExpressive.current) return MaterialTheme.colorScheme.primary
     return when (LocalTheme.current) {
         AppThemeColors.UNRECOGNIZED,
         AppThemeColors.PURPLE,
@@ -66,6 +72,7 @@ fun WatchedIconColor(): Color {
     // White-on-white was invisible: a watched poster grew a blank dot instead of a tick. The
     // white disc with dark glyph is the same signal as a selected bar pill.
     if (LocalLiquidGlass.current) return Color.Black
+    if (LocalMaterialExpressive.current) return MaterialTheme.colorScheme.onPrimary
     return when (LocalTheme.current) {
         AppThemeColors.UNRECOGNIZED,
         AppThemeColors.PURPLE,

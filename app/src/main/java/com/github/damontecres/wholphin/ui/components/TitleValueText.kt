@@ -16,6 +16,11 @@
 
 package com.github.damontecres.wholphin.ui.components
 
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -93,19 +98,38 @@ private fun MaybeClickColumn(
                 if (isFocused) playOnClickSound(context)
             }
         }
-        val bgColor =
-            if (isFocused) {
-                MaterialTheme.colorScheme.onPrimary.copy(alpha = .75f)
-            } else {
-                Color.Unspecified
-            }
+        val expressive = LocalMaterialExpressive.current
+        val bgColor by
+            animateColorAsState(
+                targetValue =
+                    if (isFocused) {
+                        if (expressive) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onPrimary.copy(alpha = .75f)
+                        }
+                    } else {
+                        Color.Unspecified
+                    },
+                animationSpec = if (expressive) expressiveEffectsSpec() else androidx.compose.animation.core.snap(),
+                label = "titleValueFocus",
+            )
 
         Column(
             content = content,
             modifier =
                 modifier
-                    .background(bgColor, shape = RoundedCornerShape(4.dp))
-                    .ifElse(isFocused, Modifier.scale(1.1f))
+                    .then(
+                        if (expressive) {
+                            Modifier.expressiveScale(
+                                interactionSource = interactionSource,
+                                focusedScale = 1.08f,
+                                pressedScale = 0.97f,
+                            )
+                        } else {
+                            Modifier.ifElse(isFocused, Modifier.scale(1.1f))
+                        },
+                    ).background(bgColor, shape = if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(4.dp))
                     .combinedClickable(
                         enabled = true,
                         interactionSource = interactionSource,

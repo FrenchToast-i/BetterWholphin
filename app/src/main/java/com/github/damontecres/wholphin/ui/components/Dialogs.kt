@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.HorizontalDivider
@@ -72,9 +71,12 @@ import com.github.damontecres.wholphin.ui.formatBitrate
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.playback.SimpleMediaStream
 import com.github.damontecres.wholphin.ui.roundMinutes
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -243,7 +245,15 @@ fun DialogPopup(
             properties = properties,
         ) {
             val glass = LocalLiquidGlass.current
-            val shape = if (glass) GlassTokens.panelShape else RoundedCornerShape(28.dp)
+            val expressive = LocalMaterialExpressive.current
+            val shape =
+                if (glass) {
+                    GlassTokens.panelShape
+                } else if (expressive) {
+                    ExpressiveTokens.panelShape
+                } else {
+                    androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+                }
             DialogPopupContent(
                 title = title,
                 dialogItems = dialogItems,
@@ -266,7 +276,8 @@ fun DialogPopup(
                                 waiting = false
                             }
                             false
-                        }.glassDialogSurface(shape = shape, classicElevation = elevation)
+                        }.then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
+                        .glassDialogSurface(shape = shape, classicElevation = elevation)
                         .padding(PaddingValues(if (glass) 20.dp else 24.dp)),
             )
         }
@@ -387,7 +398,15 @@ fun ScrollableDialog(
     val columnState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val glass = LocalLiquidGlass.current
-    val shape = if (glass) GlassTokens.panelShape else RoundedCornerShape(8.dp)
+    val expressive = LocalMaterialExpressive.current
+    val shape =
+        if (glass) {
+            GlassTokens.panelShape
+        } else if (expressive) {
+            ExpressiveTokens.panelShape
+        } else {
+            androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+        }
 
     fun scroll(reverse: Boolean = false) {
         scope.launch(ExceptionHandler()) {
@@ -414,6 +433,7 @@ fun ScrollableDialog(
                         .width(width)
                         .heightIn(max = maxHeight)
                         .focusable()
+                        .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
                         .glassDialogSurface(shape = shape, classicElevation = 3.dp)
                         .onKeyEvent {
                             if (it.type == KeyEventType.KeyUp) {
@@ -445,13 +465,24 @@ fun BasicDialog(
     content: @Composable () -> Unit,
 ) {
     val glass = LocalLiquidGlass.current
-    val shape = if (glass) GlassTokens.panelShape else RoundedCornerShape(8.dp)
+    val expressive = LocalMaterialExpressive.current
+    val shape =
+        if (glass) {
+            GlassTokens.panelShape
+        } else if (expressive) {
+            ExpressiveTokens.panelShape
+        } else {
+            androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+        }
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = properties,
     ) {
         Box(
-            modifier = Modifier.glassDialogSurface(shape = shape, classicElevation = elevation),
+            modifier =
+                Modifier
+                    .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
+                    .glassDialogSurface(shape = shape, classicElevation = elevation),
         ) {
             // A dialog is its own window with no page surface to inherit an ink from, so the
             // theme's dark `onSurface` would paint every unstyled label dark-on-dark over the

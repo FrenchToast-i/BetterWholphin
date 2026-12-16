@@ -33,6 +33,10 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.enableMarquee
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.api.ImageType
 
@@ -141,9 +145,11 @@ fun SeasonCard(
     // Do not use `by` here, this way we are Defer reads and recompositions to only when modifier calculates
     val spaceBetween =
         animateDpAsState(
-            if (focused) spaceBetweenFocused else spaceBetweenUnfocused,
+            targetValue = if (focused) spaceBetweenFocused else spaceBetweenUnfocused,
+            animationSpec = expressiveSpatialSpec(),
             label = "spaceBetween",
         )
+    val expressive = LocalMaterialExpressive.current
 
     val focusedAfterDelay by rememberFocusedAfterDelay(interactionSource)
     val aspectRationToUse = aspectRatio.coerceAtLeast(AspectRatios.MIN)
@@ -158,10 +164,30 @@ fun SeasonCard(
             modifier =
                 Modifier
                     .size(imageWidth, imageHeight)
-                    .aspectRatio(aspectRationToUse),
+                    .aspectRatio(aspectRationToUse)
+                    .then(
+                        if (expressive) {
+                            Modifier.expressiveScale(
+                                interactionSource = interactionSource,
+                                focusedScale = ExpressiveTokens.cardFocusScale,
+                                pressedScale = ExpressiveTokens.pressScale,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
             onClick = onClick,
             onLongClick = onLongClick,
             interactionSource = interactionSource,
+            shape = if (expressive) glassCardShape() else CardDefaults.shape(),
+            border = if (expressive) glassCardBorder() else CardDefaults.border(),
+            glow = if (expressive) glassCardGlow() else CardDefaults.glow(),
+            scale =
+                if (expressive) {
+                    CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                } else {
+                    CardDefaults.scale()
+                },
             colors =
                 CardDefaults.colors(
                     containerColor = Color.Transparent,

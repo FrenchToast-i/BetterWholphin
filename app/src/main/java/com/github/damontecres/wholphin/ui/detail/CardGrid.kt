@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.detail
 
 import android.view.KeyEvent
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,7 +79,12 @@ import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.playback.isBackwardButton
 import com.github.damontecres.wholphin.ui.playback.isForwardButton
 import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.theme.glassCapsule
 import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.theme.GlassType
@@ -559,6 +565,7 @@ fun AlphabetButtons(
         return
     }
 
+    val expressive = LocalMaterialExpressive.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
@@ -605,12 +612,22 @@ fun AlphabetButtons(
 
             val isCurrentLetter = letters[index] == currentLetter
             // Apply alpha to individual items, but keep selected letter fully visible when picker is unfocused
-            val itemAlpha =
-                when {
-                    isCurrentLetter && !alphabetPickerFocused -> 1f
-                    alphabetPickerFocused -> .85f
-                    else -> .25f
-                }
+            val itemAlpha by
+                animateFloatAsState(
+                    targetValue =
+                        when {
+                            isCurrentLetter && !alphabetPickerFocused -> 1f
+                            alphabetPickerFocused -> .85f
+                            else -> .25f
+                        },
+                    animationSpec =
+                        if (expressive) {
+                            expressiveEffectsSpec()
+                        } else {
+                            androidx.compose.animation.core.snap()
+                        },
+                    label = "alphabetItemAlpha",
+                )
 
             // Only show circle background for the current letter (or when focused)
             // Wrap in Box with clipping to prevent focus indicator from overflowing
@@ -625,14 +642,50 @@ fun AlphabetButtons(
                     modifier =
                         Modifier
                             .size(letterButtonSize)
-                            .focusRequester(focusRequesters[index]),
+                            .then(
+                                if (expressive) {
+                                    Modifier.expressiveScale(
+                                        interactionSource = interactionSource,
+                                        focusedScale = 1.12f,
+                                        pressedScale = 0.94f,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ).focusRequester(focusRequesters[index]),
                     contentPadding = PaddingValues(0.dp), // No padding to maximize text space
                     interactionSource = interactionSource,
+                    scale =
+                        if (expressive) {
+                            // The spring scale below replaces the TV button's built-in tween.
+                            ButtonDefaults.scale(1f, 1f, 1f, 1f, 1f)
+                        } else {
+                            ButtonDefaults.scale()
+                        },
                     onClick = {
                         letterClicked.invoke(letters[index])
                     },
                     colors =
-                        if (isCurrentLetter || focused) {
+                        if (expressive) {
+                            ButtonDefaults.colors(
+                                containerColor =
+                                    if (isCurrentLetter) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                contentColor =
+                                    if (isCurrentLetter) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                                focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+                                pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                pressedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        } else if (isCurrentLetter || focused) {
                             // Use default button colors for current letter or focused
                             ButtonDefaults.colors()
                         } else {
@@ -647,11 +700,15 @@ fun AlphabetButtons(
                 ) {
                     // Use border color for selected letter when focused, tertiary for unfocused-selected
                     val color =
-                        when {
-                            isCurrentLetter && focused -> MaterialTheme.colorScheme.border
-                            isCurrentLetter -> MaterialTheme.colorScheme.tertiary
-                            focused -> LocalContentColor.current
-                            else -> MaterialTheme.colorScheme.onSurface
+                        if (expressive) {
+                            LocalContentColor.current
+                        } else {
+                            when {
+                                isCurrentLetter && focused -> MaterialTheme.colorScheme.border
+                                isCurrentLetter -> MaterialTheme.colorScheme.tertiary
+                                focused -> LocalContentColor.current
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
                         }
                     Text(
                         text = letters[index].toString(),
@@ -789,30 +846,46 @@ private fun GlassAlphabetRail(
 @Composable
 private fun EmptyGridMessage(modifier: Modifier = Modifier) {
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     Box(
         modifier =
             modifier
                 .then(
-                    if (glass) {
-                        // Not a content pane: this is the only copy on an otherwise empty page,
-                        // so it takes a fixed smoke rather than the artwork ramp. The ramp leaves
-                        // a mostly clear pill over a bright frame, and white type on it — the
-                        // exact failure the smoke exists to prevent.
-                        Modifier.glassSurface(
-                            shape = RoundedCornerShape(24.dp),
-                            tint = GlassTokens.emptyStateTint,
-                            scrim = 1f,
-                        )
-                    } else {
-                        Modifier
+                    when {
+                        glass ->
+                            // Not a content pane: this is the only copy on an otherwise empty page,
+                            // so it takes a fixed smoke rather than the artwork ramp. The ramp leaves
+                            // a mostly clear pill over a bright frame, and white type on it — the
+                            // exact failure the smoke exists to prevent.
+                            Modifier.glassSurface(
+                                shape = RoundedCornerShape(24.dp),
+                                tint = GlassTokens.emptyStateTint,
+                                scrim = 1f,
+                            )
+                        expressive ->
+                            Modifier
+                                .expressiveEnter(fromScale = 0.94f)
+                                .clip(ExpressiveTokens.panelShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+                        else -> Modifier
                     },
                 ).padding(horizontal = 30.dp, vertical = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = stringResource(R.string.no_results),
-            style = if (glass) GlassType.rowTitle else MaterialTheme.typography.titleLarge,
-            color = if (glass) Color.White.copy(alpha = 0.92f) else MaterialTheme.colorScheme.onSurface,
+            style =
+                when {
+                    glass -> GlassType.rowTitle
+                    expressive -> MaterialTheme.typography.headlineSmall
+                    else -> MaterialTheme.typography.titleLarge
+                },
+            color =
+                when {
+                    glass -> Color.White.copy(alpha = 0.92f)
+                    expressive -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
             textAlign = TextAlign.Center,
         )
     }

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ChosenStreams
 import com.github.damontecres.wholphin.data.ExtrasItem
@@ -64,7 +65,10 @@ import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.logTab
 import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
 import com.github.damontecres.wholphin.ui.rememberInt
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.util.StringStringProvider
 import com.github.damontecres.wholphin.ui.util.rememberDelayedNestedScroll
@@ -116,7 +120,13 @@ fun SeriesOverviewContent(
         (episodes as? EpisodeList.Success)?.episodes?.getOrNull(position.episodeRowIndex)
     var pageHasFocus by remember { mutableStateOf(false) }
     var cardRowHasFocus by remember { mutableStateOf(false) }
-    val dimming by animateFloatAsState(if (pageHasFocus && !cardRowHasFocus) .4f else 1f)
+    val expressive = LocalMaterialExpressive.current
+    val dimming by
+        animateFloatAsState(
+            targetValue = if (pageHasFocus && !cardRowHasFocus) .4f else 1f,
+            animationSpec = if (expressive) expressiveEffectsSpec() else androidx.compose.animation.core.spring(),
+            label = "pageDimming",
+        )
 
     val scrollState = rememberScrollState()
     val scrollConnection = rememberDelayedNestedScroll()
@@ -318,12 +328,20 @@ fun SeriesOverviewContent(
                                                 // A black backing is invisible against the classic
                                                 // page and a black brick over artwork: glass mode
                                                 // lets the dimming alone carry the unfocused cards.
-                                                if (episodeIndex != position.episodeRowIndex && !LocalLiquidGlass.current) {
-                                                    Color.Black
-                                                } else {
-                                                    Color.Transparent
+                                                // Expressive uses a tonal card backing instead.
+                                                when {
+                                                    LocalLiquidGlass.current -> Color.Transparent
+                                                    episodeIndex == position.episodeRowIndex -> Color.Transparent
+                                                    LocalMaterialExpressive.current ->
+                                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                                    else -> Color.Black
                                                 },
-                                                shape = RoundedCornerShape(8.dp),
+                                                shape =
+                                                    if (LocalMaterialExpressive.current) {
+                                                        ExpressiveTokens.cardShape
+                                                    } else {
+                                                        RoundedCornerShape(8.dp)
+                                                    },
                                             ).graphicsLayer {
                                                 alpha =
                                                     if (episodeIndex != position.episodeRowIndex) {
@@ -363,8 +381,8 @@ fun SeriesOverviewContent(
 
             AnimatedVisibility(
                 visible = peopleInEpisode.isNotEmpty(),
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = if (expressive) fadeIn(animationSpec = expressiveEffectsSpec()) else fadeIn(),
+                exit = if (expressive) fadeOut(animationSpec = expressiveEffectsSpec()) else fadeOut(),
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -396,8 +414,8 @@ fun SeriesOverviewContent(
             }
             AnimatedVisibility(
                 visible = seasonExtras.isNotEmpty(),
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = if (expressive) fadeIn(animationSpec = expressiveEffectsSpec()) else fadeIn(),
+                exit = if (expressive) fadeOut(animationSpec = expressiveEffectsSpec()) else fadeOut(),
             ) {
                 ExtrasRow(
                     extras = seasonExtras,

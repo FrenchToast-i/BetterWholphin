@@ -1,5 +1,10 @@
 package com.github.damontecres.wholphin.ui.detail.music
 
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -79,23 +84,42 @@ internal fun LyricsContent(
     val waiting = remember(lines, current, sheetPosition) { WordHighlight.waitingShares(lines, current, sheetPosition) }
     val lineHeight = 62.dp
     val anchor = remember(lines, current) { lyricAnchor(lines, current, lineHeight) }
+    val expressive = LocalMaterialExpressive.current
 
     BoxWithConstraints(
         modifier =
             modifier
                 .clipToBounds()
-                .then(if (glass) Modifier else Modifier.background(Color.Black.copy(alpha = 0.22f))),
+                .then(
+                    if (glass) {
+                        Modifier
+                    } else {
+                        Modifier.background(
+                            if (expressive) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            } else {
+                                Color.Black.copy(alpha = 0.22f)
+                            },
+                        )
+                    },
+                ),
     ) {
         val paneHeight = maxHeight
         val centre = (paneHeight - lineHeight).value / 2f
         // One suspension per line change, not a layout per frame: the sheet glides to the next
         // line and rests, which is how a singer's eye wants it.
         val origin = remember { Animatable(0f) }
+        val scrollSpec =
+            if (expressive) {
+                expressiveSpatialSpec<Float>()
+            } else {
+                tween(durationMillis = if (current == null) 300 else 520)
+            }
 
         LaunchedEffect(anchor) {
             origin.animateTo(
                 targetValue = anchor,
-                animationSpec = tween(durationMillis = if (current == null) 300 else 520),
+                animationSpec = scrollSpec,
             )
         }
 
@@ -163,9 +187,16 @@ internal fun LyricsContent(
                     Modifier
                         .align(Alignment.TopEnd)
                         .padding(top = 10.dp, end = 10.dp)
-                        .width(18.dp)
-                        .height(2.dp)
-                        .background(Color.White.copy(alpha = 0.28f), RoundedCornerShape(1.dp)),
+                        .width(if (expressive) 22.dp else 18.dp)
+                        .height(if (expressive) 4.dp else 2.dp)
+                        .background(
+                            if (expressive) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                            } else {
+                                Color.White.copy(alpha = 0.28f)
+                            },
+                            if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(1.dp),
+                        ),
             )
         }
     }
@@ -191,6 +222,7 @@ private fun LyricRow(
     glass: Boolean,
     waiting: Float,
 ) {
+    val expressive = LocalMaterialExpressive.current
     val distance = if (current == null) Int.MAX_VALUE else abs(index - current)
     val isCurrent = current == index
     val ahead = current != null && index == current + 1
@@ -203,6 +235,17 @@ private fun LyricRow(
             distance == 3 -> 0.72f to 0.24f
             else -> 0.66f to 0.12f
         }
+    val animatedSize by
+        animateFloatAsState(
+            targetValue = size,
+            animationSpec =
+                if (expressive) {
+                    expressiveSpatialSpec()
+                } else {
+                    androidx.compose.animation.core.snap()
+                },
+            label = "lyricLineSize",
+        )
     val style =
         if (glass) {
             GlassType.subtitle.copy(
@@ -220,8 +263,8 @@ private fun LyricRow(
                 .fillMaxWidth()
                 .height(lineHeight)
                 .graphicsLayer {
-                    scaleX = 0.86f + 0.14f * size
-                    scaleY = 0.86f + 0.14f * size
+                    scaleX = 0.86f + 0.14f * animatedSize
+                    scaleY = 0.86f + 0.14f * animatedSize
                     transformOrigin = TransformOrigin(0f, 0.5f)
                     this.alpha = if (distance > 6 && current != null) 0f else 1f
                 },
@@ -232,9 +275,16 @@ private fun LyricRow(
                 Box(
                     Modifier
                         .padding(start = 14.dp)
-                        .width(10.dp)
-                        .height(3.dp)
-                        .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(50)),
+                        .width(if (expressive) 14.dp else 10.dp)
+                        .height(if (expressive) 4.dp else 3.dp)
+                        .background(
+                            if (expressive) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            } else {
+                                Color.White.copy(alpha = 0.22f)
+                            },
+                            RoundedCornerShape(50),
+                        ),
                 )
             }
 

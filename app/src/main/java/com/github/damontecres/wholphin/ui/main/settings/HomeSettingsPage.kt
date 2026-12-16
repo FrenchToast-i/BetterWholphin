@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -45,8 +46,11 @@ import com.github.damontecres.wholphin.ui.main.settings.HomeSettingsDestination.
 import com.github.damontecres.wholphin.ui.main.settings.HomeSettingsDestination.RowSettings
 import com.github.damontecres.wholphin.ui.rememberPosition
 import com.github.damontecres.wholphin.ui.search.SearchForDialog
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
@@ -103,6 +107,7 @@ fun HomeSettingsPage(
         modifier = modifier,
     ) {
         val glass = LocalLiquidGlass.current
+        val expressive = LocalMaterialExpressive.current
         Box(
             modifier =
                 Modifier
@@ -117,7 +122,15 @@ fun HomeSettingsPage(
                             shape = GlassTokens.panelShape,
                             scrim = 0.4f,
                         ),
-                        Modifier.background(color = MaterialTheme.colorScheme.surface),
+                        if (expressive) {
+                            Modifier
+                                .padding(vertical = 10.dp)
+                                .clip(ExpressiveTokens.panelShape)
+                                .background(MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp))
+                                .expressiveEnter(fromScale = 0.96f)
+                        } else {
+                            Modifier.background(color = MaterialTheme.colorScheme.surface)
+                        },
                     ),
         ) {
             NavDisplay(
@@ -129,7 +142,7 @@ fun HomeSettingsPage(
                         rememberViewModelStoreNavEntryDecorator(),
                     ),
                 modifier =
-                    if (LocalLiquidGlass.current) {
+                    if (glass || expressive) {
                         Modifier
                     } else {
                         Modifier.background(MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp))

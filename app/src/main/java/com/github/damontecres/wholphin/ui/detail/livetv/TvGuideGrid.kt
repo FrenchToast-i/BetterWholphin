@@ -65,7 +65,9 @@ import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.rememberPosition
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -426,9 +428,12 @@ internal fun TvGuideGridContent(
     // otherwise centre it again and drag the first channel row up under the sticky time ruler.
     var suppressFocusScroll by remember { mutableStateOf(true) }
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current && !glass
+    val flat = dense && !expressive
     val dimensions =
         (when {
-            dense -> epgGuideDimensions
+            expressive -> glassGuideDimensions
+            flat -> epgGuideDimensions
             glass -> glassGuideDimensions
             else -> tvGuideDimensions
         }).copy(
@@ -534,7 +539,8 @@ internal fun TvGuideGridContent(
                 .fillMaxSize()
                 .then(
                     when {
-                        dense -> Modifier.background(GuideEpg.background)
+                        expressive -> Modifier.padding(12.dp).expressiveGuideBoard()
+                        flat -> Modifier.background(GuideEpg.background)
                         glass -> Modifier.padding(12.dp).guideSlate()
                         else -> Modifier
                     },
@@ -556,7 +562,13 @@ internal fun TvGuideGridContent(
                 // The only saturated colour on the board. A schedule without a "now" line makes
                 // the viewer do the arithmetic on every row; at 25% of a theme colour it was so
                 // faint it may as well not have been drawn.
-                if (dense) {
+                if (expressive) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.8f)),
+                    )
+                } else if (flat) {
                     // The now line is the one piece of the schedule that has to stay visible on
                     // every cell, including the white focused one. White at 42% disappeared into
                     // that fill; the GUIDE blue is the same accent the rest of the page uses.
@@ -609,7 +621,8 @@ internal fun TvGuideGridContent(
                                 // The first covers those gaps
                                 .background(
                                     when {
-                                        dense -> GuideEpg.ruler
+                                        expressive -> MaterialTheme.colorScheme.surfaceVariant
+                                        flat -> GuideEpg.ruler
                                         glass -> GuideSlate.headerBand
                                         else -> MaterialTheme.colorScheme.background
                                     },
@@ -617,7 +630,13 @@ internal fun TvGuideGridContent(
                                 .fillMaxSize()
                                 .then(
                                     when {
-                                        dense ->
+                                        expressive ->
+                                            Modifier
+                                                .background(
+                                                    MaterialTheme.colorScheme.surfaceVariant,
+                                                    shape = ExpressiveTokens.pillShape,
+                                                )
+                                        flat ->
                                             Modifier
                                                 .bottomHairline(GuideEpg.rule)
                                                 .endHairline(GuideEpg.rule.copy(alpha = 0.55f))
@@ -647,10 +666,20 @@ internal fun TvGuideGridContent(
                             )
                         Text(
                             text = time.toString(),
-                            style = if (glass) GlassType.meta else MaterialTheme.typography.bodyMedium,
-                            color = if (glass) Color.White.copy(alpha = 0.80f) else MaterialTheme.colorScheme.onSurface,
-                            fontSize = if (dense) 10.5.sp else TextUnit.Unspecified,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = if (dense) 3.dp else 6.dp),
+                            style =
+                                when {
+                                    glass -> GlassType.meta
+                                    expressive -> MaterialTheme.typography.labelMedium
+                                    else -> MaterialTheme.typography.bodyMedium
+                                },
+                            color =
+                                when {
+                                    glass -> Color.White.copy(alpha = 0.80f)
+                                    expressive -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                },
+                            fontSize = if (flat) 10.5.sp else TextUnit.Unspecified,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = if (flat) 3.dp else 6.dp),
                         )
                     }
             }
@@ -774,7 +803,12 @@ internal fun TvGuideGridContent(
                         .fillMaxSize()
                         .then(
                             when {
-                                dense ->
+                                expressive ->
+                                    Modifier
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .bottomHairline(MaterialTheme.colorScheme.borderVariant)
+                                        .endHairline(MaterialTheme.colorScheme.borderVariant)
+                                flat ->
                                     Modifier
                                         .background(GuideEpg.ruler)
                                         .bottomHairline(GuideEpg.rule)
@@ -789,7 +823,7 @@ internal fun TvGuideGridContent(
                         ),
                     contentAlignment = Alignment.BottomStart,
                 ) {
-                    if (dense) {
+                    if (flat) {
                         Text(
                             text = stringResource(R.string.live_tv_today),
                             color = GuideEpg.text.copy(alpha = 0.88f),
@@ -805,7 +839,7 @@ internal fun TvGuideGridContent(
         // sliding under the ruler can paint its number over "Today". Mask the corner above the
         // whole board, then redraw the same label on top. This keeps the top-left clean at every
         // scroll position instead of only when the first channel happens to be at the top.
-        if (dense) {
+        if (flat) {
             Box(
                 Modifier
                     .align(Alignment.TopStart)
@@ -828,10 +862,10 @@ internal fun TvGuideGridContent(
             CircularProgress(
                 Modifier
                     .background(
-                        if (glass) {
-                            Color.Black.copy(alpha = 0.5f)
-                        } else {
-                            MaterialTheme.colorScheme.background.copy(alpha = .5f)
+                        when {
+                            glass -> Color.Black.copy(alpha = 0.5f)
+                            expressive -> MaterialTheme.colorScheme.surfaceVariant
+                            else -> MaterialTheme.colorScheme.background.copy(alpha = .5f)
                         },
                         shape = CircleShape,
                     ).size(64.dp)

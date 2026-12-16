@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -35,9 +36,12 @@ import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.components.CircularProgress
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import org.jellyfin.sdk.model.api.PublicSystemInfo
 import java.util.UUID
 
@@ -111,12 +115,14 @@ fun ServerIconCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
 
     // Generate unique color for this server
     val serverColor = rememberIdColor(server.id)
 
     // Card dimensions - circular card
     val cardSize = if (glass) GlassTokens.profileSize else Cards.serverUserCircle
+    val cardShape = if (expressive && !glass) ExpressiveTokens.panelShape else CircleShape
 
     val displayText =
         remember(server) {
@@ -136,23 +142,55 @@ fun ServerIconCard(
             onClick = onClick,
             onLongClick = if (allowDelete) onLongClick else null,
             interactionSource = interactionSource,
-            modifier = Modifier.size(cardSize),
-            shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
+            modifier =
+                Modifier
+                    .size(cardSize)
+                    .then(
+                        if (expressive && !glass) {
+                            Modifier.expressiveScale(
+                                interactionSource = interactionSource,
+                                focusedScale = ExpressiveTokens.cardFocusScale,
+                                pressedScale = ExpressiveTokens.pressScale,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            shape = ClickableSurfaceDefaults.shape(shape = cardShape),
             colors =
-                ClickableSurfaceDefaults.colors(
-                    containerColor =
-                        if (isCurrentServer) {
-                            serverColor.copy(alpha = if (glass) 0.46f else 0.7f)
-                        } else {
-                            serverColor.copy(alpha = if (glass) 0.34f else 0.5f)
-                        },
-                    focusedContainerColor =
-                        if (isCurrentServer) {
-                            serverColor.copy(alpha = if (glass) 0.66f else 0.9f)
-                        } else {
-                            serverColor.copy(alpha = if (glass) 0.56f else 0.7f)
-                        },
-                ),
+                if (expressive && !glass) {
+                    ClickableSurfaceDefaults.colors(
+                        containerColor =
+                            if (isCurrentServer) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                        contentColor =
+                            if (isCurrentServer) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                        focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+                    )
+                } else {
+                    ClickableSurfaceDefaults.colors(
+                        containerColor =
+                            if (isCurrentServer) {
+                                serverColor.copy(alpha = if (glass) 0.46f else 0.7f)
+                            } else {
+                                serverColor.copy(alpha = if (glass) 0.34f else 0.5f)
+                            },
+                        focusedContainerColor =
+                            if (isCurrentServer) {
+                                serverColor.copy(alpha = if (glass) 0.66f else 0.9f)
+                            } else {
+                                serverColor.copy(alpha = if (glass) 0.56f else 0.7f)
+                            },
+                    )
+                },
             border =
                 ClickableSurfaceDefaults.border(
                     // A profile picture on glass is a tinted disc, not a pane; the focus ring is
@@ -162,12 +200,22 @@ fun ServerIconCard(
                             border =
                                 BorderStroke(
                                     width = if (glass) 2.5.dp else 3.dp,
-                                    color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    color =
+                                        when {
+                                            glass -> Color.White
+                                            expressive -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.onSurface
+                                        },
                                 ),
-                            shape = CircleShape,
+                            shape = cardShape,
                         ),
                 ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) 1.10f else 1.2f),
+            scale =
+                if (expressive && !glass) {
+                    ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                } else {
+                    ClickableSurfaceDefaults.scale(focusedScale = if (glass) 1.10f else 1.2f)
+                },
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -187,6 +235,8 @@ fun ServerIconCard(
                                 tint =
                                     if (serverVersionSupported == ServerVersionSupported.NOT_SUPPORTED_IN_FUTURE) {
                                         AppColors.GoldenYellow
+                                    } else if (expressive && !glass) {
+                                        MaterialTheme.colorScheme.error
                                     } else {
                                         MaterialTheme.colorScheme.errorContainer
                                     },
@@ -198,7 +248,14 @@ fun ServerIconCard(
                                     MaterialTheme.typography.titleLarge.copy(
                                         fontWeight = FontWeight.Bold,
                                     ),
-                                color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
+                                color =
+                                    if (glass) {
+                                        Color.White
+                                    } else if (expressive && !glass) {
+                                        LocalContentColor.current
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
                                 textAlign = TextAlign.Center,
                             )
                         }
@@ -213,7 +270,14 @@ fun ServerIconCard(
                                 MaterialTheme.typography.displayLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                 ),
-                            color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
+                            color =
+                                if (glass) {
+                                    Color.White
+                                } else if (expressive && !glass) {
+                                    LocalContentColor.current
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -230,9 +294,14 @@ fun ServerIconCard(
         // Server name below the card
         Text(
             text = server.name?.ifBlank { null } ?: server.url,
-            style = if (glass) GlassType.tab else MaterialTheme.typography.bodyLarge,
+            style =
+                when {
+                    glass -> GlassType.tab
+                    expressive -> MaterialTheme.typography.titleMedium
+                    else -> MaterialTheme.typography.bodyLarge
+                },
             color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold,
+            fontWeight = if (expressive) FontWeight.SemiBold else FontWeight.Bold,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -254,12 +323,19 @@ fun AddServerCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
 
     // Use a neutral gray color for the add server card
-    val addServerColor = if (glass) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant
+    val addServerColor =
+        when {
+            glass -> Color.White.copy(alpha = 0.12f)
+            expressive -> MaterialTheme.colorScheme.secondaryContainer
+            else -> MaterialTheme.colorScheme.surfaceVariant
+        }
 
     // Card dimensions - circular card (same as server cards)
     val cardSize = if (glass) GlassTokens.profileSize else Cards.height2x3 * 0.75f
+    val cardShape = if (expressive && !glass) ExpressiveTokens.panelShape else CircleShape
 
     Column(
         modifier = modifier,
@@ -273,15 +349,34 @@ fun AddServerCard(
             modifier =
                 Modifier
                     .size(cardSize)
-                    .testTag("add_server"),
-            shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
+                    .then(
+                        if (expressive && !glass) {
+                            Modifier.expressiveScale(
+                                interactionSource = interactionSource,
+                                focusedScale = ExpressiveTokens.cardFocusScale,
+                                pressedScale = ExpressiveTokens.pressScale,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ).testTag("add_server"),
+            shape = ClickableSurfaceDefaults.shape(shape = cardShape),
             colors =
-                ClickableSurfaceDefaults.colors(
-                    containerColor = if (glass) addServerColor else addServerColor.copy(alpha = 0.4f),
-                    contentColor = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
-                    focusedContainerColor = if (glass) Color.White else addServerColor.copy(alpha = 0.6f),
-                    focusedContentColor = if (glass) Color.Black else MaterialTheme.colorScheme.onSurface,
-                ),
+                if (expressive && !glass) {
+                    ClickableSurfaceDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                        focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+                    )
+                } else {
+                    ClickableSurfaceDefaults.colors(
+                        containerColor = if (glass) addServerColor else addServerColor.copy(alpha = 0.4f),
+                        contentColor = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = if (glass) Color.White else addServerColor.copy(alpha = 0.6f),
+                        focusedContentColor = if (glass) Color.Black else MaterialTheme.colorScheme.onSurface,
+                    )
+                },
             border =
                 ClickableSurfaceDefaults.border(
                     focusedBorder =
@@ -289,12 +384,22 @@ fun AddServerCard(
                             border =
                                 BorderStroke(
                                     width = if (glass) 2.dp else 3.dp,
-                                    color = if (glass) Color.Black.copy(alpha = 0.35f) else MaterialTheme.colorScheme.onSurface,
+                                    color =
+                                        when {
+                                            glass -> Color.Black.copy(alpha = 0.35f)
+                                            expressive -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.onSurface
+                                        },
                                 ),
-                            shape = CircleShape,
+                            shape = cardShape,
                         ),
                 ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) 1.10f else 1.2f),
+            scale =
+                if (expressive && !glass) {
+                    ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                } else {
+                    ClickableSurfaceDefaults.scale(focusedScale = if (glass) 1.10f else 1.2f)
+                },
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -313,10 +418,10 @@ fun AddServerCard(
         Text(
             text = stringResource(R.string.add_server),
             style =
-                if (glass) {
-                    GlassType.tab
-                } else {
-                    MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
+                when {
+                    glass -> GlassType.tab
+                    expressive -> MaterialTheme.typography.titleMedium
+                    else -> MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
                 },
             color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,

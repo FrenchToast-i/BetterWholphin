@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +45,12 @@ import com.github.damontecres.wholphin.ui.cards.AvailableIndicator
 import com.github.damontecres.wholphin.ui.cards.PartiallyAvailableIndicator
 import com.github.damontecres.wholphin.ui.cards.PendingIndicator
 import com.github.damontecres.wholphin.ui.components.BasicDialog
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
+import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
+import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
+import com.github.damontecres.wholphin.ui.preferences.glassListItemShape
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.formatSeasonNumber
@@ -272,6 +279,7 @@ fun SeasonListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     ListItem(
         enabled = season.editable,
         selected = false,
@@ -329,7 +337,23 @@ fun SeasonListItem(
             }
         },
         onClick = onClick,
-        modifier = modifier,
+        colors = glassListItemColors(),
+        shape = glassListItemShape(),
+        scale = glassListItemScale(),
+        glow = glassListItemGlow(),
+        interactionSource = interactionSource,
+        modifier =
+            modifier.then(
+                if (LocalMaterialExpressive.current) {
+                    Modifier.expressiveScale(
+                        interactionSource = interactionSource,
+                        focusedScale = 1.03f,
+                        pressedScale = 0.98f,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     )
 }
 
@@ -339,15 +363,16 @@ private fun ClickSurface(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val expressive = LocalMaterialExpressive.current
     Surface(
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                focusedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                focusedContentColor = contentColorFor(MaterialTheme.colorScheme.inverseSurface),
-                pressedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                pressedContentColor = contentColorFor(MaterialTheme.colorScheme.inverseSurface),
+                focusedContainerColor = if (expressive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.inverseSurface,
+                focusedContentColor = if (expressive) MaterialTheme.colorScheme.onSecondary else contentColorFor(MaterialTheme.colorScheme.inverseSurface),
+                pressedContainerColor = if (expressive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.inverseSurface,
+                pressedContentColor = if (expressive) MaterialTheme.colorScheme.onPrimaryContainer else contentColorFor(MaterialTheme.colorScheme.inverseSurface),
             ),
         onClick = onClick,
         content = content,

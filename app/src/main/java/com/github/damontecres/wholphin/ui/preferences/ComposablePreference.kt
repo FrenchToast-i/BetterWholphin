@@ -1,5 +1,14 @@
 package com.github.damontecres.wholphin.ui.preferences
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
+import androidx.compose.animation.expandIn
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardOptions
@@ -246,8 +255,25 @@ fun <T> ComposablePreference(
     }
 
     val dialogBackgroundColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+    val expressive = LocalMaterialExpressive.current
 
-    AnimatedVisibility(dialogParams != null) {
+    AnimatedVisibility(
+        visible = dialogParams != null,
+        enter =
+            if (expressive) {
+                fadeIn(animationSpec = expressiveEffectsSpec()) +
+                    scaleIn(animationSpec = expressiveSpatialSpec(), initialScale = 0.94f)
+            } else {
+                fadeIn() + expandIn()
+            },
+        exit =
+            if (expressive) {
+                fadeOut(animationSpec = expressiveEffectsSpec()) +
+                    scaleOut(animationSpec = expressiveSpatialSpec(), targetScale = 0.94f)
+            } else {
+                shrinkOut() + fadeOut()
+            },
+    ) {
         dialogParams?.let {
             DialogPopup(
                 showDialog = true,
@@ -259,7 +285,23 @@ fun <T> ComposablePreference(
             )
         }
     }
-    AnimatedVisibility(showStringDialog != null) {
+    AnimatedVisibility(
+        visible = showStringDialog != null,
+        enter =
+            if (expressive) {
+                fadeIn(animationSpec = expressiveEffectsSpec()) +
+                    scaleIn(animationSpec = expressiveSpatialSpec(), initialScale = 0.94f)
+            } else {
+                fadeIn() + expandIn()
+            },
+        exit =
+            if (expressive) {
+                fadeOut(animationSpec = expressiveEffectsSpec()) +
+                    scaleOut(animationSpec = expressiveSpatialSpec(), targetScale = 0.94f)
+            } else {
+                shrinkOut() + fadeOut()
+            },
+    ) {
         showStringDialog?.let { input ->
             StringInputDialog(
                 input = input,

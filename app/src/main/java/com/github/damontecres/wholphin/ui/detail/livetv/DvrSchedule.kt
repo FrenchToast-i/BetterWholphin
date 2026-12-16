@@ -1,7 +1,12 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -437,7 +442,8 @@ fun DvrScheduleContent(
                                         } else {
                                             Modifier
                                         },
-                                    ).focusProperties { up = tabFocusRequester },
+                                    ).focusProperties { up = tabFocusRequester }
+                                    .expressiveAnimateItem(this),
                         )
                     }
                 }
@@ -467,7 +473,8 @@ fun DvrScheduleContent(
                                     } else {
                                         Modifier
                                     },
-                                ).focusProperties { up = tabFocusRequester },
+                                ).focusProperties { up = tabFocusRequester }
+                                .expressiveAnimateItem(this),
                     )
                 }
             }
@@ -494,7 +501,8 @@ fun DvrScheduleContent(
                                         } else {
                                             Modifier
                                         },
-                                    ).focusProperties { up = tabFocusRequester },
+                                    ).focusProperties { up = tabFocusRequester }
+                                    .expressiveAnimateItem(this),
                         )
                     }
                 }
@@ -574,6 +582,7 @@ private fun ActiveRecordingCard(
     val elapsed = Duration.between(start, now).toMinutes().coerceIn(0L, total)
     val progress = elapsed.toFloat() / total.toFloat()
     val remaining = Duration.between(now, end).toMinutes().coerceAtLeast(0L)
+    val expressive = LocalMaterialExpressive.current
     Card(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -582,7 +591,10 @@ private fun ActiveRecordingCard(
         border = glassCardBorder(),
         glow = glassCardGlow(),
         scale = glassCardScale(),
-        colors = CardDefaults.colors(containerColor = Color.Transparent),
+        colors =
+            CardDefaults.colors(
+                containerColor = if (expressive) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+            ),
     ) {
         Box(
             Modifier
@@ -631,17 +643,25 @@ private fun ActiveRecordingCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val progressShape = if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(2.dp)
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(3.dp)
-                        .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(2.dp)),
+                        .height(if (expressive) 6.dp else 3.dp)
+                        .background(
+                            if (expressive) {
+                                LocalContentColor.current.copy(alpha = 0.18f)
+                            } else {
+                                Color.White.copy(alpha = 0.22f)
+                            },
+                            progressShape,
+                        ),
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth(progress)
                             .fillMaxHeight()
-                            .background(LiveRed, RoundedCornerShape(2.dp)),
+                            .background(LiveRed, progressShape),
                     )
                 }
                 Text(
@@ -673,18 +693,49 @@ private fun ScheduledRecordingRow(
             end.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
             DateUtils.FORMAT_SHOW_TIME,
         )
+    val expressive = LocalMaterialExpressive.current
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
-        scale = ClickableSurfaceDefaults.scale(1f, 1f, 0.99f),
+        interactionSource = interactionSource,
+        shape = ClickableSurfaceDefaults.shape(if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(12.dp)),
+        scale = ClickableSurfaceDefaults.scale(1f, 1f, if (expressive) 1f else 0.99f),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = if (glass) Color.White.copy(alpha = 0.055f) else MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
-                contentColor = copyColor(1f),
-                focusedContainerColor = if (glass) Color.White else MaterialTheme.colorScheme.inverseSurface,
-                focusedContentColor = if (glass) Color.Black else MaterialTheme.colorScheme.inverseOnSurface,
+                containerColor =
+                    when {
+                        glass -> Color.White.copy(alpha = 0.055f)
+                        expressive -> MaterialTheme.colorScheme.surfaceVariant
+                        else -> MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+                    },
+                contentColor = if (expressive) MaterialTheme.colorScheme.onSurface else copyColor(1f),
+                focusedContainerColor =
+                    when {
+                        glass -> Color.White
+                        expressive -> MaterialTheme.colorScheme.secondary
+                        else -> MaterialTheme.colorScheme.inverseSurface
+                    },
+                focusedContentColor =
+                    when {
+                        glass -> Color.Black
+                        expressive -> MaterialTheme.colorScheme.onSecondary
+                        else -> MaterialTheme.colorScheme.inverseOnSurface
+                    },
             ),
-        modifier = modifier.fillMaxWidth(),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.03f,
+                            pressedScale = 0.98f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -709,8 +760,14 @@ private fun ScheduledRecordingRow(
                 modifier =
                     Modifier
                         .size(width = 70.dp, height = 42.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = if (glass) 0.2f else 0.07f)),
+                        .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(6.dp))
+                        .background(
+                            when {
+                                glass -> Color.Black.copy(alpha = 0.2f)
+                                LocalMaterialExpressive.current -> MaterialTheme.colorScheme.surfaceVariant
+                                else -> Color.Black.copy(alpha = 0.07f)
+                            },
+                        ),
                 contentAlignment = Alignment.Center,
             ) {
                 if (item.imageUrlOverride != null) {
@@ -782,6 +839,7 @@ private fun FolderCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val expressive = LocalMaterialExpressive.current
     Card(
         onClick = onClick,
         modifier = modifier.width(220.dp).height(82.dp),
@@ -789,7 +847,10 @@ private fun FolderCard(
         border = glassCardBorder(),
         glow = glassCardGlow(),
         scale = glassCardScale(),
-        colors = CardDefaults.colors(containerColor = Color.Transparent),
+        colors =
+            CardDefaults.colors(
+                containerColor = if (expressive) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+            ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -797,19 +858,24 @@ private fun FolderCard(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.28f))
+                    .background(if (expressive) Color.Transparent else Color.Black.copy(alpha = 0.28f))
                     .padding(12.dp),
         ) {
             Text(
                 text = stringResource(R.string.fa_hard_drive),
                 fontFamily = FontAwesome,
-                color = Color.White.copy(alpha = 0.7f),
+                color =
+                    if (expressive) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color.White.copy(alpha = 0.7f)
+                    },
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = folder.name.orEmpty(),
                     style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
+                    color = if (expressive) MaterialTheme.colorScheme.onSurface else Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -817,7 +883,12 @@ private fun FolderCard(
                     Text(
                         text = stringResource(R.string.live_tv_dvr_folder_count, it),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.55f),
+                        color =
+                            if (expressive) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                Color.White.copy(alpha = 0.55f)
+                            },
                     )
                 }
             }

@@ -59,8 +59,10 @@ import com.github.damontecres.wholphin.ui.cards.glassCardGlow
 import com.github.damontecres.wholphin.ui.cards.glassCardScale
 import com.github.damontecres.wholphin.ui.cards.glassCardShape
 import com.github.damontecres.wholphin.ui.components.LoadingPage
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
 import kotlinx.coroutines.delay
@@ -311,6 +313,10 @@ private fun SportsFeature(
     val context = LocalContext.current
     val live = program.start <= now && now.isBefore(program.end)
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
+    val scheme = MaterialTheme.colorScheme
+    val ink = if (expressive) scheme.onSurface else Color.White
+    val inkDim = if (expressive) scheme.onSurfaceVariant else Color.White.copy(alpha = 0.8f)
     Card(
         onClick = onClick,
         modifier =
@@ -327,13 +333,22 @@ private fun SportsFeature(
         border = glassCardBorder(),
         glow = glassCardGlow(),
         scale = glassCardScale(),
-        colors = CardDefaults.colors(containerColor = Color.Transparent),
+        colors =
+            CardDefaults.colors(
+                containerColor = if (expressive) scheme.surfaceVariant else Color.Transparent,
+            ),
     ) {
         Row(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (glass) 0.28f else 0.55f)),
+                    .background(
+                        if (expressive) {
+                            scheme.surfaceVariant
+                        } else {
+                            Color.Black.copy(alpha = if (glass) 0.28f else 0.55f)
+                        },
+                    ),
         ) {
             Box(
                 modifier =
@@ -357,7 +372,7 @@ private fun SportsFeature(
                     Text(
                         text = program.name.orEmpty(),
                         style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
+                        color = ink,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier =
@@ -373,12 +388,21 @@ private fun SportsFeature(
                         Modifier
                             .fillMaxSize()
                             .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = if (glass) 0.30f else 0.55f),
-                                    ),
-                                ),
+                                if (expressive) {
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            Color.Transparent,
+                                            scheme.surfaceVariant.copy(alpha = 0.55f),
+                                        ),
+                                    )
+                                } else {
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = if (glass) 0.30f else 0.55f),
+                                        ),
+                                    )
+                                },
                             ),
                 )
             }
@@ -405,21 +429,21 @@ private fun SportsFeature(
                                     dayLabel(program.start.toLocalDate(), now.toLocalDate())
                                 },
                             style = if (glass) GlassType.sectionLabel else MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.7f),
+                            color = if (expressive) inkDim else Color.White.copy(alpha = 0.7f),
                         )
                     }
                 }
                 Text(
                     text = program.name.orEmpty(),
                     style = if (glass) GlassType.sectionTitle else MaterialTheme.typography.headlineSmall,
-                    color = Color.White,
+                    color = ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = if (score != null) score.line() else program.quickDetails.toString(),
                     style = if (glass) GlassType.meta else MaterialTheme.typography.bodyMedium,
-                    color = if (score != null) Color.White else Color.White.copy(alpha = 0.8f),
+                    color = if (expressive) inkDim else if (score != null) Color.White else Color.White.copy(alpha = 0.8f),
                     fontWeight = if (score != null) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -436,13 +460,13 @@ private fun SportsFeature(
                         modifier =
                             Modifier
                                 .clip(RoundedCornerShape(percent = 50))
-                                .background(Color.White)
+                                .background(if (expressive) scheme.primary else Color.White)
                                 .padding(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.live_tv_sports_watch),
                             style = if (glass) GlassType.button else MaterialTheme.typography.labelLarge,
-                            color = Color.Black,
+                            color = if (expressive) scheme.onPrimary else Color.Black,
                         )
                     }
                     channel?.name
@@ -451,7 +475,7 @@ private fun SportsFeature(
                             Text(
                                 text = it,
                                 style = if (glass) GlassType.meta else MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.72f),
+                                color = if (expressive) inkDim else Color.White.copy(alpha = 0.72f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -471,20 +495,28 @@ private fun SportsFeature(
                             .between(program.start, now)
                             .toMillis()
                             .coerceIn(0, totalMs)
+                    val progressShape = if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(2.dp)
                     Box(
                         modifier =
                             Modifier
                                 .padding(top = 6.dp)
                                 .fillMaxWidth()
-                                .height(3.dp)
-                                .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(2.dp)),
+                                .height(if (expressive) 6.dp else 3.dp)
+                                .background(
+                                    if (expressive) {
+                                        scheme.onSurface.copy(alpha = 0.18f)
+                                    } else {
+                                        Color.White.copy(alpha = 0.22f)
+                                    },
+                                    progressShape,
+                                ),
                     ) {
                         Box(
                             modifier =
                                 Modifier
                                     .fillMaxWidth(elapsedMs.toFloat() / totalMs)
-                                    .height(3.dp)
-                                    .background(LiveRed, RoundedCornerShape(2.dp)),
+                                    .height(if (expressive) 6.dp else 3.dp)
+                                    .background(LiveRed, progressShape),
                         )
                     }
                 }
@@ -640,6 +672,8 @@ private fun SportsProgramCard(
 ) {
     val context = LocalContext.current
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
+    val scheme = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
         modifier =
@@ -652,7 +686,10 @@ private fun SportsProgramCard(
         border = glassCardBorder(),
         glow = glassCardGlow(),
         scale = glassCardScale(),
-        colors = CardDefaults.colors(containerColor = Color.Transparent),
+        colors =
+            CardDefaults.colors(
+                containerColor = if (expressive) scheme.surfaceVariant else Color.Transparent,
+            ),
     ) {
         Box(
             modifier =
@@ -662,12 +699,21 @@ private fun SportsProgramCard(
                     // dark bed for type with the channel's own colour underneath when it has one.
                     .background(
                         brush =
-                            Brush.linearGradient(
-                                listOf(
-                                    Color.Black.copy(alpha = if (glass) 0.22f else 0.55f),
-                                    Color.Black.copy(alpha = if (glass) 0.46f else 0.74f),
-                                ),
-                            ),
+                            if (expressive) {
+                                Brush.linearGradient(
+                                    listOf(
+                                        scheme.surfaceVariant.copy(alpha = 0.35f),
+                                        scheme.surfaceVariant.copy(alpha = 0.95f),
+                                    ),
+                                )
+                            } else {
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color.Black.copy(alpha = if (glass) 0.22f else 0.55f),
+                                        Color.Black.copy(alpha = if (glass) 0.46f else 0.74f),
+                                    ),
+                                )
+                            },
                     ),
         ) {
             if (program.imageUrl != null) {
@@ -702,23 +748,37 @@ private fun SportsProgramCard(
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
                         .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
-                            ),
+                            if (expressive) {
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        scheme.surfaceVariant.copy(alpha = 0.92f),
+                                    ),
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                                )
+                            },
                         ).padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 Text(
                     text = program.name.orEmpty(),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    color = if (expressive) scheme.onSurface else Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = if (score != null) score.line() else program.quickDetails.toString(),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (score != null) Color.White else Color.White.copy(alpha = 0.78f),
+                    color =
+                        if (expressive) {
+                            if (score != null) scheme.onSurface else scheme.onSurfaceVariant
+                        } else {
+                            if (score != null) Color.White else Color.White.copy(alpha = 0.78f)
+                        },
                     fontWeight = if (score != null) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -731,7 +791,12 @@ private fun SportsProgramCard(
                     Text(
                         text = it,
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.62f),
+                        color =
+                            if (expressive) {
+                                scheme.onSurfaceVariant
+                            } else {
+                                Color.White.copy(alpha = 0.62f)
+                            },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -750,13 +815,20 @@ private fun SportsProgramCard(
  */
 @Composable
 fun LiveBadge(modifier: Modifier = Modifier) {
+    val expressive = LocalMaterialExpressive.current
+    val scheme = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             modifier
-                .clip(RoundedCornerShape(percent = 50))
-                .background(Color.Black.copy(alpha = 0.62f))
-                .padding(horizontal = 9.dp, vertical = 4.dp),
+                .clip(ExpressiveTokens.pillShape)
+                .background(
+                    if (expressive) {
+                        scheme.secondaryContainer
+                    } else {
+                        Color.Black.copy(alpha = 0.62f)
+                    },
+                ).padding(horizontal = 9.dp, vertical = 4.dp),
     ) {
         Box(
             Modifier
@@ -766,10 +838,10 @@ fun LiveBadge(modifier: Modifier = Modifier) {
         Spacer(Modifier.width(6.dp))
         Text(
             text = stringResource(R.string.sports_live),
-            color = Color.White,
+            color = if (expressive) scheme.onSecondaryContainer else Color.White,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
+            letterSpacing = if (expressive) 0.4.sp else 1.sp,
         )
     }
 }

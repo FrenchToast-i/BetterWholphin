@@ -1,7 +1,20 @@
 package com.github.damontecres.wholphin.ui.detail.collection
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.tv.material3.MaterialTheme
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -29,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.damontecres.wholphin.R
@@ -316,10 +330,23 @@ fun CollectionDetailsContent(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
     ) {
+        val expressiveHeader = LocalMaterialExpressive.current
+        val headerFadeSpec = expressiveEffectsSpec<Float>()
+        val headerSpatialSpec = expressiveSpatialSpec<IntOffset>()
+        val headerScaleSpec = expressiveSpatialSpec<Float>()
         SharedTransitionLayout {
             AnimatedContent(
                 targetState = itemsContentHasFocus,
                 label = "header_transition",
+                transitionSpec = {
+                    if (expressiveHeader) {
+                        (fadeIn(animationSpec = headerFadeSpec) + scaleIn(animationSpec = headerScaleSpec, initialScale = 0.94f))
+                            .togetherWith(fadeOut(animationSpec = headerFadeSpec) + scaleOut(animationSpec = headerScaleSpec, targetScale = 0.94f))
+                    } else {
+                        (fadeIn(animationSpec = tween(220)) + scaleIn(animationSpec = tween(220), initialScale = 0.85f))
+                            .togetherWith(fadeOut(animationSpec = tween(90)))
+                    }
+                },
             ) { targetState ->
                 if (targetState) {
                     // Show item header
@@ -330,8 +357,18 @@ fun CollectionDetailsContent(
                         Modifier.sharedBounds(
                             rememberSharedContentState(key = "header"),
                             animatedVisibilityScope = this@AnimatedContent,
-                            enter = slideInVertically { it / 2 } + fadeIn(),
-                            exit = slideOutVertically { it / 2 } + fadeOut(),
+                            enter =
+                                if (expressiveHeader) {
+                                    slideInVertically(animationSpec = headerSpatialSpec) { it / 2 } + fadeIn(animationSpec = headerFadeSpec)
+                                } else {
+                                    slideInVertically { it / 2 } + fadeIn()
+                                },
+                            exit =
+                                if (expressiveHeader) {
+                                    slideOutVertically(animationSpec = headerSpatialSpec) { it / 2 } + fadeOut(animationSpec = headerFadeSpec)
+                                } else {
+                                    slideOutVertically { it / 2 } + fadeOut()
+                                },
                         ),
                     ) {
                         // This box exists so that there is something focusable above the item content
@@ -371,8 +408,18 @@ fun CollectionDetailsContent(
                                 .sharedBounds(
                                     rememberSharedContentState(key = "header"),
                                     animatedVisibilityScope = this@AnimatedContent,
-                                    enter = slideInVertically { -it / 2 } + fadeIn(),
-                                    exit = slideOutVertically { -it / 2 } + fadeOut(),
+                                    enter =
+                                        if (expressiveHeader) {
+                                            slideInVertically(animationSpec = headerSpatialSpec) { -it / 2 } + fadeIn(animationSpec = headerFadeSpec)
+                                        } else {
+                                            slideInVertically { -it / 2 } + fadeIn()
+                                        },
+                                    exit =
+                                        if (expressiveHeader) {
+                                            slideOutVertically(animationSpec = headerSpatialSpec) { -it / 2 } + fadeOut(animationSpec = headerFadeSpec)
+                                        } else {
+                                            slideOutVertically { -it / 2 } + fadeOut()
+                                        },
                                 ).padding(bottom = 16.dp)
                                 .fillMaxWidth()
                                 .onFocusChanged {
@@ -439,6 +486,26 @@ fun CollectionDetailsContent(
                                         headerContent()
                                         buttons()
                                     }
+                                }
+                            }
+                        } else if (LocalMaterialExpressive.current) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp),
+                            ) {
+                                Column(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth(0.66f)
+                                            .clip(ExpressiveTokens.panelShape)
+                                            .expressiveEnter(fromScale = 0.96f)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+                                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                                ) {
+                                    headerContent()
+                                    buttons()
                                 }
                             }
                         } else {

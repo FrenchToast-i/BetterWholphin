@@ -27,6 +27,7 @@ import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.components.HiddenFocusBox
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 
 @Composable
@@ -87,10 +88,12 @@ fun QueueRowOverlay(
                     imageHeight = 140.dp,
                     interactionSource = interactionSource,
                     modifier =
-                        Modifier.ifElse(
-                            index == 0,
-                            Modifier.focusRequester(focusRequester),
-                        ),
+                        Modifier
+                            .expressiveAnimateItem(this)
+                            .ifElse(
+                                index == 0,
+                                Modifier.focusRequester(focusRequester),
+                            ),
                 )
             }
         }

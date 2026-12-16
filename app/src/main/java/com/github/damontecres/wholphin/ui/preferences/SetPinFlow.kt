@@ -1,5 +1,17 @@
 package com.github.damontecres.wholphin.ui.preferences
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.padding
@@ -10,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.components.BasicDialog
@@ -41,7 +54,22 @@ fun SetPinFlow(
         }
     var pendingPin by remember { mutableStateOf("") }
 
-    AnimatedContent(flowState) { state ->
+    val expressive = LocalMaterialExpressive.current
+    val pinFade = expressiveEffectsSpec<Float>()
+    val pinSlide = expressiveSpatialSpec<IntOffset>()
+    AnimatedContent(
+        targetState = flowState,
+        transitionSpec = {
+            if (expressive) {
+                (fadeIn(animationSpec = pinFade) + slideInHorizontally(animationSpec = pinSlide) { it / 3 })
+                    .togetherWith(fadeOut(animationSpec = pinFade) + slideOutHorizontally(animationSpec = pinSlide) { -it / 3 })
+            } else {
+                (fadeIn(animationSpec = tween(220, delayMillis = 90)) +
+                    scaleIn(animationSpec = tween(220, delayMillis = 90), initialScale = 0.92f))
+                    .togetherWith(fadeOut(animationSpec = tween(90)))
+            }
+        },
+    ) { state ->
         BasicDialog(
             onDismissRequest = onDismissRequest,
         ) {

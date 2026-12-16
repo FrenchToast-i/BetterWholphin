@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -36,6 +37,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -44,6 +46,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,9 +58,14 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.glassCapsule
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -115,7 +123,8 @@ fun TabRow(
         } else {
             LazyRow(
                 state = state,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement =
+                    Arrangement.spacedBy(if (LocalMaterialExpressive.current) 8.dp else 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier
@@ -295,7 +304,8 @@ fun <T> KeyedTabRow(
         } else {
             LazyRow(
                 state = state,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement =
+                    Arrangement.spacedBy(if (LocalMaterialExpressive.current) 8.dp else 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier
@@ -365,7 +375,87 @@ fun Tab(
         )
         return
     }
+    if (!LocalMaterialExpressive.current) {
+        ClassicTab(
+            title = title,
+            selected = selected,
+            rowActive = rowActive,
+            onClick = onClick,
+            interactionSource = interactionSource,
+            modifier = modifier,
+        )
+        return
+    }
 
+    val focused by interactionSource.collectIsFocusedAsState()
+    val containerColor by
+        animateColorAsState(
+            targetValue =
+                when {
+                    selected -> MaterialTheme.colorScheme.secondaryContainer
+                    // Full-strength surfaceVariant so the D-pad focus pill reads clearly
+                    // against the page background; the selected tab stays tonal.
+                    focused -> MaterialTheme.colorScheme.surfaceVariant
+                    else -> Color.Transparent
+                },
+            animationSpec = expressiveEffectsSpec(),
+            label = "tabContainer",
+        )
+    val contentColor by
+        animateColorAsState(
+            targetValue =
+                when {
+                    selected -> MaterialTheme.colorScheme.onSecondaryContainer
+                    rowActive || focused -> MaterialTheme.colorScheme.onSurface
+                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = .62f)
+                },
+            animationSpec = expressiveEffectsSpec(),
+            label = "tabContentColor",
+        )
+    // The Material 3 Expressive sub-navigation control: a tonal pill for the selected tab and a
+    // spring-lifted pill under the D-pad. It replaces the thin underline, so the selected tab and
+    // the focused tab are two different states instead of two shades of the same line.
+    Box(
+        modifier =
+            modifier
+                .expressiveScale(
+                    interactionSource = interactionSource,
+                    focusedScale = 1.06f,
+                    pressedScale = 0.95f,
+                ).clip(ExpressiveTokens.pillShape)
+                .background(containerColor)
+                .clickable(
+                    enabled = true,
+                    interactionSource = interactionSource,
+                    onClick = onClick,
+                    indication = null,
+                ).padding(horizontal = 18.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * The original classic tab: a label over a short underline that grows on focus. Kept unchanged
+ * for builds where the Material 3 Expressive toggle is off.
+ */
+@Composable
+private fun ClassicTab(
+    title: String,
+    selected: Boolean,
+    rowActive: Boolean,
+    onClick: () -> Unit,
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier = Modifier,
+) {
     var tabWidth by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
 

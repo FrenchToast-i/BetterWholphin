@@ -255,6 +255,7 @@ fun ChristmasScene(
     count: Int = 64,
 ) {
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     Box(
         modifier =
             modifier
@@ -291,14 +292,19 @@ fun ChristmasScene(
         ) {
             Text(
                 text = greeting,
-                style = GlassType.hero,
+                style = if (expressive && !glass) MaterialTheme.typography.displaySmall else GlassType.hero,
                 color = MaterialTheme.colorScheme.secondary,
                 maxLines = 2,
             )
             Text(
                 text = subtitle,
-                style = GlassType.meta,
-                color = Color.White.copy(alpha = 0.72f),
+                style = if (expressive && !glass) MaterialTheme.typography.bodyMedium else GlassType.meta,
+                color =
+                    if (expressive && !glass) {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+                    } else {
+                        Color.White.copy(alpha = 0.72f)
+                    },
                 maxLines = 1,
             )
         }

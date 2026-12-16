@@ -54,6 +54,8 @@ import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.rememberPosition
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.util.EmptyStringProvider
 import com.github.damontecres.wholphin.ui.util.ResProviderStringProvider
@@ -481,18 +483,30 @@ fun SeerrDiscoverPage(
     Column(
         modifier = modifier,
     ) {
+        val expressive = LocalMaterialExpressive.current
         // No page hero. This is a browsing surface: the focused poster's artwork is already the
         // page's backdrop, and a half-page pane for a title nobody has opened pushed the first
         // shelf below the fold — the same fault as the old home screen. One compact line says
         // where the viewer is; the shelves are the page.
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+            modifier =
+                Modifier
+                    .padding(
+                        start = if (expressive) 24.dp else 16.dp,
+                        end = if (expressive) 24.dp else 16.dp,
+                        top = if (expressive) 8.dp else 0.dp,
+                        bottom = if (expressive) 10.dp else 6.dp,
+                    ).then(if (expressive) Modifier.expressiveEnter(fromScale = 0.98f) else Modifier),
         ) {
             Text(
                 text = stringResource(R.string.discover),
                 style =
-                    if (LocalLiquidGlass.current) GlassType.pageTitle else MaterialTheme.typography.headlineSmall,
+                    when {
+                        LocalLiquidGlass.current -> GlassType.pageTitle
+                        expressive -> MaterialTheme.typography.headlineMedium
+                        else -> MaterialTheme.typography.headlineSmall
+                    },
                 color = if (LocalLiquidGlass.current) Color.White else MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -556,8 +570,13 @@ fun SeerrDiscoverPage(
             LocalBringIntoViewSpec provides ScrollToTopBringIntoViewSpec(spaceAbovePx),
         ) {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp),
+                verticalArrangement = Arrangement.spacedBy(if (expressive) 12.dp else 8.dp),
+                contentPadding =
+                    PaddingValues(
+                        start = if (expressive) 24.dp else 16.dp,
+                        end = if (expressive) 24.dp else 16.dp,
+                        bottom = 40.dp,
+                    ),
                 modifier =
                     Modifier
                         .focusRestorer()
@@ -573,12 +592,16 @@ fun SeerrDiscoverPage(
                     Text(
                         text = stringResource(R.string.browse_by_genre).uppercase(),
                         style =
-                            if (LocalLiquidGlass.current) GlassType.sectionLabel else MaterialTheme.typography.titleMedium,
+                            when {
+                                LocalLiquidGlass.current -> GlassType.sectionLabel
+                                expressive -> MaterialTheme.typography.titleSmall
+                                else -> MaterialTheme.typography.titleMedium
+                            },
                         color =
-                            if (LocalLiquidGlass.current) {
-                                Color.White.copy(alpha = 0.54f)
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
+                            when {
+                                LocalLiquidGlass.current -> Color.White.copy(alpha = 0.54f)
+                                expressive -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurface
                             },
                         modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 2.dp),
                     )

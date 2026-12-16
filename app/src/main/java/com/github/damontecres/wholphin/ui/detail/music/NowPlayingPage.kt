@@ -1,5 +1,8 @@
 package com.github.damontecres.wholphin.ui.detail.music
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import android.Manifest
 import android.view.Gravity
 import androidx.activity.compose.BackHandler
@@ -287,8 +290,20 @@ fun NowPlayingPage(
         }
         AnimatedVisibility(
             visible = controllerViewState.controlsVisible || deckRequested,
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
+            enter =
+                if (LocalMaterialExpressive.current) {
+                    slideInVertically(animationSpec = expressiveSpatialSpec()) { it } +
+                        fadeIn(animationSpec = expressiveEffectsSpec())
+                } else {
+                    slideInVertically { it } + fadeIn()
+                },
+            exit =
+                if (LocalMaterialExpressive.current) {
+                    slideOutVertically(animationSpec = expressiveSpatialSpec()) { it } +
+                        fadeOut(animationSpec = expressiveEffectsSpec())
+                } else {
+                    slideOutVertically { it } + fadeOut()
+                },
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)

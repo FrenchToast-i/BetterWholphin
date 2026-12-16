@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.theme
 
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -34,15 +36,36 @@ fun getThemeColors(appThemeColors: AppThemeColors): ThemeColors =
         AppThemeColors.UNRECOGNIZED -> PurpleThemeColors
     }
 
+/**
+ * Compose Material shapes for Liquid Glass.
+ *
+ * Glass mode uses the TV shape scale in `androidx.tv.material3`; Material's own components
+ * (dialogs, loading, menus) should round their corners to the same radii rather than keeping
+ * the nearly square stock scale.
+ */
+private val GlassMaterialShapes =
+    androidx.compose.material3.Shapes(
+        extraSmall = GlassShapes.extraSmall,
+        small = GlassShapes.small,
+        medium = GlassShapes.medium,
+        large = GlassShapes.large,
+        extraLarge = GlassShapes.extraLarge,
+    )
+
 @Composable
 fun WholphinTheme(
     darkTheme: Boolean = true,
     appThemeColors: AppThemeColors = AppThemeColors.PURPLE,
-    // Glass mode is its own design system, including its typeface. It is passed in rather than
-    // read from LocalLiquidGlass because this theme wraps the provider.
+    // Glass and Expressive are their own design systems, including typeface and shapes. They
+    // are passed in rather than read from composition locals because this theme wraps the
+    // providers.
     liquidGlass: Boolean = false,
+    materialExpressive: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    // Three looks share one palette: Liquid Glass, Material 3 Expressive, and the original
+    // classic Material interface. Glass always wins if an old store has both flags set.
+    val expressive = materialExpressive && !liquidGlass
     val themeColors = getThemeColors(appThemeColors)
 
     val baseScheme =
@@ -78,18 +101,63 @@ fun WholphinTheme(
         } else {
             baseScheme
         }
-    CompositionLocalProvider(LocalTheme provides appThemeColors) {
-        androidx.compose.material3.MaterialTheme(
-            colorScheme = if (darkTheme) themeColors.darkSchemeMaterial else themeColors.lightSchemeMaterial,
-            typography = androidx.compose.material3.Typography(),
+
+    val materialScheme =
+        if (liquidGlass) {
+            themeColors.darkSchemeMaterial
+        } else {
+            if (darkTheme) themeColors.darkSchemeMaterial else themeColors.lightSchemeMaterial
+        }
+
+    // The rest of the app (TV Material) does not read the Compose Material motion scheme, so the
+    // same official scheme is provided locally for cards, buttons, tabs and surfaces to ask for.
+    // Glass keeps the calmer standard scheme; the expressive interface gets the real thing.
+    val motionScheme = if (expressive) MotionScheme.expressive() else MotionScheme.standard()
+    val reduceMotion = rememberReduceMotion()
+
+    CompositionLocalProvider(
+        LocalTheme provides appThemeColors,
+        LocalMotionScheme provides motionScheme,
+        LocalReduceMotion provides reduceMotion,
+    ) {
+        // Official Material 3 Expressive theme for the Compose Material components the app uses
+        // (dialogs, menus, loading indicators and wavy progress). The TV design system needs its
+        // own MaterialTheme because tv-material has a separate theme type; both share the palette.
+        // Classic keeps the stock Material 3 type and shape scales; glass uses its own rounded
+        // scale; the Expressive toggle uses the Expressive type and shape scales in both.
+        MaterialExpressiveTheme(
+            colorScheme = materialScheme,
+            motionScheme = motionScheme,
+            shapes =
+                when {
+                    liquidGlass -> GlassMaterialShapes
+                    expressive -> ExpressiveMaterialShapes
+                    else -> androidx.compose.material3.Shapes()
+                },
+            typography =
+                when {
+                    liquidGlass -> GlassMaterialTypography
+                    expressive -> ExpressiveMaterialTypography
+                    else -> androidx.compose.material3.Typography()
+                },
         ) {
             MaterialTheme(
                 colorScheme = colorScheme,
-                typography = if (liquidGlass) GlassTypography else AppTypography,
+                typography =
+                    when {
+                        liquidGlass -> GlassTypography
+                        expressive -> ExpressiveTvTypography
+                        else -> AppTypography
+                    },
                 // Glass has no sharp corners. The scale catches every component that does not set
                 // its own shape (settings rows, sliders, plain surfaces); panels, cards and pills
-                // already carry their own radii.
-                shapes = if (liquidGlass) GlassShapes else Shapes(),
+                // already carry their own radii. Classic keeps the stock scale.
+                shapes =
+                    when {
+                        liquidGlass -> GlassShapes
+                        expressive -> ExpressiveTvShapes
+                        else -> Shapes()
+                    },
                 content = content,
             )
         }

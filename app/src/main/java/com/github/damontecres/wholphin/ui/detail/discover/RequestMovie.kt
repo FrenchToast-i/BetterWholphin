@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,6 +29,12 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.MovieDetails
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.BasicDialog
+import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
+import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
+import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
+import com.github.damontecres.wholphin.ui.preferences.glassListItemShape
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogParams
 import com.github.damontecres.wholphin.ui.components.DialogPopup
@@ -248,6 +255,7 @@ fun ChooseProfile(
     val defaultStr = stringResource(R.string.is_default)
     val qualityProfileStr = stringResource(R.string.quality_profile)
     var showProfileDialog by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
     ListItem(
         selected = false,
         headlineContent = {
@@ -261,7 +269,23 @@ fun ChooseProfile(
             Text(text)
         },
         onClick = { showProfileDialog = true },
-        modifier = modifier,
+        colors = glassListItemColors(),
+        shape = glassListItemShape(),
+        scale = glassListItemScale(),
+        glow = glassListItemGlow(),
+        interactionSource = interactionSource,
+        modifier =
+            modifier.then(
+                if (LocalMaterialExpressive.current) {
+                    Modifier.expressiveScale(
+                        interactionSource = interactionSource,
+                        focusedScale = 1.03f,
+                        pressedScale = 0.98f,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     )
     if (showProfileDialog) {
         val params =
@@ -308,6 +332,7 @@ fun ChooseFolder(
     val defaultStr = stringResource(R.string.is_default)
     val rootFolderStr = stringResource(R.string.root_folder)
     var showFolderDialog by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
     ListItem(
         selected = false,
         headlineContent = {
@@ -324,7 +349,23 @@ fun ChooseFolder(
             Text(selectedFolder.freeSpace)
         },
         onClick = { showFolderDialog = true },
-        modifier = modifier,
+        colors = glassListItemColors(),
+        shape = glassListItemShape(),
+        scale = glassListItemScale(),
+        glow = glassListItemGlow(),
+        interactionSource = interactionSource,
+        modifier =
+            modifier.then(
+                if (LocalMaterialExpressive.current) {
+                    Modifier.expressiveScale(
+                        interactionSource = interactionSource,
+                        focusedScale = 1.03f,
+                        pressedScale = 0.98f,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     )
     if (showFolderDialog) {
         val params =

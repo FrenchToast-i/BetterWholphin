@@ -40,7 +40,10 @@ import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.enableMarquee
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.UUID
 import org.jellyfin.sdk.model.api.PersonKind
@@ -95,28 +98,56 @@ fun PersonCard(
         focusedAfterDelay = false
     }
 
+    val expressive = LocalMaterialExpressive.current
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp), // Fixed base spacing
         modifier = modifier,
     ) {
         Card(
-            modifier = Modifier,
+            modifier =
+                Modifier.then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = ExpressiveTokens.cardFocusScale,
+                            pressedScale = ExpressiveTokens.pressScale,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
             onClick = onClick,
             onLongClick = onLongClick,
             interactionSource = interactionSource,
-            shape = CardDefaults.shape(CircleShape),
+            scale =
+                if (expressive) {
+                    CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                } else {
+                    CardDefaults.scale()
+                },
+            shape =
+                if (expressive) {
+                    glassCardShape()
+                } else {
+                    CardDefaults.shape(CircleShape)
+                },
             border =
-                CardDefaults.border(
-                    focusedBorder =
-                        Border(
-                            border =
-                                BorderStroke(
-                                    width = 3.dp,
-                                    color = MaterialTheme.colorScheme.border,
-                                ),
-                            shape = CircleShape,
-                        ),
-                ),
+                if (expressive) {
+                    glassCardBorder()
+                } else {
+                    CardDefaults.border(
+                        focusedBorder =
+                            Border(
+                                border =
+                                    BorderStroke(
+                                        width = 3.dp,
+                                        color = MaterialTheme.colorScheme.border,
+                                    ),
+                                shape = CircleShape,
+                            ),
+                    )
+                },
+            glow = if (expressive) glassCardGlow() else CardDefaults.glow(),
             colors =
                 CardDefaults.colors(
                     containerColor = Color.Transparent,
@@ -159,7 +190,7 @@ fun PersonCard(
                     Modifier
                         .fillMaxWidth()
                         .aspectRatio(AspectRatios.SQUARE)
-                        .clip(CircleShape),
+                        .clip(if (expressive) ExpressiveTokens.cardShape else CircleShape),
             )
         }
         SlidingCardText(focused) {

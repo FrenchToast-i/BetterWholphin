@@ -1,6 +1,12 @@
 package com.github.damontecres.wholphin.ui.preferences
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandIn
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,6 +20,9 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogParams
 import com.github.damontecres.wholphin.ui.components.DialogPopup
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 
 @Composable
 fun <T> MultiChoicePreference(
@@ -80,7 +89,24 @@ fun <T> MultiChoicePreference(
         interactionSource = interactionSource,
         modifier = modifier,
     )
-    AnimatedVisibility(dialogParams != null) {
+    val expressive = LocalMaterialExpressive.current
+    AnimatedVisibility(
+        visible = dialogParams != null,
+        enter =
+            if (expressive) {
+                fadeIn(animationSpec = expressiveEffectsSpec()) +
+                    scaleIn(animationSpec = expressiveSpatialSpec(), initialScale = 0.94f)
+            } else {
+                fadeIn() + expandIn()
+            },
+        exit =
+            if (expressive) {
+                fadeOut(animationSpec = expressiveEffectsSpec()) +
+                    scaleOut(animationSpec = expressiveSpatialSpec(), targetScale = 0.94f)
+            } else {
+                shrinkOut() + fadeOut()
+            },
+    ) {
         dialogParams?.let {
             DialogPopup(
                 showDialog = true,

@@ -1,5 +1,8 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import android.view.Gravity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -37,6 +41,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.tv.material3.ListItem
+import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.tv.material3.surfaceColorAtElevation
@@ -65,6 +70,40 @@ enum class PlaybackDialogType {
     BITRATE,
     LIVE_SOURCE,
 }
+
+@Composable
+private fun expressiveDialogItemColors() =
+    if (LocalMaterialExpressive.current) {
+        ListItemDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            focusedContainerColor = MaterialTheme.colorScheme.secondary,
+            focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+            pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            pressedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    } else {
+        ListItemDefaults.colors()
+    }
+
+@Composable
+private fun expressiveDialogItemShape() =
+    if (LocalMaterialExpressive.current) {
+        ListItemDefaults.shape(
+            shape = ExpressiveTokens.cardShape,
+            focusedShape = ExpressiveTokens.cardShape,
+            pressedShape = ExpressiveTokens.cardShape,
+            selectedShape = ExpressiveTokens.cardShape,
+            disabledShape = ExpressiveTokens.cardShape,
+            focusedSelectedShape = ExpressiveTokens.cardShape,
+            focusedDisabledShape = ExpressiveTokens.cardShape,
+            pressedSelectedShape = ExpressiveTokens.cardShape,
+        )
+    } else {
+        ListItemDefaults.shape()
+    }
 
 data class PlaybackSettings(
     val showDebugInfo: Boolean,
@@ -295,7 +334,12 @@ fun PlaybackDialog(
                             .wrapContentSize()
                             .background(
                                 AppColors.TransparentBlack50,
-                                shape = RoundedCornerShape(16.dp),
+                                shape =
+                                    if (LocalMaterialExpressive.current) {
+                                        ExpressiveTokens.panelShape
+                                    } else {
+                                        RoundedCornerShape(16.dp)
+                                    },
                             ),
                 ) {
                     SubtitleDelay(
@@ -406,9 +450,10 @@ fun SubtitleChoiceBottomDialog(
                 Modifier
                     .wrapContentSize()
                     .padding(8.dp)
+                    .then(if (LocalMaterialExpressive.current) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
                     .background(
                         MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(8.dp),
                     ),
         ) {
             LazyColumn(
@@ -427,6 +472,8 @@ fun SubtitleChoiceBottomDialog(
                     ListItem(
                         selected = currentChoice == TrackIndex.DISABLED,
                         interactionSource = interactionSource,
+                        shape = expressiveDialogItemShape(),
+                        colors = expressiveDialogItemColors(),
                         onClick = {
                             onSelectChoice(TrackIndex.DISABLED)
                         },
@@ -457,6 +504,8 @@ fun SubtitleChoiceBottomDialog(
                 item {
                     ListItem(
                         selected = currentChoice == TrackIndex.ONLY_FORCED,
+                        shape = expressiveDialogItemShape(),
+                        colors = expressiveDialogItemColors(),
                         onClick = {
                             onSelectChoice(TrackIndex.ONLY_FORCED)
                         },
@@ -478,6 +527,8 @@ fun SubtitleChoiceBottomDialog(
                     val interactionSource = remember { MutableInteractionSource() }
                     ListItem(
                         selected = choice.index == currentChoice,
+                        shape = expressiveDialogItemShape(),
+                        colors = expressiveDialogItemColors(),
                         onClick = {
                             onSelectChoice(choice.index)
                         },
@@ -503,6 +554,8 @@ fun SubtitleChoiceBottomDialog(
                     ListItem(
                         selected = false,
                         enabled = hasDownloadPermission,
+                        shape = expressiveDialogItemShape(),
+                        colors = expressiveDialogItemColors(),
                         onClick = onSelectSearch,
                         leadingContent = {},
                         headlineContent = {
@@ -564,9 +617,10 @@ fun StreamChoiceBottomDialog(
                 Modifier
                     .wrapContentSize()
                     .padding(8.dp)
+                    .then(if (LocalMaterialExpressive.current) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
                     .background(
                         MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(8.dp),
                     ),
         ) {
             LazyColumn(
@@ -582,6 +636,8 @@ fun StreamChoiceBottomDialog(
                     val interactionSource = remember { MutableInteractionSource() }
                     ListItem(
                         selected = choice.index == currentChoice,
+                        shape = expressiveDialogItemShape(),
+                        colors = expressiveDialogItemColors(),
                         onClick = {
                             onDismissRequest()
                             onSelectChoice(index, choice)

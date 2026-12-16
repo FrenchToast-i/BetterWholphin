@@ -17,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -26,9 +27,11 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.tv.material3.surfaceColorAtElevation
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 
 /**
@@ -73,6 +76,13 @@ fun GlassMenuSheet(
                             // the dialog material: a smoked pane with the same silhouette as the
                             // sheets it opens from.
                             Modifier.glassDialogSurface(shape = GlassTokens.panelShape)
+                        } else if (LocalMaterialExpressive.current) {
+                            Modifier
+                                .clip(ExpressiveTokens.panelShape)
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
+                                    shape = ExpressiveTokens.panelShape,
+                                )
                         } else {
                             Modifier.background(
                                 MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),

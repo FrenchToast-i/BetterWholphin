@@ -1,5 +1,12 @@
 package com.github.damontecres.wholphin.ui.detail
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -69,6 +76,7 @@ import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.rememberPosition
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
@@ -303,7 +311,24 @@ fun PersonPage(
                 enableViewMoreDiscover = state.discovered.size > discovered.size,
                 modifier = modifier,
             )
-            AnimatedVisibility(showOverviewDialog) {
+            val expressiveDialog = LocalMaterialExpressive.current
+            AnimatedVisibility(
+                visible = showOverviewDialog,
+                enter =
+                    if (expressiveDialog) {
+                        fadeIn(animationSpec = expressiveEffectsSpec()) +
+                            scaleIn(animationSpec = expressiveSpatialSpec(), initialScale = 0.92f)
+                    } else {
+                        fadeIn() + scaleIn()
+                    },
+                exit =
+                    if (expressiveDialog) {
+                        fadeOut(animationSpec = expressiveEffectsSpec()) +
+                            scaleOut(animationSpec = expressiveSpatialSpec(), targetScale = 0.92f)
+                    } else {
+                        fadeOut() + scaleOut()
+                    },
+            ) {
                 ItemDetailsDialog(
                     info =
                         ItemDetailsDialogInfo(
@@ -507,7 +532,7 @@ fun PersonHeader(
                 Modifier
 //                    .fillMaxWidth(.25f)
                     .weight(1f)
-                    .clip(RoundedCornerShape(10)),
+                    .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(10)),
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -519,17 +544,22 @@ fun PersonHeader(
                     .then(
                         // A biography is a page of copy: in glass mode it belongs on the same
                         // pane as every other block of copy, not on an opaque card that looks
-                        // like a hole punched in the artwork.
-                        if (LocalLiquidGlass.current) {
-                            Modifier.glassSurface(
-                                shape = GlassTokens.panelShape,
-                                scrim = 1f,
-                            )
-                        } else {
-                            Modifier.background(
-                                MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
-                                RoundedCornerShape(10),
-                            )
+                        // like a hole punched in the artwork. Expressive uses the tonal panel.
+                        when {
+                            LocalLiquidGlass.current ->
+                                Modifier.glassSurface(
+                                    shape = GlassTokens.panelShape,
+                                    scrim = 1f,
+                                )
+                            LocalMaterialExpressive.current ->
+                                Modifier
+                                    .clip(ExpressiveTokens.panelShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+                            else ->
+                                Modifier.background(
+                                    MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
+                                    RoundedCornerShape(10),
+                                )
                         },
                     ).padding(16.dp),
         ) {

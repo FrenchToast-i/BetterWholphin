@@ -47,6 +47,9 @@ import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.enableMarquee
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import org.jellyfin.sdk.model.api.ImageType
 
 /**
@@ -102,16 +105,36 @@ fun BannerCard(
     // Stabilize callbacks to prevent AsyncImage from recomposing
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnLongClick by rememberUpdatedState(onLongClick)
+    val expressive = LocalMaterialExpressive.current
+    val source = interactionSource ?: remember { MutableInteractionSource() }
 
     Card(
-        modifier = modifier.size(cardHeight * aspectRatio, cardHeight),
+        modifier =
+            modifier
+                .size(cardHeight * aspectRatio, cardHeight)
+                .then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = source,
+                            focusedScale = ExpressiveTokens.cardFocusScale,
+                            pressedScale = ExpressiveTokens.pressScale,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         onClick = { currentOnClick() },
         onLongClick = { currentOnLongClick() },
-        interactionSource = interactionSource,
+        interactionSource = source,
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),
-        scale = glassCardScale(),
+        scale =
+            if (expressive) {
+                CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+            } else {
+                glassCardScale()
+            },
         colors =
             CardDefaults.colors(
 //                containerColor = Color.Transparent,
@@ -161,7 +184,7 @@ fun BannerCard(
                                 Modifier
                                     .background(
                                         AppColors.TransparentBlack50,
-                                        shape = RoundedCornerShape(25),
+                                        shape = if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(25),
                                     ),
                         ) {
                             Text(

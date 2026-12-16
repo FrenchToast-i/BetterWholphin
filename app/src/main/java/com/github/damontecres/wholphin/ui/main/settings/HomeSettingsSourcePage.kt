@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.main.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.services.HomePageSettingsSource
 import com.github.damontecres.wholphin.ui.FontAwesome
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 
 @Composable
@@ -33,13 +35,28 @@ fun HomeSettingsSourcePage(
     modifier: Modifier = Modifier,
 ) {
     val firstFocus: FocusRequester = remember { FocusRequester() }
+    val expressive = LocalMaterialExpressive.current
     LaunchedEffect(Unit) { firstFocus.tryRequestFocus() }
     Column(modifier = modifier) {
         Text(
             text = stringResource(R.string.settings),
-            style = MaterialTheme.typography.titleLarge,
+            style =
+                if (expressive) {
+                    MaterialTheme.typography.headlineSmall
+                } else {
+                    MaterialTheme.typography.titleLarge
+                },
+            color =
+                if (expressive) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = if (expressive) 12.dp else 0.dp, bottom = if (expressive) 8.dp else 0.dp),
         )
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(8.dp),

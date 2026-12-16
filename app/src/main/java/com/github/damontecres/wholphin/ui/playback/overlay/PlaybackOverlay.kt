@@ -61,6 +61,9 @@ import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.CurrentPlayback
 import com.github.damontecres.wholphin.ui.playback.LiveGame
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.MediaSegmentDto
 import org.jellyfin.sdk.model.api.TrickplayInfo
@@ -151,14 +154,33 @@ fun PlaybackOverlay(
         if (state != OverlayViewState.GAMES) onGamesOpenChange(false)
     }
 
+    // Material 3 Expressive motion: spring physics for every slide and the panel growth, and a
+    // non-overshooting effects spring for fades. Classic keeps the original springs. Precomputed
+    // here because transitionSpec lambdas are not composable.
+    val expressive = LocalMaterialExpressive.current
+    val overlayFade: androidx.compose.animation.core.FiniteAnimationSpec<Float> =
+        if (expressive) expressiveEffectsSpec() else spring(stiffness = Spring.StiffnessMediumLow)
+    val overlaySlide: androidx.compose.animation.core.FiniteAnimationSpec<IntOffset> =
+        if (expressive) {
+            expressiveSpatialSpec()
+        } else {
+            spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+        }
+    val overlaySize: androidx.compose.animation.core.FiniteAnimationSpec<IntSize> =
+        if (expressive) {
+            expressiveSpatialSpec()
+        } else {
+            spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = IntSize.VisibilityThreshold)
+        }
+
     Box(
         modifier = modifier,
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
             visible = controllerViewState.controlsVisible && !showDebugInfo,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(animationSpec = overlayFade),
+            exit = fadeOut(animationSpec = overlayFade),
             modifier = Modifier.matchParentSize(),
         ) {
             // Background scrim for OSD readability
@@ -187,10 +209,16 @@ fun PlaybackOverlay(
             transitionSpec = {
                 if (targetState.ordinal > initialState.ordinal) {
                     // Moving down, so move content up
-                    (slideInVertically { it / 2 } + fadeIn()).togetherWith(slideOutVertically { -it / 2 } + fadeOut())
+                    (slideInVertically(animationSpec = overlaySlide) { it / 2 } + fadeIn(animationSpec = overlayFade))
+                        .togetherWith(
+                            slideOutVertically(animationSpec = overlaySlide) { -it / 2 } + fadeOut(animationSpec = overlayFade),
+                        )
                 } else {
                     // Moving up
-                    (slideInVertically { -it / 2 } + fadeIn()).togetherWith(slideOutVertically { it / 2 } + fadeOut())
+                    (slideInVertically(animationSpec = overlaySlide) { -it / 2 } + fadeIn(animationSpec = overlayFade))
+                        .togetherWith(
+                            slideOutVertically(animationSpec = overlaySlide) { it / 2 } + fadeOut(animationSpec = overlayFade),
+                        )
                 }
             },
         ) { targetState ->
@@ -320,13 +348,8 @@ fun PlaybackOverlay(
             AnimatedVisibility(
                 visible = controllerViewState.controlsVisible && seekProgressPercent >= 0 && seekBarFocused,
                 enter =
-                    expandVertically(
-                        spring(
-                            stiffness = Spring.StiffnessMedium,
-                            visibilityThreshold = IntSize.VisibilityThreshold,
-                        ),
-                    ) + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                    expandVertically(animationSpec = overlaySize) + fadeIn(animationSpec = overlayFade),
+                exit = shrinkVertically(animationSpec = overlaySize) + fadeOut(animationSpec = overlayFade),
             ) {
                 Box(
                     modifier =
@@ -358,8 +381,8 @@ fun PlaybackOverlay(
         val logoImageUrl = LocalImageUrlService.current.rememberImageUrl(item, ImageType.LOGO)
         AnimatedVisibility(
             visible = !showDebugInfo && logoImageUrl.isNotNullOrBlank() && controllerViewState.controlsVisible,
-            enter = slideIn { IntOffset(x = -it.width / 2, y = -it.height / 2) } + fadeIn(),
-            exit = slideOut { IntOffset(x = -it.width / 2, y = -it.height / 2) } + fadeOut(),
+            enter = slideIn(animationSpec = overlaySlide) { IntOffset(x = -it.width / 2, y = -it.height / 2) } + fadeIn(animationSpec = overlayFade),
+            exit = slideOut(animationSpec = overlaySlide) { IntOffset(x = -it.width / 2, y = -it.height / 2) } + fadeOut(animationSpec = overlayFade),
             modifier =
                 Modifier
                     .align(Alignment.TopStart),
@@ -376,8 +399,8 @@ fun PlaybackOverlay(
         }
         AnimatedVisibility(
             visible = !showDebugInfo && showClock && controllerViewState.controlsVisible,
-            enter = slideIn { IntOffset(x = it.width / 2, y = -it.height / 2) } + fadeIn(),
-            exit = slideOut { IntOffset(x = it.width / 2, y = -it.height / 2) } + fadeOut(),
+            enter = slideIn(animationSpec = overlaySlide) { IntOffset(x = it.width / 2, y = -it.height / 2) } + fadeIn(animationSpec = overlayFade),
+            exit = slideOut(animationSpec = overlaySlide) { IntOffset(x = it.width / 2, y = -it.height / 2) } + fadeOut(animationSpec = overlayFade),
             modifier =
                 Modifier
                     .align(Alignment.TopEnd),
@@ -388,8 +411,8 @@ fun PlaybackOverlay(
         // Debug overlay
         AnimatedVisibility(
             visible = showDebugInfo && controllerViewState.controlsVisible,
-            enter = slideInVertically() + fadeIn(),
-            exit = slideOutVertically() + fadeOut(),
+            enter = slideInVertically(animationSpec = overlaySlide) + fadeIn(animationSpec = overlayFade),
+            exit = slideOutVertically(animationSpec = overlaySlide) + fadeOut(animationSpec = overlayFade),
             modifier =
                 Modifier
                     .align(Alignment.TopStart),

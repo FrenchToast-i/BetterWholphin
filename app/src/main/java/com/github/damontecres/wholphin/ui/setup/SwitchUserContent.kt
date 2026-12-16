@@ -58,6 +58,8 @@ import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.serverSupportedMessage
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
 import kotlinx.coroutines.launch
@@ -138,6 +140,7 @@ fun SwitchUserContent(
         }
 
         LoadingState.Success -> {
+            val expressive = LocalMaterialExpressive.current
             Box(
                 modifier = modifier.dimAndBlur(showAddUser || switchUserWithPin != null),
             ) {
@@ -152,14 +155,20 @@ fun SwitchUserContent(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier =
                             Modifier
-                                .align(Alignment.CenterStart)
+                                .then(
+                                    if (expressive) {
+                                        Modifier.expressiveEnter(fromScale = 0.96f)
+                                    } else {
+                                        Modifier
+                                    },
+                                ).align(Alignment.CenterStart)
                                 .padding(start = 72.dp)
                                 .width(470.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.who_is_watching),
-                            style = GlassType.hero,
-                            color = Color.White,
+                            style = if (expressive) MaterialTheme.typography.displaySmall else GlassType.hero,
+                            color = if (expressive) MaterialTheme.colorScheme.onBackground else Color.White,
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -168,19 +177,41 @@ fun SwitchUserContent(
                             Box(
                                 modifier =
                                     Modifier
-                                        .size(6.dp)
-                                        .background(Color.White.copy(alpha = 0.55f), CircleShape),
+                                        .size(if (expressive) 8.dp else 6.dp)
+                                        .background(
+                                            if (expressive) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                Color.White.copy(alpha = 0.55f)
+                                            },
+                                            CircleShape,
+                                        ),
                             )
                             Text(
                                 text = server.name ?: server.url,
-                                style = GlassType.heroSub,
-                                color = Color.White.copy(alpha = 0.66f),
+                                style = if (expressive) MaterialTheme.typography.titleMedium else GlassType.heroSub,
+                                color =
+                                    if (expressive) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        Color.White.copy(alpha = 0.66f)
+                                    },
                             )
                         }
                         Text(
                             text = stringResource(R.string.profile_switch_hint),
-                            style = GlassType.settingsSummary.copy(lineHeight = 20.sp),
-                            color = Color.White.copy(alpha = 0.46f),
+                            style =
+                                if (expressive) {
+                                    MaterialTheme.typography.bodyMedium
+                                } else {
+                                    GlassType.settingsSummary.copy(lineHeight = 20.sp)
+                                },
+                            color =
+                                if (expressive) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    Color.White.copy(alpha = 0.46f)
+                                },
                             modifier = Modifier.padding(top = 8.dp).width(390.dp),
                         )
                     }
@@ -209,7 +240,13 @@ fun SwitchUserContent(
                         },
                         modifier =
                             Modifier
-                                .align(Alignment.TopEnd)
+                                .then(
+                                    if (expressive) {
+                                        Modifier.expressiveEnter(fromScale = 0.94f, delayMillis = 60)
+                                    } else {
+                                        Modifier
+                                    },
+                                ).align(Alignment.TopEnd)
                                 .padding(top = 84.dp, end = 60.dp),
                 )
                 val resources = LocalResources.current

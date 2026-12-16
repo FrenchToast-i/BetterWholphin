@@ -1,5 +1,12 @@
 package com.github.damontecres.wholphin.ui.slideshow
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.annotation.OptIn
@@ -131,20 +138,30 @@ fun SlideshowPage(
                     }
                 }
 
+            val imageMotionSpec =
+                if (LocalMaterialExpressive.current) {
+                    expressiveSpatialSpec<Float>()
+                } else {
+                    androidx.compose.animation.core.spring()
+                }
             val rotateAnimation: Float by animateFloatAsState(
                 targetValue = rotation,
+                animationSpec = imageMotionSpec,
                 label = "image_rotation",
             )
             val zoomAnimation: Float by animateFloatAsState(
                 targetValue = zoomFactor,
+                animationSpec = imageMotionSpec,
                 label = "image_zoom",
             )
             val panXAnimation: Float by animateFloatAsState(
                 targetValue = panX,
+                animationSpec = imageMotionSpec,
                 label = "image_panX",
             )
             val panYAnimation: Float by animateFloatAsState(
                 targetValue = panY,
+                animationSpec = imageMotionSpec,
                 label = "image_panY",
             )
 
@@ -451,10 +468,23 @@ fun SlideshowPage(
                         }
                     }
                 }
+                val expressiveSlide = LocalMaterialExpressive.current
                 AnimatedVisibility(
-                    showOverlay,
-                    enter = slideInVertically { it },
-                    exit = slideOutVertically { it },
+                    visible = showOverlay,
+                    enter =
+                        if (expressiveSlide) {
+                            slideInVertically(animationSpec = expressiveSpatialSpec()) { it } +
+                                fadeIn(animationSpec = expressiveEffectsSpec())
+                        } else {
+                            slideInVertically { it }
+                        },
+                    exit =
+                        if (expressiveSlide) {
+                            slideOutVertically(animationSpec = expressiveSpatialSpec()) { it } +
+                                fadeOut(animationSpec = expressiveEffectsSpec())
+                        } else {
+                            slideOutVertically { it }
+                        },
                     modifier = Modifier.align(Alignment.BottomStart),
                 ) {
                     when (val st = loadingState) {
@@ -490,7 +520,24 @@ fun SlideshowPage(
                         }
                     }
                 }
-                AnimatedVisibility(showFilterDialog) {
+                val expressiveFilter = LocalMaterialExpressive.current
+                AnimatedVisibility(
+                    visible = showFilterDialog,
+                    enter =
+                        if (expressiveFilter) {
+                            fadeIn(animationSpec = expressiveEffectsSpec()) +
+                                scaleIn(animationSpec = expressiveSpatialSpec(), initialScale = 0.92f)
+                        } else {
+                            fadeIn() + scaleIn()
+                        },
+                    exit =
+                        if (expressiveFilter) {
+                            fadeOut(animationSpec = expressiveEffectsSpec()) +
+                                scaleOut(animationSpec = expressiveSpatialSpec(), targetScale = 0.92f)
+                        } else {
+                            fadeOut() + scaleOut()
+                        },
+                ) {
                     ImageFilterDialog(
                         filter = imageFilter,
                         showVideoOptions = false,

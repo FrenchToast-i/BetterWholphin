@@ -29,6 +29,8 @@ import javax.inject.Singleton
 data class AccountPreferences(
     /** `null` means "follow the device setting", which is what every existing install gets. */
     val liquidGlass: Boolean? = null,
+    /** Material 3 Expressive mode for this profile; `null` follows the device switch. */
+    val materialExpressive: Boolean? = null,
     /**
      * The account's own TMDB key. `null` falls back to the device key; a blank string is a
      * deliberate "no discovery on this account" and does not fall back.
@@ -93,7 +95,30 @@ class AccountPreferencesService
         ): Boolean = account.liquidGlass ?: deviceDefault
 
         suspend fun setLiquidGlass(enabled: Boolean) {
-            updateCurrent { it.copy(liquidGlass = enabled) }
+            // The two looks are exclusive: changing glass clears any stored expressive flag,
+            // so an older profile with both flags set cannot fall into Expressive when glass
+            // is switched off.
+            updateCurrent {
+                it.copy(
+                    liquidGlass = enabled,
+                    materialExpressive = false,
+                )
+            }
+        }
+
+        /** Resolve Material 3 Expressive for an account, falling back to the device switch. */
+        fun resolveMaterialExpressive(
+            account: AccountPreferences,
+            deviceDefault: Boolean,
+        ): Boolean = account.materialExpressive ?: deviceDefault
+
+        suspend fun setMaterialExpressive(enabled: Boolean) {
+            updateCurrent {
+                it.copy(
+                    materialExpressive = enabled,
+                    liquidGlass = if (enabled) false else it.liquidGlass,
+                )
+            }
         }
 
         suspend fun setSeerrEnabled(enabled: Boolean) {
@@ -111,8 +136,8 @@ class AccountPreferencesService
             val existing = keyValueService.get(userId, KEY, AccountPreferences.Default)
             // The write is a whole-object replace (the key-value store has no atomic update), so
             // read the latest value first. Settings writes are one press at a time on a TV, and
-            // the only fields here are two, so a lost update would require two simultaneous
-            // presses on two different rows.
+            // the fields here are few, so a lost update would require two simultaneous presses
+            // on two different rows.
             val value = transform(existing.first())
             keyValueService.save(userId, KEY, value)
         }

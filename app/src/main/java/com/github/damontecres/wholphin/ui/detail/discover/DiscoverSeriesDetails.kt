@@ -1,5 +1,11 @@
 package com.github.damontecres.wholphin.ui.detail.discover
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.tv.material3.MaterialTheme
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -235,6 +241,7 @@ fun DiscoverSeriesDetailsContent(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val expressive = LocalMaterialExpressive.current
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
 
     var position by rememberInt()
@@ -254,7 +261,12 @@ fun DiscoverSeriesDetailsContent(
                     .fillMaxSize(),
         ) {
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 80.dp),
+                contentPadding =
+                    PaddingValues(
+                        start = if (expressive) 16.dp else 0.dp,
+                        end = if (expressive) 16.dp else 0.dp,
+                        bottom = 80.dp,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 modifier = Modifier,
             ) {
@@ -263,8 +275,17 @@ fun DiscoverSeriesDetailsContent(
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                         modifier =
                             Modifier
-                                .fillMaxWidth()
-                                .bringIntoViewRequester(bringIntoViewRequester),
+                                .fillMaxWidth(if (expressive) 0.66f else 1f)
+                                .then(
+                                    if (expressive) {
+                                        Modifier
+                                            .clip(ExpressiveTokens.panelShape)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+                                            .padding(horizontal = 20.dp, vertical = 18.dp)
+                                    } else {
+                                        Modifier
+                                    },
+                                ).bringIntoViewRequester(bringIntoViewRequester),
                     ) {
                         DiscoverSeriesDetailsHeader(
                             series = series,
@@ -274,7 +295,10 @@ fun DiscoverSeriesDetailsContent(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(top = HeaderUtils.topPadding, bottom = 16.dp),
+                                    .padding(
+                                        top = if (expressive) 0.dp else HeaderUtils.topPadding,
+                                        bottom = if (expressive) 8.dp else 16.dp,
+                                    ),
                         )
                         ExpandableDiscoverButtons(
                             availability = availability,
@@ -298,7 +322,7 @@ fun DiscoverSeriesDetailsContent(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 16.dp)
+                                    .padding(bottom = if (expressive) 0.dp else 16.dp)
                                     .focusRequester(focusRequesters[HEADER_ROW]),
                         )
                     }

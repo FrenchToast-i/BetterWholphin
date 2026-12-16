@@ -38,8 +38,11 @@ import com.github.damontecres.wholphin.ui.components.CircularProgress
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.seasonEpisode
@@ -69,13 +72,20 @@ fun ProgramDialog(
     ) {
         val focusRequester = remember { FocusRequester() }
         val glass = LocalLiquidGlass.current
+        val expressive = LocalMaterialExpressive.current
         Box(
             modifier =
                 Modifier
                     // A programme card is the guide's detail sheet, so it takes the same
                     // smoked material as every other dialog instead of an opaque slab.
+                    .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
                     .glassDialogSurface(
-                        shape = if (glass) GlassTokens.panelShape else RoundedCornerShape(16.dp),
+                        shape =
+                            when {
+                                glass -> GlassTokens.panelShape
+                                expressive -> ExpressiveTokens.panelShape
+                                else -> RoundedCornerShape(16.dp)
+                            },
                         classicElevation = 5.dp,
                     ).focusRequester(focusRequester),
         ) {
@@ -215,7 +225,7 @@ fun ProgramDialog(
                                                         Icon(
                                                             imageVector = Icons.Default.Close,
                                                             contentDescription = null,
-                                                            tint = Color.Red,
+                                                            tint = if (expressive) MaterialTheme.colorScheme.error else Color.Red,
                                                         )
                                                     }
                                                     Text(
@@ -262,7 +272,7 @@ fun ProgramDialog(
                                                         Icon(
                                                             imageVector = Icons.Default.Close,
                                                             contentDescription = null,
-                                                            tint = Color.Red,
+                                                            tint = if (expressive) MaterialTheme.colorScheme.error else Color.Red,
                                                         )
                                                     }
                                                     Text(

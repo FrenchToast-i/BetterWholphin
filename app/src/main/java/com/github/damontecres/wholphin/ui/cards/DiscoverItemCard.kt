@@ -45,7 +45,10 @@ import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.enableMarquee
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import kotlinx.coroutines.delay
 
 @Composable
@@ -74,6 +77,7 @@ fun DiscoverItemCard(
     } else {
         focusedAfterDelay = false
     }
+    val expressive = LocalMaterialExpressive.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -83,10 +87,30 @@ fun DiscoverItemCard(
             modifier =
                 Modifier
                     .size(width, Dp.Unspecified)
-                    .aspectRatio(AspectRatios.TALL),
+                    .aspectRatio(AspectRatios.TALL)
+                    .then(
+                        if (expressive) {
+                            Modifier.expressiveScale(
+                                interactionSource = interactionSource,
+                                focusedScale = ExpressiveTokens.cardFocusScale,
+                                pressedScale = ExpressiveTokens.pressScale,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
             onClick = onClick,
             onLongClick = onLongClick,
             interactionSource = interactionSource,
+            shape = if (expressive) glassCardShape() else CardDefaults.shape(),
+            border = if (expressive) glassCardBorder() else CardDefaults.border(),
+            glow = if (expressive) glassCardGlow() else CardDefaults.glow(),
+            scale =
+                if (expressive) {
+                    CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                } else {
+                    CardDefaults.scale()
+                },
             colors =
                 CardDefaults.colors(
                     containerColor = Color.Transparent,

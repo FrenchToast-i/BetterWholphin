@@ -10,7 +10,11 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -95,6 +99,10 @@ import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings.
 import com.github.damontecres.wholphin.ui.seasonEpisode
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.watchparty.WatchPartyDialog
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.LoadingState
@@ -425,7 +433,18 @@ fun PlaybackPageContent(
         modifier
             .background(if (state.nextUp == null) Color.Black else MaterialTheme.colorScheme.background),
     ) {
-        val playerSize by animateFloatAsState(if (state.nextUp == null) 1f else .6f)
+        val expressive = LocalMaterialExpressive.current
+        val playerSize by
+            animateFloatAsState(
+                targetValue = if (state.nextUp == null) 1f else .6f,
+                animationSpec =
+                    if (expressive) {
+                        expressiveSpatialSpec()
+                    } else {
+                        androidx.compose.animation.core.spring()
+                    },
+                label = "playerSize",
+            )
         Box(
             modifier =
                 Modifier
@@ -455,8 +474,18 @@ fun PlaybackPageContent(
             } else {
                 AnimatedVisibility(
                     visible = showBuffering,
-                    enter = fadeIn(tween(easing = LinearEasing)),
-                    exit = fadeOut(tween(easing = LinearEasing)),
+                    enter =
+                        if (expressive) {
+                            fadeIn(animationSpec = expressiveEffectsSpec())
+                        } else {
+                            fadeIn(tween(easing = LinearEasing))
+                        },
+                    exit =
+                        if (expressive) {
+                            fadeOut(animationSpec = expressiveEffectsSpec())
+                        } else {
+                            fadeOut(tween(easing = LinearEasing))
+                        },
                     modifier = Modifier.matchParentSize(),
                 ) {
                     LoadingPage(
@@ -469,13 +498,26 @@ fun PlaybackPageContent(
                 }
             }
 
+            val expressiveOverlay = LocalMaterialExpressive.current
             AnimatedVisibility(
                 visible =
                     !controllerViewState.controlsVisible &&
                         skipIndicatorDuration != 0L &&
                         prefs.dpadSeekMode == DpadSeekMode.SEEKBAR_TRICKPLAY,
-                enter = fadeIn() + slideInVertically { it / 2 },
-                exit = fadeOut() + slideOutVertically { it },
+                enter =
+                    if (expressiveOverlay) {
+                        fadeIn(animationSpec = expressiveEffectsSpec()) +
+                            slideInVertically(animationSpec = expressiveSpatialSpec()) { it / 2 }
+                    } else {
+                        fadeIn() + slideInVertically { it / 2 }
+                    },
+                exit =
+                    if (expressiveOverlay) {
+                        fadeOut(animationSpec = expressiveEffectsSpec()) +
+                            slideOutVertically(animationSpec = expressiveSpatialSpec()) { it }
+                    } else {
+                        fadeOut() + slideOutVertically { it }
+                    },
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter),
@@ -650,7 +692,17 @@ fun PlaybackPageContent(
                 remember(subtitleSettings) { subtitleSettings.imageSubtitleOpacity / 100f }
 
             // Subtitles
-            val subtitleMaxSize by animateFloatAsState(if (controllerViewState.controlsVisible) .7f else 1f)
+            val subtitleMaxSize by
+                animateFloatAsState(
+                    targetValue = if (controllerViewState.controlsVisible) .7f else 1f,
+                    animationSpec =
+                        if (LocalMaterialExpressive.current) {
+                            expressiveSpatialSpec<Float>()
+                        } else {
+                            androidx.compose.animation.core.spring()
+                        },
+                    label = "subtitleMaxSize",
+                )
             val isImageSubtitles =
                 remember(state.subtitleCues) { state.subtitleCues.firstOrNull()?.bitmap != null }
 
@@ -736,8 +788,23 @@ fun PlaybackPageContent(
         }
 
         // Ask to skip intros, etc button
+        val expressiveSkip = LocalMaterialExpressive.current
         AnimatedVisibility(
-            showSegment,
+            visible = showSegment,
+            enter =
+                if (expressiveSkip) {
+                    fadeIn(animationSpec = expressiveEffectsSpec()) +
+                        scaleIn(animationSpec = expressiveSpatialSpec(), initialScale = 0.92f)
+                } else {
+                    fadeIn() + expandIn()
+                },
+            exit =
+                if (expressiveSkip) {
+                    fadeOut(animationSpec = expressiveEffectsSpec()) +
+                        scaleOut(animationSpec = expressiveSpatialSpec(), targetScale = 0.92f)
+                } else {
+                    shrinkOut() + fadeOut()
+                },
             modifier =
                 Modifier
                     .padding(40.dp)
@@ -771,7 +838,21 @@ fun PlaybackPageContent(
             }
         }
         AnimatedVisibility(
-            state.nextUp != null,
+            visible = state.nextUp != null,
+            enter =
+                if (expressiveSkip) {
+                    fadeIn(animationSpec = expressiveEffectsSpec()) +
+                        scaleIn(animationSpec = expressiveSpatialSpec(), initialScale = 0.92f)
+                } else {
+                    fadeIn() + expandIn()
+                },
+            exit =
+                if (expressiveSkip) {
+                    fadeOut(animationSpec = expressiveEffectsSpec()) +
+                        scaleOut(animationSpec = expressiveSpatialSpec(), targetScale = 0.92f)
+                } else {
+                    shrinkOut() + fadeOut()
+                },
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter),
@@ -839,7 +920,12 @@ fun PlaybackPageContent(
                                 } else {
                                     MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
                                 },
-                                shape = RoundedCornerShape(if (LocalLiquidGlass.current) 16.dp else 8.dp),
+                                shape =
+                                    if (LocalMaterialExpressive.current) {
+                                        ExpressiveTokens.cardShape
+                                    } else {
+                                        RoundedCornerShape(if (LocalLiquidGlass.current) 16.dp else 8.dp)
+                                    },
                             ),
                 )
             }

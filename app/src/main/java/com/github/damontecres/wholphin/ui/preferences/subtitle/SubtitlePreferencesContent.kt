@@ -48,6 +48,9 @@ import com.github.damontecres.wholphin.ui.preferences.ComposablePreference
 import com.github.damontecres.wholphin.ui.preferences.PreferenceGroup
 import com.github.damontecres.wholphin.ui.preferences.PreferenceValidation
 import com.github.damontecres.wholphin.ui.preferences.PreferencesViewModel
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.launch
@@ -76,10 +79,23 @@ fun SubtitlePreferencesContent(
         visible = true
     }
 
+    val expressive = LocalMaterialExpressive.current
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInHorizontally { it / 2 },
-        exit = fadeOut() + slideOutHorizontally { it / 2 },
+        enter =
+            if (expressive) {
+                fadeIn(animationSpec = expressiveEffectsSpec()) +
+                    slideInHorizontally(animationSpec = expressiveSpatialSpec()) { it / 2 }
+            } else {
+                fadeIn() + slideInHorizontally { it / 2 }
+            },
+        exit =
+            if (expressive) {
+                fadeOut(animationSpec = expressiveEffectsSpec()) +
+                    slideOutHorizontally(animationSpec = expressiveSpatialSpec()) { it / 2 }
+            } else {
+                fadeOut() + slideOutHorizontally { it / 2 }
+            },
         modifier = modifier,
     ) {
         LaunchedEffect(Unit) {
@@ -92,11 +108,15 @@ fun SubtitlePreferencesContent(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
+                textAlign = if (expressive) TextAlign.Start else TextAlign.Center,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
+                        .padding(
+                            start = if (expressive) 16.dp else 0.dp,
+                            top = if (expressive) 14.dp else 8.dp,
+                            bottom = if (expressive) 8.dp else 8.dp,
+                        ),
             )
             LazyColumn(
                 state = state,
@@ -108,13 +128,26 @@ fun SubtitlePreferencesContent(
                     item {
                         Text(
                             text = stringResource(group.title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style =
+                                if (expressive) {
+                                    MaterialTheme.typography.titleLarge
+                                } else {
+                                    MaterialTheme.typography.titleMedium
+                                },
+                            color =
+                                if (expressive) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
                             textAlign = TextAlign.Start,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 8.dp, bottom = 4.dp),
+                                    .padding(
+                                        top = if (expressive) 20.dp else 8.dp,
+                                        bottom = if (expressive) 8.dp else 4.dp,
+                                    ),
                         )
                     }
                     val groupPreferences =

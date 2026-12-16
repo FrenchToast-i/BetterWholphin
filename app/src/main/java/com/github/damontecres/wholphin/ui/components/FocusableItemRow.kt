@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,6 +19,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 
 /**
  * Placeholder for [com.github.damontecres.wholphin.ui.cards.ItemRow]. It is [focusable] so it can be scrolled.
@@ -56,20 +61,36 @@ fun FocusableItemRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    val expressive = LocalMaterialExpressive.current
     val background by animateColorAsState(
-        if (focused) {
+        if (expressive) {
+            if (focused) MaterialTheme.colorScheme.secondary else Color.Transparent
+        } else if (focused) {
             MaterialTheme.colorScheme.border.copy(alpha = .25f)
         } else {
             Color.Transparent
         },
+        animationSpec = if (expressive) expressiveEffectsSpec() else spring(),
+        label = "focusableRowBackground",
     )
+    val rowShape = if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(8.dp)
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
             modifier
                 .padding(start = 8.dp)
                 .focusable(interactionSource = interactionSource)
-                .background(background, shape = RoundedCornerShape(8.dp))
+                .then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.03f,
+                            pressedScale = 1f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).background(background, shape = rowShape)
                 .padding(8.dp),
     ) {
         titleContent.invoke()

@@ -23,6 +23,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.ifElse
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import kotlin.math.abs
 
 /**
@@ -37,13 +39,19 @@ fun SkipIndicator(
     val backward = durationMs < 0
     var currentRotation by remember { mutableFloatStateOf(0f) }
     val rotation = remember { Animatable(currentRotation) }
-    LaunchedEffect(durationMs, backward, onFinish) {
+    val expressive = LocalMaterialExpressive.current
+    val rotationSpec =
+        if (expressive) {
+            expressiveSpatialSpec<Float>()
+        } else {
+            tween(
+                durationMillis = 800,
+            )
+        }
+    LaunchedEffect(durationMs, backward, onFinish, rotationSpec) {
         rotation.animateTo(
             targetValue = currentRotation + if (backward) -270f else 270f,
-            animationSpec =
-                tween(
-                    durationMillis = 800,
-                ),
+            animationSpec = rotationSpec,
         ) {
             currentRotation = value
         }

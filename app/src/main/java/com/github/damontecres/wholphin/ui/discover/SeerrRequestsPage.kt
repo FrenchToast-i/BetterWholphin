@@ -36,6 +36,8 @@ import com.github.damontecres.wholphin.ui.detail.CardGrid
 import com.github.damontecres.wholphin.ui.detail.CardGridItem
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -191,6 +193,7 @@ fun SeerrRequestsPage(
         }
     }
 
+    val expressive = LocalMaterialExpressive.current
     when (val state = state.requests) {
         is DataLoadingState.Error -> {
             ErrorMessage(state.message, state.exception, modifier.focusable())
@@ -222,10 +225,23 @@ fun SeerrRequestsPage(
                 if (state.data.isEmpty()) {
                     Text(
                         text = stringResource(R.string.no_results),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
+                        style =
+                            if (expressive) {
+                                MaterialTheme.typography.headlineSmall
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
+                        color =
+                            if (expressive) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onBackground
+                            },
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.96f) else Modifier),
                     )
                 } else {
                     CardGrid(

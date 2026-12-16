@@ -30,6 +30,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 
 @Composable
@@ -134,7 +135,7 @@ fun <T> ItemRow(
                 cardContent.invoke(
                     index,
                     item,
-                    cardModifier,
+                    cardModifier.expressiveAnimateItem(this),
                     onClick,
                     onLongClick,
                 )
@@ -146,7 +147,7 @@ fun <T> ItemRow(
                             (if (position == items.size) Modifier.focusRequester(firstFocus) else Modifier)
                                 .onFocusChanged { if (it.isFocused) position = items.size }
                         }
-                    viewMoreCardContent.invoke(cardModifier)
+                    viewMoreCardContent.invoke(cardModifier.expressiveAnimateItem(this))
                 }
             }
         }

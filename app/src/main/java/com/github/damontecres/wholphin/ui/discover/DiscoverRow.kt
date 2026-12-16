@@ -29,6 +29,7 @@ import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
 import com.github.damontecres.wholphin.ui.cards.ViewMoreCard
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.rememberInt
@@ -165,7 +166,7 @@ fun DiscoverItemRow(
                     onClick = onClick,
                     onLongClick = onLongClick,
                     showOverlay = true,
-                    modifier = cardModifier,
+                    modifier = cardModifier.expressiveAnimateItem(this),
                 )
             }
             if (enableViewMore) {
@@ -181,6 +182,7 @@ fun DiscoverItemRow(
                         onLongClick = {},
                         modifier =
                             Modifier
+                                .expressiveAnimateItem(this)
                                 .ifElse(items.size == position, Modifier.focusRequester(firstFocus))
                                 .onFocusChanged {
                                     if (it.isFocused) {

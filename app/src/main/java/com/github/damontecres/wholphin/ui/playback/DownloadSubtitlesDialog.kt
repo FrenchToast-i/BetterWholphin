@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,10 +24,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.ListItem
+import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
@@ -35,7 +38,11 @@ import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.abbreviateNumber
 import com.github.damontecres.wholphin.ui.components.EditTextBox
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import org.jellyfin.sdk.model.api.RemoteSubtitleInfo
 
@@ -133,7 +140,8 @@ fun DownloadSubtitlesContent(
                                 onClick = onClickDownload,
                                 modifier =
                                     Modifier
-                                        .focusRequester(focusRequesters[index]),
+                                        .focusRequester(focusRequesters[index])
+                                        .expressiveAnimateItem(this),
                             )
                         }
                     }
@@ -148,9 +156,12 @@ fun SubtitleInfo(
     subtitle: RemoteSubtitleInfo,
     onClick: (RemoteSubtitleInfo) -> Unit,
     modifier: Modifier = Modifier,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
+    val expressive = LocalMaterialExpressive.current
     ListItem(
         selected = false,
+        interactionSource = interactionSource,
         onClick = { onClick.invoke(subtitle) },
         headlineContent = {
             Text(
@@ -209,7 +220,54 @@ fun SubtitleInfo(
                 }
             }
         },
-        modifier = modifier,
+        shape =
+            if (expressive) {
+                ListItemDefaults.shape(
+                    shape = ExpressiveTokens.cardShape,
+                    focusedShape = ExpressiveTokens.cardShape,
+                    pressedShape = ExpressiveTokens.cardShape,
+                    selectedShape = ExpressiveTokens.cardShape,
+                    disabledShape = ExpressiveTokens.cardShape,
+                    focusedSelectedShape = ExpressiveTokens.cardShape,
+                    focusedDisabledShape = ExpressiveTokens.cardShape,
+                    pressedSelectedShape = ExpressiveTokens.cardShape,
+                )
+            } else {
+                ListItemDefaults.shape()
+            },
+        colors =
+            if (expressive) {
+                ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                    focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+                    pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    pressedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            } else {
+                ListItemDefaults.colors()
+            },
+        scale =
+            if (expressive) {
+                ListItemDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+            } else {
+                ListItemDefaults.scale()
+            },
+        modifier =
+            modifier.then(
+                if (expressive) {
+                    Modifier.expressiveScale(
+                        interactionSource = interactionSource,
+                        focusedScale = 1.03f,
+                        pressedScale = 0.98f,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     )
 }
 

@@ -12,7 +12,9 @@ import androidx.tv.material3.SwitchColors
 import androidx.tv.material3.SwitchDefaults
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 
 @Composable
 fun SwitchPreference(
@@ -66,7 +68,16 @@ fun SwitchPreference(
         scale = glassListItemScale(),
         glow = glassListItemGlow(),
         interactionSource = interactionSource,
-        modifier = modifier,
+        modifier =
+            if (LocalMaterialExpressive.current) {
+                modifier.expressiveScale(
+                    interactionSource = interactionSource,
+                    focusedScale = 1.03f,
+                    pressedScale = 0.98f,
+                )
+            } else {
+                modifier
+            },
     )
 }
 

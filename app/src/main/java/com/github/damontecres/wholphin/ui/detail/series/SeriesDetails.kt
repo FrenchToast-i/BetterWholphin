@@ -1,5 +1,13 @@
 package com.github.damontecres.wholphin.ui.detail.series
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import android.content.res.Resources
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -493,10 +501,29 @@ fun SeriesDetailsContent(
                                         },
                             )
                         }
+                        val expressiveDiscover = LocalMaterialExpressive.current
                         AnimatedVisibility(
                             visible = discoverSeries != null,
-                            enter = fadeIn(),
-                            exit = fadeOut(),
+                            enter =
+                                if (expressiveDiscover) {
+                                    fadeIn(animationSpec = expressiveEffectsSpec()) +
+                                        androidx.compose.animation.scaleIn(
+                                            animationSpec = expressiveSpatialSpec(),
+                                            initialScale = 0.9f,
+                                        )
+                                } else {
+                                    fadeIn()
+                                },
+                            exit =
+                                if (expressiveDiscover) {
+                                    fadeOut(animationSpec = expressiveEffectsSpec()) +
+                                        androidx.compose.animation.scaleOut(
+                                            animationSpec = expressiveSpatialSpec(),
+                                            targetScale = 0.9f,
+                                        )
+                                } else {
+                                    fadeOut()
+                                },
                         ) {
                             ExpandableFaButton(
                                 title = R.string.discover,
@@ -532,6 +559,25 @@ fun SeriesDetailsContent(
                                 ) {
                                     headerContent()
                                 }
+                            }
+                        }
+                    } else if (LocalMaterialExpressive.current) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp),
+                        ) {
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth(0.66f)
+                                        .clip(ExpressiveTokens.panelShape)
+                                        .expressiveEnter(fromScale = 0.96f)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+                                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                            ) {
+                                headerContent()
                             }
                         }
                     } else {
@@ -711,7 +757,7 @@ fun SeriesDetailsHeader(
                 Modifier.padding(start = HeaderUtils.startPadding),
                 // Inside the 60%-wide pane the Row variant measures the last rating past the
                 // rounded corner; one line ellipsizes where the sentence actually ends.
-                oneLine = LocalLiquidGlass.current,
+                oneLine = LocalLiquidGlass.current || LocalMaterialExpressive.current,
             )
             dto.studios?.let {
                 val studios = remember { series.studioNames }

@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,10 +34,14 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -103,6 +109,13 @@ fun GuideInfoHeader(
     val overview =
         program?.overview?.takeIf { it.isNotBlank() }
             ?: stringResource(R.string.live_tv_guide_prompt)
+    val expressive = LocalMaterialExpressive.current
+    val scheme = MaterialTheme.colorScheme
+    val ink = if (expressive) scheme.onSurface else GuideEpg.text
+    val inkDim = if (expressive) scheme.onSurfaceVariant else GuideEpg.text.copy(alpha = 0.78f)
+    val accent = if (expressive) scheme.primary else GuideEpg.accent
+    val backdrop = if (expressive) scheme.surfaceVariant else GuideEpg.background
+    val filterInteraction = remember { MutableInteractionSource() }
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -111,8 +124,20 @@ fun GuideInfoHeader(
             modifier
                 .fillMaxWidth()
                 .height(104.dp)
-                .background(GuideEpg.background)
-                .padding(start = 12.dp, end = 12.dp, top = 1.dp, bottom = 3.dp),
+                .then(
+                    if (expressive) {
+                        Modifier
+                            .clip(ExpressiveTokens.panelShape)
+                            .background(backdrop, ExpressiveTokens.panelShape)
+                    } else {
+                        Modifier.background(backdrop)
+                    },
+                ).padding(
+                    start = if (expressive) 16.dp else 12.dp,
+                    end = if (expressive) 16.dp else 12.dp,
+                    top = if (expressive) 8.dp else 1.dp,
+                    bottom = if (expressive) 8.dp else 3.dp,
+                ),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(1.dp),
@@ -120,7 +145,7 @@ fun GuideInfoHeader(
         ) {
             Text(
                 text = category,
-                color = GuideEpg.text.copy(alpha = 0.64f),
+                color = if (expressive) accent else GuideEpg.text.copy(alpha = 0.64f),
                 fontSize = 10.sp,
                 lineHeight = 11.5.sp,
                 letterSpacing = 0.2.sp,
@@ -128,7 +153,7 @@ fun GuideInfoHeader(
             )
             Text(
                 text = title,
-                color = GuideEpg.text,
+                color = ink,
                 fontSize = 21.sp,
                 lineHeight = 24.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -137,7 +162,7 @@ fun GuideInfoHeader(
             )
             Text(
                 text = meta,
-                color = GuideEpg.text.copy(alpha = 0.78f),
+                color = inkDim,
                 fontSize = 10.5.sp,
                 lineHeight = 13.sp,
                 maxLines = 1,
@@ -145,7 +170,7 @@ fun GuideInfoHeader(
             )
             Text(
                 text = overview,
-                color = GuideEpg.text.copy(alpha = 0.82f),
+                color = if (expressive) scheme.onSurfaceVariant else GuideEpg.text.copy(alpha = 0.82f),
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
                 maxLines = 2,
@@ -160,21 +185,46 @@ fun GuideInfoHeader(
         ) {
             Surface(
                 onClick = onOpenFilters,
-                shape = ClickableSurfaceDefaults.shape(CircleShape),
+                interactionSource = filterInteraction,
+                shape = ClickableSurfaceDefaults.shape(if (expressive) ExpressiveTokens.pillShape else CircleShape),
                 colors =
-                    ClickableSurfaceDefaults.colors(
-                        containerColor = Color(0xFF242424),
-                        contentColor = GuideEpg.text,
-                        focusedContainerColor = GuideEpg.focus,
-                        focusedContentColor = GuideEpg.focusInk,
+                    if (expressive) {
+                        ClickableSurfaceDefaults.colors(
+                            containerColor = scheme.surfaceVariant,
+                            contentColor = scheme.onSurface,
+                            focusedContainerColor = scheme.secondary,
+                            focusedContentColor = scheme.onSecondary,
+                        )
+                    } else {
+                        ClickableSurfaceDefaults.colors(
+                            containerColor = Color(0xFF242424),
+                            contentColor = GuideEpg.text,
+                            focusedContainerColor = GuideEpg.focus,
+                            focusedContentColor = GuideEpg.focusInk,
+                        )
+                    },
+                scale =
+                    ClickableSurfaceDefaults.scale(
+                        1f,
+                        if (expressive) 1f else 1f,
+                        if (expressive) 1f else 0.96f,
                     ),
-                scale = ClickableSurfaceDefaults.scale(1f, 1f, 0.96f),
                 modifier =
                     Modifier
-                        .size(40.dp)
+                        .size(if (expressive) 44.dp else 40.dp)
                         .then(
                             if (filterFocusRequester != null) {
                                 Modifier.focusRequester(filterFocusRequester)
+                            } else {
+                                Modifier
+                            },
+                        ).then(
+                            if (expressive) {
+                                Modifier.expressiveScale(
+                                    interactionSource = filterInteraction,
+                                    focusedScale = 1.08f,
+                                    pressedScale = 0.94f,
+                                )
                             } else {
                                 Modifier
                             },
@@ -200,18 +250,18 @@ fun GuideInfoHeader(
                         buildAnnotatedString {
                             append(stringResource(R.string.live_tv_guide_press_prefix))
                             append(' ')
-                            withStyle(SpanStyle(color = GuideEpg.accent)) {
+                            withStyle(SpanStyle(color = accent)) {
                                 append(stringResource(R.string.live_tv_guide_key_quoted))
                             }
                         },
-                    color = GuideEpg.text,
+                    color = ink,
                     fontSize = 10.5.sp,
                     lineHeight = 12.sp,
                     maxLines = 1,
                 )
                 Text(
                     text = stringResource(R.string.live_tv_guide_press_suffix),
-                    color = GuideEpg.text,
+                    color = ink,
                     fontSize = 10.5.sp,
                     lineHeight = 12.sp,
                     maxLines = 1,
@@ -219,14 +269,14 @@ fun GuideInfoHeader(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = stringResource(R.string.live_tv_active_filters),
-                    color = GuideEpg.text.copy(alpha = 0.78f),
+                    color = inkDim,
                     fontSize = 9.5.sp,
                     lineHeight = 11.sp,
                     maxLines = 1,
                 )
                 Text(
                     text = activeFilters,
-                    color = GuideEpg.accent,
+                    color = accent,
                     fontSize = 10.sp,
                     lineHeight = 11.5.sp,
                     maxLines = 1,
@@ -249,17 +299,23 @@ private fun ProgrammePreview(
     label: String,
     modifier: Modifier = Modifier,
 ) {
+    val expressive = LocalMaterialExpressive.current
     Box(
         modifier =
             modifier
-                .clip(RoundedCornerShape(2.dp))
-                .background(GuideEpg.preview),
+                .clip(if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(2.dp))
+                .background(if (expressive) MaterialTheme.colorScheme.surfaceVariant else GuideEpg.preview),
         contentAlignment = Alignment.Center,
     ) {
         if (imageUrl.isNullOrBlank()) {
             Text(
                 text = label,
-                color = GuideEpg.text.copy(alpha = 0.55f),
+                color =
+                    if (expressive) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        GuideEpg.text.copy(alpha = 0.55f)
+                    },
                 fontSize = 10.sp,
                 lineHeight = 12.sp,
                 maxLines = 2,

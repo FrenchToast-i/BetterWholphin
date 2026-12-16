@@ -17,7 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -32,7 +34,10 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.VideoFilter
 import com.github.damontecres.wholphin.ui.components.SliderBar
 import com.github.damontecres.wholphin.ui.components.SliderColors
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 
 const val DRAG_THROTTLE_DELAY = 50L
 
@@ -256,12 +261,16 @@ fun ImageFilterDialog(
             window.setDimAmount(0f)
         }
 
+        val expressive = LocalMaterialExpressive.current
+        val panelShape = if (expressive) ExpressiveTokens.panelShape else RectangleShape
         Box(
             modifier =
                 modifier
+                    .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
                     .wrapContentSize()
                     .padding(8.dp)
-                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .4f))
+                    .clip(panelShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .4f), panelShape)
                     .fillMaxWidth(.4f),
         ) {
             ImageFilterSliders(

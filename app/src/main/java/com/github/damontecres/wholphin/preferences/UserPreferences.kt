@@ -25,6 +25,20 @@ data class UserPreferences(
         get() = account.liquidGlass ?: appPreferences.interfacePreferences.liquidGlass
 
     /**
+     * Whether Material 3 Expressive is on for this account, as stored.
+     *
+     * Glass is its own design system, so [expressiveUi] is the flag the UI actually reads:
+     * Liquid Glass wins if old preferences ever carry both. The settings switches keep the two
+     * exclusive.
+     */
+    val materialExpressive: Boolean
+        get() = account.materialExpressive ?: appPreferences.interfacePreferences.materialExpressive
+
+    /** Material 3 Expressive is active: the toggle is on and Liquid Glass is off. */
+    val expressiveUi: Boolean
+        get() = resolveExpressiveUi(liquidGlass, materialExpressive)
+
+    /**
      * The TMDB key in force for this account.
      *
      * `null` on the account means "use the device key"; an empty string is an explicit choice
@@ -48,6 +62,12 @@ data class UserPreferences(
     val livingRoom: Boolean
         get() = appPreferences.interfacePreferences.livingRoom
 }
+
+/** The one rule for the active look: Material 3 Expressive needs its toggle on and glass off. */
+internal fun resolveExpressiveUi(
+    liquidGlass: Boolean,
+    materialExpressive: Boolean,
+): Boolean = !liquidGlass && materialExpressive
 
 val DefaultUserConfiguration =
     UserConfiguration(

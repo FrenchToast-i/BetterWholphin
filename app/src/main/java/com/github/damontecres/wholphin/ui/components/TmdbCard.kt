@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.components
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,9 +56,12 @@ import com.github.damontecres.wholphin.services.TmdbItem
 import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.services.containsWatchlist
 import com.github.damontecres.wholphin.ui.nav.LocalUserPreferences
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 
 /**
  * One TMDB title, drawn as a poster.
@@ -103,10 +107,18 @@ fun TmdbPosterCard(
     badge: String? = null,
 ) {
     val glass = LocalLiquidGlass.current
-    val shape = RoundedCornerShape(14.dp)
+    val expressive = LocalMaterialExpressive.current
+    val shape =
+        if (expressive) {
+            ExpressiveTokens.cardShape
+        } else {
+            RoundedCornerShape(14.dp)
+        }
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
+        interactionSource = interactionSource,
         modifier =
             modifier
                 .width(width)
@@ -118,10 +130,25 @@ fun TmdbPosterCard(
                     } else {
                         Modifier
                     },
+                ).then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = ExpressiveTokens.cardFocusScale,
+                            pressedScale = ExpressiveTokens.pressScale,
+                        )
+                    } else {
+                        Modifier
+                    },
                 ),
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+        scale =
+            if (expressive) {
+                ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+            } else {
+                ClickableSurfaceDefaults.scale(focusedScale = 1.06f)
+            },
         glow =
             ClickableSurfaceDefaults.glow(
                 glow = androidx.tv.material3.Glow.None,
@@ -138,7 +165,13 @@ fun TmdbPosterCard(
                                 // outline on glass was invisible against a dark poster, so the
                                 // discovery shelf looked like a row with nothing focused in it.
                                 if (glass) 1.5.dp else 2.dp,
-                                Color.White.copy(alpha = if (glass) 0.95f else 1f),
+                                if (expressive) {
+                                    MaterialTheme.colorScheme.border
+                                } else if (glass) {
+                                    Color.White.copy(alpha = 0.95f)
+                                } else {
+                                    Color.White
+                                },
                             ),
                         shape = shape,
                     ),
@@ -388,7 +421,7 @@ fun TmdbDetailDialog(
                         Modifier
                             .width(150.dp)
                             .aspectRatio(2f / 3f)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(12.dp)),
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

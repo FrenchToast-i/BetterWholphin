@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -16,8 +17,10 @@ import androidx.tv.material3.ListItemGlow
 import androidx.tv.material3.ListItemShape
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.surfaceColorAtElevation
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.glassSurface
 
 /** Corner radius of one row's focus fill. Small enough to read as a row, round enough for glass. */
@@ -34,6 +37,10 @@ private val MenuRowRadius = 14.dp
 fun glassMenuRowShape(): ListItemShape =
     if (LocalLiquidGlass.current) {
         ListItemDefaults.shape(shape = RoundedCornerShape(MenuRowRadius))
+    } else if (LocalMaterialExpressive.current) {
+        // Expressive menu rows are rounded pills rather than the TV list's tighter corners:
+        // the focus fill is the same tonal slab, just shaped like the rest of the interface.
+        ListItemDefaults.shape(shape = RoundedCornerShape(16.dp))
     } else {
         ListItemDefaults.shape()
     }
@@ -105,6 +112,20 @@ fun Modifier.glassDialogSurface(
     classicElevation: Dp = 3.dp,
 ): Modifier {
     if (!LocalLiquidGlass.current) {
+        if (LocalMaterialExpressive.current) {
+            // Material 3 Expressive dialogs are large-radius tonal panes (28dp). The shape
+            // argument exists for glass and for callers that predate the expressive scale, so
+            // the expressive path owns the dialog silhouette here instead of leaving every menu
+            // somewhere between 8dp and 28dp depending on which screen opened it.
+            val dialogShape = ExpressiveTokens.panelShape
+            return this
+                .shadow(elevation = classicElevation, shape = dialogShape)
+                .clip(dialogShape)
+                .background(
+                    color = MaterialTheme.colorScheme.surfaceColorAtElevation(classicElevation),
+                    shape = dialogShape,
+                )
+        }
         return this
             .shadow(elevation = classicElevation, shape = shape)
             .background(

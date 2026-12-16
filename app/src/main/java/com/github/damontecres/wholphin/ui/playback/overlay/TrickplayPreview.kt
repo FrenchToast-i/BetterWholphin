@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.playback.overlay
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,7 +58,7 @@ fun TrickplayPreview(
                 Modifier
                     .background(
                         Color.Black.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(4.dp),
+                        shape = if (LocalMaterialExpressive.current) ExpressiveTokens.pillShape else RoundedCornerShape(4.dp),
                     ).padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }

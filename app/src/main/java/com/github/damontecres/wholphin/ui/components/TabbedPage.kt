@@ -27,6 +27,9 @@ import com.github.damontecres.wholphin.services.RememberedTabService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.util.ResStringProvider
 import com.github.damontecres.wholphin.ui.util.StringProvider
 import dagger.assisted.Assisted
@@ -185,10 +188,21 @@ fun TabbedPage(
         // every tab — guide, channels, DVR — says whether anything is on before the viewer
         // opens a schedule. Pages that do not pass one pay no space for it.
         header?.invoke()
+        val expressive = LocalMaterialExpressive.current
         AnimatedVisibility(
             showTabs,
-            enter = expandVertically(),
-            exit = shrinkVertically(),
+            enter =
+                if (expressive) {
+                    expandVertically(animationSpec = expressiveSpatialSpec())
+                } else {
+                    expandVertically()
+                },
+            exit =
+                if (expressive) {
+                    shrinkVertically(animationSpec = expressiveSpatialSpec())
+                } else {
+                    shrinkVertically()
+                },
         ) {
             TabRow(
                 selectedTabIndex = selectedTabIndex,
@@ -240,10 +254,21 @@ fun <T> KeyedTabbedPage(
         // every tab — guide, channels, DVR — says whether anything is on before the viewer
         // opens a schedule. Pages that do not pass one pay no space for it.
         header?.invoke()
+        val expressive = LocalMaterialExpressive.current
         AnimatedVisibility(
             showTabs,
-            enter = expandVertically(),
-            exit = shrinkVertically(),
+            enter =
+                if (expressive) {
+                    expandVertically(animationSpec = expressiveSpatialSpec())
+                } else {
+                    expandVertically()
+                },
+            exit =
+                if (expressive) {
+                    shrinkVertically(animationSpec = expressiveSpatialSpec())
+                } else {
+                    shrinkVertically()
+                },
         ) {
             KeyedTabRow(
                 selectedTabKey = selectedTabKey,
@@ -254,11 +279,19 @@ fun <T> KeyedTabbedPage(
                 onClick = updateSelectedTabKey,
             )
         }
+        // transitionSpec is not a composable lambda, so resolve the theme's effects spec here.
+        val tabFadeSpec = expressiveEffectsSpec<Float>()
+        val expressiveTabs = LocalMaterialExpressive.current
         AnimatedContent(
             targetState = selectedTabKey,
             transitionSpec = {
-                (fadeIn(animationSpec = tween(300, delayMillis = 100)))
-                    .togetherWith(fadeOut(animationSpec = tween(200)))
+                if (expressiveTabs) {
+                    fadeIn(animationSpec = tabFadeSpec)
+                        .togetherWith(fadeOut(animationSpec = tabFadeSpec))
+                } else {
+                    fadeIn(animationSpec = tween(300, delayMillis = 100))
+                        .togetherWith(fadeOut(animationSpec = tween(200)))
+                }
             },
         ) { tabKey ->
             val tab = tabs[tabKey]

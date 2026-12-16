@@ -82,6 +82,9 @@ import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.rememberPosition
 import com.github.damontecres.wholphin.ui.toBaseItems
 import com.github.damontecres.wholphin.ui.tryRequestFocus
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.util.ApiRequestPager
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
@@ -483,7 +486,7 @@ fun AlbumDetailsPage(
                     }
                     itemsIndexed(state.songs) { index, song ->
                         Box(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().expressiveAnimateItem(this),
                             contentAlignment = Alignment.Center,
                         ) {
                             SongListItem(
@@ -679,7 +682,7 @@ fun AlbumHeader(
             modifier =
                 Modifier
                     .fillMaxWidth(.20f)
-                    .clip(RoundedCornerShape(16.dp)),
+                    .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(16.dp)),
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),

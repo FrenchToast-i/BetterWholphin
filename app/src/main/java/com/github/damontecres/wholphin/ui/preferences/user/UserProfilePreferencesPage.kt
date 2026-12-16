@@ -59,6 +59,9 @@ import com.github.damontecres.wholphin.ui.preferences.glassPreferenceRow
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import org.jellyfin.sdk.model.api.SubtitlePlaybackMode
 import timber.log.Timber
@@ -108,10 +111,23 @@ fun UserProfilePreferencesContent(
         visible = true
     }
 
+    val expressive = LocalMaterialExpressive.current
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInHorizontally { it / 2 },
-        exit = fadeOut() + slideOutHorizontally { it / 2 },
+        enter =
+            if (expressive) {
+                fadeIn(animationSpec = expressiveEffectsSpec()) +
+                    slideInHorizontally(animationSpec = expressiveSpatialSpec()) { it / 2 }
+            } else {
+                fadeIn() + slideInHorizontally { it / 2 }
+            },
+        exit =
+            if (expressive) {
+                fadeOut(animationSpec = expressiveEffectsSpec()) +
+                    slideOutHorizontally(animationSpec = expressiveSpatialSpec()) { it / 2 }
+            } else {
+                fadeOut() + slideOutHorizontally { it / 2 }
+            },
         modifier = modifier,
     ) {
         LaunchedEffect(Unit) {
@@ -156,16 +172,26 @@ fun UserProfilePreferencesContent(
                     item {
                         Text(
                             text = if (glass) stringResource(group.title).uppercase() else stringResource(group.title),
-                            style = if (glass) GlassType.sectionLabel else MaterialTheme.typography.titleMedium,
-                            color = if (glass) Color.White.copy(alpha = 0.54f) else MaterialTheme.colorScheme.onSurface,
+                            style =
+                                when {
+                                    glass -> GlassType.sectionLabel
+                                    expressive -> MaterialTheme.typography.titleLarge
+                                    else -> MaterialTheme.typography.titleMedium
+                                },
+                            color =
+                                when {
+                                    glass -> Color.White.copy(alpha = 0.54f)
+                                    expressive -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                },
                             textAlign = TextAlign.Start,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(
                                         start = if (glass) GlassTokens.rowInset else 0.dp,
-                                        top = if (glass) 26.dp else 8.dp,
-                                        bottom = if (glass) 7.dp else 4.dp,
+                                        top = if (glass) 26.dp else if (expressive) 20.dp else 8.dp,
+                                        bottom = if (glass) 7.dp else if (expressive) 8.dp else 4.dp,
                                     ),
                         )
                     }

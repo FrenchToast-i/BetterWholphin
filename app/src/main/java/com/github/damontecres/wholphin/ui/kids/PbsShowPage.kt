@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,8 +45,10 @@ import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 
 /**
  * One PBS KIDS show, as the site draws it: the show's own videos under its name.
@@ -52,6 +56,7 @@ import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
  * Everything here comes from PBS KIDS, and a video plays from PBS's stream when the library does
  * not have it. The page shares the Kids page's sky, so a show feels like a room inside it.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PbsShowPage(
     destination: Destination.PbsShowPage,
@@ -76,7 +81,11 @@ fun PbsShowPage(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        CircularProgressIndicator(color = PbsKids.Blue, modifier = Modifier.size(40.dp))
+                        if (LocalMaterialExpressive.current) {
+                            LoadingIndicator(color = PbsKids.Blue, modifier = Modifier.size(40.dp))
+                        } else {
+                            CircularProgressIndicator(color = PbsKids.Blue, modifier = Modifier.size(40.dp))
+                        }
                     }
                 }
 
@@ -127,7 +136,7 @@ private fun ShowHeader(
         Box(
             Modifier
                 .size(84.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(18.dp))
                 .background(Color.White.copy(alpha = 0.95f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -167,7 +176,7 @@ private fun PbsVideoTile(
     item: BaseItem,
     onPlay: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(18.dp)
     Column {
         Card(
             onClick = onPlay,

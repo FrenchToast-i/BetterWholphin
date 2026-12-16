@@ -27,6 +27,7 @@ import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.Person
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.rememberInt
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 
 @Composable
 fun PersonRow(
@@ -72,7 +73,7 @@ fun PersonRow(
                         Modifier
                             .width(personRowCardWidth)
                             .ifElse(index == position, Modifier.focusRequester(firstFocus))
-                            .animateItem(),
+                            .expressiveAnimateItem(this),
                 )
             }
         }
@@ -119,7 +120,7 @@ fun DiscoverPersonRow(
                         Modifier
                             .width(personRowCardWidth)
                             .ifElse(index == 0, Modifier.focusRequester(firstFocus))
-                            .animateItem(),
+                            .expressiveAnimateItem(this),
                 )
             }
         }

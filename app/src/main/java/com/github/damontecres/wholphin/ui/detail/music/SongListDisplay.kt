@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,7 @@ import androidx.tv.material3.DenseListItem
 import androidx.tv.material3.Icon
 import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.LocalContentColor
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -36,7 +38,10 @@ import com.github.damontecres.wholphin.ui.enableMarquee
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.roundSeconds
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import org.jellyfin.sdk.model.extensions.ticks
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -95,9 +100,51 @@ fun SongListItem(
     onClickMore: () -> Unit = {},
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
+    val expressive = LocalMaterialExpressive.current
+    val rowShape =
+        if (expressive) {
+            ListItemDefaults.shape(
+                shape = ExpressiveTokens.cardShape,
+                focusedShape = ExpressiveTokens.cardShape,
+                pressedShape = ExpressiveTokens.cardShape,
+                selectedShape = ExpressiveTokens.cardShape,
+                disabledShape = ExpressiveTokens.cardShape,
+                focusedSelectedShape = ExpressiveTokens.cardShape,
+                focusedDisabledShape = ExpressiveTokens.cardShape,
+                pressedSelectedShape = ExpressiveTokens.cardShape,
+            )
+        } else {
+            ListItemDefaults.shape()
+        }
+    val rowColors =
+        if (expressive) {
+            ListItemDefaults.colors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+                pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                pressedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        } else {
+            ListItemDefaults.colors()
+        }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier,
+        modifier =
+            modifier.then(
+                if (expressive) {
+                    Modifier.expressiveScale(
+                        interactionSource = interactionSource,
+                        focusedScale = 1.03f,
+                        pressedScale = 0.97f,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         val focused by interactionSource.collectIsFocusedAsState()
         val leadingContent: @Composable (BoxScope.() -> Unit) = {
@@ -144,7 +191,14 @@ fun SongListItem(
                     null
                 },
             trailingContent = trailingContent,
-            scale = ListItemDefaults.scale(1f, 1f, .95f),
+            shape = rowShape,
+            colors = rowColors,
+            scale =
+                if (expressive) {
+                    ListItemDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                } else {
+                    ListItemDefaults.scale(1f, 1f, .95f)
+                },
             modifier = Modifier.weight(1f),
         )
         if (showMoreButton) {

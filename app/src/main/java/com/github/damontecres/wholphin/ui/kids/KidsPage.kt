@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.kids
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -30,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -67,8 +70,11 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
 import kotlinx.coroutines.delay
@@ -415,7 +421,7 @@ private fun KidsHero(
     focusRequester: FocusRequester,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(22.dp)
     val interaction = remember { MutableInteractionSource() }
     val isFocused by interaction.collectIsFocusedAsState()
 
@@ -509,7 +515,7 @@ private fun KidsShowTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(18.dp)
     Column(modifier = modifier) {
         Card(
             onClick = onClick,
@@ -575,7 +581,7 @@ private fun KidsVideoCard(
     showTitle: String?,
     onPlay: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(16.dp)
 
     Column(Modifier.width(224.dp)) {
         Card(
@@ -652,6 +658,7 @@ private fun KidsArtwork(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun KidsStatusPanel(
     topInset: Dp,
@@ -673,7 +680,10 @@ private fun KidsStatusPanel(
             modifier =
                 Modifier
                     .widthIn(max = 460.dp)
-                    .background(Color.White.copy(alpha = 0.97f), RoundedCornerShape(28.dp))
+                    .background(
+                        Color.White.copy(alpha = 0.97f),
+                        if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(28.dp),
+                    )
                     .padding(horizontal = 32.dp, vertical = 24.dp),
         ) {
             Image(
@@ -683,10 +693,17 @@ private fun KidsStatusPanel(
                 modifier = Modifier.size(62.dp).clip(CircleShape),
             )
             if (loading) {
-                CircularProgressIndicator(
-                    color = PbsKids.Blue,
-                    modifier = Modifier.size(38.dp),
-                )
+                if (LocalMaterialExpressive.current) {
+                    LoadingIndicator(
+                        color = PbsKids.Blue,
+                        modifier = Modifier.size(38.dp),
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        color = PbsKids.Blue,
+                        modifier = Modifier.size(38.dp),
+                    )
+                }
             }
             Text(
                 text = title,
@@ -785,7 +802,15 @@ private fun KidsBackdrop(heroImage: String?) {
                 center = Offset(size.width * 0.06f, size.height * 0.96f),
             )
         }
-        Crossfade(targetState = heroImage) { active ->
+        Crossfade(
+            targetState = heroImage,
+            animationSpec =
+                if (LocalMaterialExpressive.current) {
+                    expressiveEffectsSpec<Float>()
+                } else {
+                    tween()
+                },
+        ) { active ->
             if (active != null) {
                 Box(Modifier.fillMaxWidth().height(390.dp)) {
                     AsyncImage(

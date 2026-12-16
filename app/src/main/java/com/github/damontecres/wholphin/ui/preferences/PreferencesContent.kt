@@ -97,9 +97,15 @@ import com.github.damontecres.wholphin.ui.setup.seerr.SeerrDialog
 import com.github.damontecres.wholphin.ui.setup.seerr.SeerrDialogMode
 import com.github.damontecres.wholphin.ui.setup.seerr.SwitchSeerrViewModel
 import com.github.damontecres.wholphin.ui.showToast
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -152,7 +158,11 @@ fun PreferencesContent(
                 val accountInterface =
                     preferences.interfacePreferences.toBuilder().apply {
                         accountPreferences.liquidGlass?.let { liquidGlass = it }
+                        accountPreferences.materialExpressive?.let { materialExpressive = it }
                         accountPreferences.tmdbApiKey?.let { tmdbApiKey = it }
+                        // Glass and Expressive are exclusive. An old store that carries both
+                        // shows glass, matching the theme and composition local.
+                        if (liquidGlass) materialExpressive = false
                     }.build()
                 interfacePreferences = accountInterface
             }.build()
@@ -252,10 +262,23 @@ fun PreferencesContent(
             preferences.autoCheckForUpdates &&
             updateAvailable
 
+    val expressive = LocalMaterialExpressive.current
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInHorizontally { it / 2 },
-        exit = fadeOut() + slideOutHorizontally { it / 2 },
+        enter =
+            if (expressive) {
+                fadeIn(animationSpec = expressiveEffectsSpec()) +
+                    slideInHorizontally(animationSpec = expressiveSpatialSpec()) { it / 2 }
+            } else {
+                fadeIn() + slideInHorizontally { it / 2 }
+            },
+        exit =
+            if (expressive) {
+                fadeOut(animationSpec = expressiveEffectsSpec()) +
+                    slideOutHorizontally(animationSpec = expressiveSpatialSpec()) { it / 2 }
+            } else {
+                fadeOut() + slideOutHorizontally { it / 2 }
+            },
         modifier = modifier,
     ) {
         LaunchedEffect(Unit) {
@@ -437,10 +460,24 @@ fun PreferencesContent(
                     if (glass && groupIndex != selectedGroup) return@forEachIndexed
                     val headerContent: @Composable () -> Unit = {
                         Text(
-                            text = stringResource(group.title).uppercase(),
+                            text =
+                                if (glass || expressive) {
+                                    if (glass) stringResource(group.title).uppercase() else stringResource(group.title)
+                                } else {
+                                    stringResource(group.title).uppercase()
+                                },
                             style =
-                                if (glass) GlassType.sectionLabel else MaterialTheme.typography.titleMedium,
-                            color = if (glass) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurface,
+                                when {
+                                    glass -> GlassType.sectionLabel
+                                    expressive -> MaterialTheme.typography.headlineSmall
+                                    else -> MaterialTheme.typography.titleMedium
+                                },
+                            color =
+                                when {
+                                    glass -> Color.White.copy(alpha = 0.72f)
+                                    expressive -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                },
                             textAlign = TextAlign.Start,
                             modifier =
                                 Modifier
@@ -456,8 +493,8 @@ fun PreferencesContent(
                                         ),
                                     ).padding(
                                         start = if (glass) GlassTokens.rowInset else 0.dp,
-                                        top = if (glass) 26.dp else 8.dp,
-                                        bottom = if (glass) 7.dp else 4.dp,
+                                        top = if (glass) 26.dp else if (expressive) 22.dp else 8.dp,
+                                        bottom = if (glass) 7.dp else if (expressive) 8.dp else 4.dp,
                                     ),
                         )
                     }
@@ -489,6 +526,12 @@ fun PreferencesContent(
                                     .glassPreferenceRow(
                                         first = prefIndex == 0,
                                         last = prefIndex == groupPreferences.lastIndex,
+                                    ).then(
+                                        if (expressive) {
+                                            Modifier.expressiveAnimateItem(this)
+                                        } else {
+                                            Modifier
+                                        },
                                     ).ifElse(
                                         groupIndex == focusedIndex.first && prefIndex == focusedIndex.second,
                                         Modifier.focusRequester(focusRequester),
@@ -842,6 +885,21 @@ fun PreferencesContent(
                                     }
                                 }
 
+                                AppPreference.MaterialExpressive -> {
+                                    // Per account, like glass: the device file holds the default
+                                    // and the account overlay holds this profile's choice.
+                                    val value = effectivePreferences.interfacePreferences.materialExpressive
+                                    SwitchPreference(
+                                        title = stringResource(R.string.material_expressive_mode),
+                                        value = value,
+                                        onClick = { viewModel.setMaterialExpressive(!value) },
+                                        summaryOn = stringResource(R.string.material_expressive_mode_summary),
+                                        summaryOff = stringResource(R.string.material_expressive_mode_summary),
+                                        modifier = focusModifier,
+                                        interactionSource = interactionSource,
+                                    )
+                                }
+
                                 AppPreference.LiquidGlass -> {
                                     // Per account: the device file holds the default, the
                                     // account overlay holds this profile's choice.
@@ -1105,6 +1163,7 @@ fun PreferencesPage(
     modifier: Modifier = Modifier,
 ) {
     val liquidGlass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     Box(
         modifier = if (liquidGlass) modifier else modifier.background(MaterialTheme.colorScheme.background),
     ) {
@@ -1126,9 +1185,9 @@ fun PreferencesPage(
                         // into a narrow strip on the left.
                         // Two panes need more room than one list did: the rail is fixed at
                         // ~200dp, so at 74% the preference rows were squeezed to a phone's width.
-                        .fillMaxWidth(if (liquidGlass) 0.84f else 0.4f)
+                        .fillMaxWidth(if (liquidGlass) 0.84f else if (expressive) 0.5f else 0.4f)
                         .fillMaxHeight()
-                        .align(if (liquidGlass) Alignment.Center else Alignment.TopEnd)
+                        .align(if (liquidGlass || expressive) Alignment.Center else Alignment.TopEnd)
                 if (liquidGlass) {
                     // A single pane behind the whole list, so scrolling settings feel like one
                     // sheet of glass rather than a stack of unrelated rows.
@@ -1152,10 +1211,22 @@ fun PreferencesPage(
                 PreferencesContent(
                     initialPreferences,
                     preferenceScreenOption,
-                    if (liquidGlass) {
-                        pageModifier.padding(top = 10.dp, bottom = 22.dp, start = 4.dp, end = 4.dp)
-                    } else {
-                        pageModifier
+                    when {
+                        liquidGlass -> {
+                            pageModifier.padding(top = 10.dp, bottom = 22.dp, start = 4.dp, end = 4.dp)
+                        }
+
+                        expressive -> {
+                            // Expressive settings are a floating rounded sheet with air at both
+                            // ends, like the glass sheet but in the tonal Material surface.
+                            pageModifier
+                                .padding(top = 10.dp, bottom = 22.dp)
+                                .clip(ExpressiveTokens.panelShape)
+                                .background(MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp))
+                                .expressiveEnter(fromScale = 0.96f)
+                        }
+
+                        else -> pageModifier
                     },
                 )
             }

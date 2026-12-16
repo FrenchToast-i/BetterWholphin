@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ListItem
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 
 @Composable
 fun ClickPreference(
@@ -35,6 +37,15 @@ fun ClickPreference(
         scale = glassListItemScale(),
         glow = glassListItemGlow(),
         interactionSource = interactionSource,
-        modifier = modifier,
+        modifier =
+            if (LocalMaterialExpressive.current) {
+                modifier.expressiveScale(
+                    interactionSource = interactionSource,
+                    focusedScale = 1.03f,
+                    pressedScale = 0.98f,
+                )
+            } else {
+                modifier
+            },
     )
 }

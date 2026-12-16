@@ -59,6 +59,8 @@ import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.CrossFadeFactory
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_ALPHA
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_END_FRACTION
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import javax.inject.Inject
@@ -278,12 +280,19 @@ fun ScreensaverPlaceholder(
             alignment = alignments.random()
         }
     }
+    val expressive = LocalMaterialExpressive.current
+    val screensaverFade = expressiveEffectsSpec<Float>()
     AnimatedContent(
         targetState = alignment,
         label = "alignment animation",
         transitionSpec = {
-            fadeIn(animationSpec = tween(500, delayMillis = 100))
-                .togetherWith(fadeOut(animationSpec = tween(500, 100)))
+            if (expressive) {
+                fadeIn(animationSpec = screensaverFade)
+                    .togetherWith(fadeOut(animationSpec = screensaverFade))
+            } else {
+                fadeIn(animationSpec = tween(500, delayMillis = 100))
+                    .togetherWith(fadeOut(animationSpec = tween(500, 100)))
+            }
         },
         modifier = modifier,
     ) { align ->

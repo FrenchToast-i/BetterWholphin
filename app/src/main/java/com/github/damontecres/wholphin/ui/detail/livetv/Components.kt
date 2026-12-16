@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,7 +42,10 @@ import androidx.tv.material3.surfaceColorAtElevation
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.FontAwesome
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import java.time.LocalDateTime
 
 /**
@@ -77,11 +81,16 @@ fun Program(
         }
     val filler = program.isFake
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current && !glass
+    val interactionSource = remember { MutableInteractionSource() }
     val category = if (colorCode) program.category?.color else null
     val onAir = !filler && !program.start.isAfter(now) && now.isBefore(program.end)
     val containerColor =
         when {
             filler -> Color.Transparent
+            expressive && onAir -> MaterialTheme.colorScheme.secondaryContainer
+            expressive && program.start.isAfter(now) -> MaterialTheme.colorScheme.surfaceVariant
+            expressive -> MaterialTheme.colorScheme.surfaceVariant
             glass && category != null -> category.copy(alpha = if (onAir) 0.22f else 0.14f)
             glass && onAir -> GuideEpg.cellOnAir
             glass && program.start.isAfter(now) -> GuideEpg.cellFuture
@@ -91,28 +100,51 @@ fun Program(
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(1.dp)),
+        interactionSource = interactionSource,
+        shape = ClickableSurfaceDefaults.shape(if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(1.dp)),
         scale = ClickableSurfaceDefaults.scale(1f, 1f, 1f),
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = containerColor,
-                contentColor = if (glass) GuideEpg.text else MaterialTheme.colorScheme.onSurface,
+                contentColor =
+                    when {
+                        expressive && onAir -> MaterialTheme.colorScheme.onSecondaryContainer
+                        expressive -> MaterialTheme.colorScheme.onSurface
+                        glass -> GuideEpg.text
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
                 // A gap does not flash white on focus; it lifts just enough to show the D-pad is
                 // on a real slot without pretending there is a programme there.
                 focusedContainerColor =
                     when {
                         filler && glass -> Color.White.copy(alpha = 0.05f)
+                        expressive -> MaterialTheme.colorScheme.secondary
                         glass -> GuideEpg.focus
                         else -> MaterialTheme.colorScheme.inverseSurface
                     },
-                focusedContentColor = if (glass) GuideEpg.focusInk else MaterialTheme.colorScheme.inverseOnSurface,
+                focusedContentColor =
+                    when {
+                        expressive -> MaterialTheme.colorScheme.onSecondary
+                        glass -> GuideEpg.focusInk
+                        else -> MaterialTheme.colorScheme.inverseOnSurface
+                    },
             ),
         modifier =
             modifier
                 // A gap is not a destination. It has its slot so the calendar stays aligned, but
                 // skipping it means every press lands on something that can be watched.
                 .focusProperties { canFocus = !filler }
-                .padding(1.dp)
+                .then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.05f,
+                            pressedScale = 0.96f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).padding(if (expressive) 2.dp else 1.dp)
                 // Height is explicit: the guide measures a programme against an unbounded
                 // vertical constraint. A fixed height makes the block own its slot.
                 .fillMaxWidth()
@@ -179,26 +211,75 @@ fun Channel(
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current && !glass
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(0.dp)),
+        interactionSource = interactionSource,
+        shape =
+            ClickableSurfaceDefaults.shape(
+                when {
+                    expressive -> ExpressiveTokens.cardShape
+                    else -> RoundedCornerShape(0.dp)
+                },
+            ),
         scale = ClickableSurfaceDefaults.scale(1f, 1f, 1f),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = if (glass) GuideEpg.channel else MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp),
-                contentColor = if (glass) GuideEpg.text else LocalContentColor.current,
-                focusedContainerColor = if (glass) GuideEpg.focus else MaterialTheme.colorScheme.inverseSurface,
-                focusedContentColor = if (glass) GuideEpg.focusInk else LocalContentColor.current,
+                containerColor =
+                    when {
+                        glass -> GuideEpg.channel
+                        expressive -> MaterialTheme.colorScheme.surfaceVariant
+                        else -> MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
+                    },
+                contentColor =
+                    when {
+                        glass -> GuideEpg.text
+                        expressive -> MaterialTheme.colorScheme.onSurface
+                        else -> LocalContentColor.current
+                    },
+                focusedContainerColor =
+                    when {
+                        glass -> GuideEpg.focus
+                        expressive -> MaterialTheme.colorScheme.secondary
+                        else -> MaterialTheme.colorScheme.inverseSurface
+                    },
+                focusedContentColor =
+                    when {
+                        glass -> GuideEpg.focusInk
+                        expressive -> MaterialTheme.colorScheme.onSecondary
+                        else -> LocalContentColor.current
+                    },
             ),
         modifier =
             modifier
-                .background(if (glass) GuideEpg.channel else MaterialTheme.colorScheme.background)
-                .then(
-                    if (glass) {
-                        Modifier
-                            .bottomHairline(GuideEpg.divider.copy(alpha = 0.55f))
-                            .endHairline(GuideEpg.divider)
+                .background(
+                    when {
+                        glass -> GuideEpg.channel
+                        expressive -> MaterialTheme.colorScheme.surface
+                        else -> MaterialTheme.colorScheme.background
+                    },
+                ).then(
+                    when {
+                        glass ->
+                            Modifier
+                                .bottomHairline(GuideEpg.divider.copy(alpha = 0.55f))
+                                .endHairline(GuideEpg.divider)
+                        expressive ->
+                            Modifier
+                                .bottomHairline(MaterialTheme.colorScheme.borderVariant)
+                                .endHairline(MaterialTheme.colorScheme.borderVariant)
+                        else ->
+                            Modifier
+                    },
+                ).then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.03f,
+                            pressedScale = 0.98f,
+                        )
                     } else {
                         Modifier
                     },
@@ -213,7 +294,7 @@ fun Channel(
                 fontSize = 14.sp,
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = LocalContentColor.current.copy(alpha = 0.72f),
+                color = LocalContentColor.current.copy(alpha = if (expressive) 0.78f else 0.72f),
                 maxLines = 1,
                 textAlign = TextAlign.End,
                 modifier = Modifier.width(38.dp),

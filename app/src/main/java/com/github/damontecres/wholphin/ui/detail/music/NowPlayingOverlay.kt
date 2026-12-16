@@ -1,5 +1,8 @@
 package com.github.damontecres.wholphin.ui.detail.music
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +44,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
@@ -172,6 +176,7 @@ internal fun NowPlayingOverlay(
                         canMoveDown = index < queue.lastIndex,
                         onClickMore = { onClickMoreItem.invoke(index, song) },
                         onInteraction = controllerViewState::pulseControls,
+                        modifier = Modifier.expressiveAnimateItem(this),
                     )
                 }
             }
@@ -242,10 +247,19 @@ private fun DeckQueueHeading(
                 color = Color.White.copy(alpha = 0.55f),
             )
         }
+        val expressive = LocalMaterialExpressive.current
         androidx.tv.material3.Button(
             onClick = onClickMore,
             shape = ButtonDefaults.shape(RoundedCornerShape(percent = 50)),
-            colors = ButtonDefaults.colors(containerColor = Color.White.copy(alpha = 0.10f)),
+            colors =
+                ButtonDefaults.colors(
+                    containerColor =
+                        if (expressive) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)
+                        } else {
+                            Color.White.copy(alpha = 0.10f)
+                        },
+                ),
             contentPadding = PaddingValues(0.dp),
             modifier = Modifier.size(34.dp),
         ) {
@@ -279,28 +293,45 @@ private fun QueueRow(
     canMoveDown: Boolean,
     onClickMore: () -> Unit,
     onInteraction: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     var focused by remember { mutableStateOf(false) }
+    val expressive = LocalMaterialExpressive.current
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .bringIntoViewRequester(bringIntoViewRequester)
                 .onFocusChanged {
                     focused = it.isFocused
                     onInteraction()
                 },
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+        shape = ClickableSurfaceDefaults.shape(if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(10.dp)),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = if (isCurrentIndex) Color.White.copy(alpha = 0.08f) else Color.Transparent,
-                focusedContainerColor = Color.White.copy(alpha = 0.16f),
+                containerColor =
+                    when {
+                        expressive && isCurrentIndex -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        isCurrentIndex -> Color.White.copy(alpha = 0.08f)
+                        else -> Color.Transparent
+                    },
+                focusedContainerColor =
+                    if (expressive) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+                    } else {
+                        Color.White.copy(alpha = 0.16f)
+                    },
             ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.99f),
+        scale =
+            if (expressive) {
+                ClickableSurfaceDefaults.scale(focusedScale = 1.02f, pressedScale = 0.98f)
+            } else {
+                ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.99f)
+            },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -374,7 +405,15 @@ private fun QueueRow(
                     androidx.tv.material3.Button(
                         onClick = onClickMore,
                         shape = ButtonDefaults.shape(RoundedCornerShape(percent = 50)),
-                        colors = ButtonDefaults.colors(containerColor = Color.White.copy(alpha = 0.10f)),
+                        colors =
+                            ButtonDefaults.colors(
+                                containerColor =
+                                    if (expressive) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)
+                                    } else {
+                                        Color.White.copy(alpha = 0.10f)
+                                    },
+                            ),
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.size(32.dp),
                     ) {
@@ -392,6 +431,7 @@ private fun QueueRow(
 /** Three small bars: the mark that says a row is the one on the speakers. */
 @Composable
 private fun PlayingMark() {
+    val expressive = LocalMaterialExpressive.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -399,9 +439,12 @@ private fun PlayingMark() {
         listOf(8.dp, 14.dp, 10.dp).forEach { barHeight ->
             Box(
                 Modifier
-                    .width(3.dp)
+                    .width(if (expressive) 4.dp else 3.dp)
                     .height(barHeight)
-                    .background(Color.White, RoundedCornerShape(1.dp)),
+                    .background(
+                        if (expressive) MaterialTheme.colorScheme.primary else Color.White,
+                        if (expressive) RoundedCornerShape(percent = 50) else RoundedCornerShape(1.dp),
+                    ),
             )
         }
     }

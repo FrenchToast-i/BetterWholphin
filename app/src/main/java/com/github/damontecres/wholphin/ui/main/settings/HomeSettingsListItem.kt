@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -21,6 +22,12 @@ import androidx.tv.material3.ListItemGlow
 import androidx.tv.material3.ListItemScale
 import androidx.tv.material3.ListItemShape
 import com.github.damontecres.wholphin.ui.preferences.PreferenceTitle
+import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
+import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
+import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
+import com.github.damontecres.wholphin.ui.preferences.glassListItemShape
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 
 @Composable
 @NonRestartableComposable
@@ -36,33 +43,46 @@ fun HomeSettingsListItem(
     leadingContent: (@Composable BoxScope.() -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
     tonalElevation: Dp = 3.dp,
-    shape: ListItemShape = ListItemDefaults.shape(),
-    colors: ListItemColors = ListItemDefaults.colors(),
-    scale: ListItemScale = ListItemDefaults.scale(),
+    shape: ListItemShape = glassListItemShape(),
+    colors: ListItemColors = glassListItemColors(),
+    scale: ListItemScale = glassListItemScale(),
     border: ListItemBorder = ListItemDefaults.border(),
-    glow: ListItemGlow = ListItemDefaults.glow(),
+    glow: ListItemGlow = glassListItemGlow(),
     interactionSource: MutableInteractionSource? = null,
-) = ListItem(
-    selected = selected,
-    onClick = onClick,
-    headlineContent = {
-        PreferenceTitle(headlineText)
-    },
-    modifier = modifier,
-    enabled = enabled,
-    onLongClick = onLongClick,
-    overlineContent = overlineContent,
-    supportingContent = supportingContent,
-    leadingContent = leadingContent,
-    trailingContent = trailingContent,
-    tonalElevation = tonalElevation,
-    shape = shape,
-    colors = colors,
-    scale = scale,
-    border = border,
-    glow = glow,
-    interactionSource = interactionSource,
-)
+) {
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val expressive = LocalMaterialExpressive.current
+    ListItem(
+        selected = selected,
+        onClick = onClick,
+        headlineContent = {
+            PreferenceTitle(headlineText)
+        },
+        modifier =
+            if (expressive) {
+                modifier.expressiveScale(
+                    interactionSource = source,
+                    focusedScale = 1.03f,
+                    pressedScale = 0.98f,
+                )
+            } else {
+                modifier
+            },
+        enabled = enabled,
+        onLongClick = onLongClick,
+        overlineContent = overlineContent,
+        supportingContent = supportingContent,
+        leadingContent = leadingContent,
+        trailingContent = trailingContent,
+        tonalElevation = if (expressive) 0.dp else tonalElevation,
+        shape = shape,
+        colors = colors,
+        scale = scale,
+        border = border,
+        glow = glow,
+        interactionSource = source,
+    )
+}
 
 @Composable
 @NonRestartableComposable

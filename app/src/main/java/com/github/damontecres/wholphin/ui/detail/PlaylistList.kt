@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.detail
 
 import android.view.Gravity
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.CircularProgressIndicator
+import com.github.damontecres.wholphin.ui.components.CircularProgress
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +60,16 @@ import com.github.damontecres.wholphin.data.model.PlaylistInfo
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
 import com.github.damontecres.wholphin.ui.ifElse
+import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
+import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
+import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
+import com.github.damontecres.wholphin.ui.preferences.glassListItemShape
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.EditTextBox
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
@@ -84,6 +94,7 @@ fun PlaylistList(
         modifier = modifier,
     ) {
         items(playlists) { playlist ->
+            val interactionSource = remember { MutableInteractionSource() }
             ListItem(
                 selected = false,
                 enabled = true,
@@ -118,11 +129,30 @@ fun PlaylistList(
                 onClick = {
                     onClick.invoke(playlist)
                 },
-                modifier = Modifier,
+                colors = glassListItemColors(),
+                shape = glassListItemShape(),
+                scale = glassListItemScale(),
+                glow = glassListItemGlow(),
+                interactionSource = interactionSource,
+                modifier =
+                    Modifier
+                        .expressiveAnimateItem(this)
+                        .then(
+                            if (LocalMaterialExpressive.current) {
+                                Modifier.expressiveScale(
+                                    interactionSource = interactionSource,
+                                    focusedScale = 1.03f,
+                                    pressedScale = 0.98f,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
             )
         }
         if (createEnabled) {
             item {
+                val interactionSource = remember { MutableInteractionSource() }
                 HorizontalDivider()
                 ListItem(
                     selected = false,
@@ -140,7 +170,25 @@ fun PlaylistList(
                     onClick = {
                         showCreateDialog = true
                     },
-                    modifier = Modifier,
+                    colors = glassListItemColors(),
+                    shape = glassListItemShape(),
+                    scale = glassListItemScale(),
+                    glow = glassListItemGlow(),
+                    interactionSource = interactionSource,
+                    modifier =
+                        Modifier
+                            .expressiveAnimateItem(this)
+                            .then(
+                                if (LocalMaterialExpressive.current) {
+                                    Modifier.expressiveScale(
+                                        interactionSource = interactionSource,
+                                        focusedScale = 1.03f,
+                                        pressedScale = 0.98f,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ),
                 )
             }
         }
@@ -223,6 +271,8 @@ fun PlaylistDialog(
     val elevatedContainerColor =
         MaterialTheme.colorScheme.surfaceColorAtElevation(elevation)
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
+    val panelShape = if (expressive) ExpressiveTokens.panelShape else RoundedCornerShape(24.dp)
 
     val placeholderFocusRequester = remember { FocusRequester() }
     val focusRequester = remember { FocusRequester() }
@@ -255,13 +305,14 @@ fun PlaylistDialog(
                     // The playlist picker is a dialog window with nothing behind it to sample, so
                     // in glass mode it takes the material's smoked fallback rather than the
                     // classic elevation slab.
+                    .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
                     .ifElse(
                         glass,
-                        Modifier.glassDialogSurface(shape = RoundedCornerShape(24.dp)),
+                        Modifier.glassDialogSurface(shape = panelShape),
                         Modifier
                             .graphicsLayer {
                                 this.clip = true
-                                this.shape = RoundedCornerShape(24.0.dp)
+                                this.shape = panelShape
                             }.drawBehind { drawRect(color = elevatedContainerColor) },
                     ).padding(PaddingValues(16.dp)),
         ) {
@@ -344,8 +395,7 @@ fun PlaylistDialog(
                 PlaylistLoadingState.Pending,
                 PlaylistLoadingState.Loading,
                 -> {
-                    CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.border,
+                    CircularProgress(
                         modifier =
                             Modifier
                                 .align(Alignment.CenterHorizontally)

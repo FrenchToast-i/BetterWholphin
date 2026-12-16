@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +22,10 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Switch
 import androidx.tv.material3.Text
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 
 /**
  * A labeled [Switch], but the entire composable is focusable & clickable
@@ -36,17 +41,56 @@ fun SwitchWithLabel(
 ) {
     val context = LocalContext.current
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val expressive = LocalMaterialExpressive.current
+    val containerColor by
+        animateColorAsState(
+            targetValue =
+                when {
+                    !expressive ->
+                        if (isFocused) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
+                        }
+                    isFocused -> MaterialTheme.colorScheme.secondary
+                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
+                },
+            animationSpec = if (expressive) expressiveEffectsSpec() else androidx.compose.animation.core.snap(),
+            label = "switchWithLabelContainer",
+        )
+    val contentColor by
+        animateColorAsState(
+            targetValue =
+                when {
+                    !expressive ->
+                        if (isFocused) {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    isFocused -> MaterialTheme.colorScheme.onSecondary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            animationSpec = if (expressive) expressiveEffectsSpec() else androidx.compose.animation.core.snap(),
+            label = "switchWithLabelContent",
+        )
+    val rowShape = if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(20.dp)
     Row(
         modifier =
             modifier
-                .clip(shape = RoundedCornerShape(20.dp))
-                .background(
-                    if (isFocused) {
-                        MaterialTheme.colorScheme.onSurface
+                .then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.05f,
+                            pressedScale = 0.97f,
+                        )
                     } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
+                        Modifier
                     },
-                ).clickable(
+                ).clip(shape = rowShape)
+                .background(containerColor)
+                .clickable(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
                     role = Role.Switch,
@@ -60,7 +104,7 @@ fun SwitchWithLabel(
     ) {
         Text(
             text = label,
-            color = if (isFocused) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = contentColor,
             style = MaterialTheme.typography.labelLarge,
         )
 

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -32,6 +33,9 @@ import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.roundSeconds
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import org.jellyfin.sdk.model.api.ImageType
 
 /**
@@ -59,11 +63,35 @@ fun ChapterCard(
             )
         }
     var width by remember { mutableStateOf(AspectRatios.WIDE * cardHeight) }
+    val expressive = LocalMaterialExpressive.current
+    val source = interactionSource ?: remember { MutableInteractionSource() }
     Card(
-        modifier = modifier.height(cardHeight),
+        modifier =
+            modifier
+                .height(cardHeight)
+                .then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = source,
+                            focusedScale = ExpressiveTokens.cardFocusScale,
+                            pressedScale = ExpressiveTokens.pressScale,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         onClick = onClick,
         onLongClick = onLongClick,
-        interactionSource = interactionSource,
+        interactionSource = source,
+        shape = if (expressive) glassCardShape() else CardDefaults.shape(),
+        border = if (expressive) glassCardBorder() else CardDefaults.border(),
+        glow = if (expressive) glassCardGlow() else CardDefaults.glow(),
+        scale =
+            if (expressive) {
+                CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+            } else {
+                CardDefaults.scale()
+            },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AsyncImage(

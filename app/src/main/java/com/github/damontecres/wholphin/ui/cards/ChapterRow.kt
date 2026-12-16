@@ -17,6 +17,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.Chapter
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 
 @Composable
 fun ChapterRow(
@@ -48,7 +49,7 @@ fun ChapterRow(
                 ChapterCard(
                     chapter = item,
                     onClick = { onClick(item) },
-                    modifier = Modifier,
+                    modifier = Modifier.expressiveAnimateItem(this),
                     onLongClick = onLongClick?.let { { it(item) } },
                 )
             }

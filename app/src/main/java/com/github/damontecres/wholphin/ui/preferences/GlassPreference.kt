@@ -16,10 +16,14 @@ import androidx.tv.material3.Glow
 import androidx.tv.material3.ListItemColors
 import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.ListItemShape
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import androidx.tv.material3.surfaceColorAtElevation
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 
 /**
  * The rows of a settings group, drawn as one iOS-style inset card.
@@ -36,30 +40,60 @@ fun Modifier.glassPreferenceRow(
     first: Boolean,
     last: Boolean,
 ): Modifier {
-    if (!LocalLiquidGlass.current) return this
-    val radius = GlassTokens.rowRadius
-    val shape =
-        RoundedCornerShape(
-            topStart = if (first) radius else 0.dp,
-            topEnd = if (first) radius else 0.dp,
-            bottomStart = if (last) radius else 0.dp,
-            bottomEnd = if (last) radius else 0.dp,
-        )
-    return this
-        .clip(shape)
-        .background(Color.White.copy(alpha = GlassTokens.ROW_FILL))
-        .drawWithContent {
-            drawContent()
-            if (!last) {
-                val inset = GlassTokens.rowInset.toPx()
-                drawLine(
-                    color = GlassTokens.rowDivider,
-                    start = Offset(inset, size.height),
-                    end = Offset(size.width - inset, size.height),
-                    strokeWidth = 1.dp.toPx(),
-                )
+    if (LocalLiquidGlass.current) {
+        val radius = GlassTokens.rowRadius
+        val shape =
+            RoundedCornerShape(
+                topStart = if (first) radius else 0.dp,
+                topEnd = if (first) radius else 0.dp,
+                bottomStart = if (last) radius else 0.dp,
+                bottomEnd = if (last) radius else 0.dp,
+            )
+        return this
+            .clip(shape)
+            .background(Color.White.copy(alpha = GlassTokens.ROW_FILL))
+            .drawWithContent {
+                drawContent()
+                if (!last) {
+                    val inset = GlassTokens.rowInset.toPx()
+                    drawLine(
+                        color = GlassTokens.rowDivider,
+                        start = Offset(inset, size.height),
+                        end = Offset(size.width - inset, size.height),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
             }
-        }
+    }
+    if (LocalMaterialExpressive.current) {
+        // Expressive settings groups are inset tonal cards: one rounded silhouette per group,
+        // with a quiet hairline divider between rows inside it.
+        val radius = ExpressiveTokens.cardRadius
+        val shape =
+            RoundedCornerShape(
+                topStart = if (first) radius else 0.dp,
+                topEnd = if (first) radius else 0.dp,
+                bottomStart = if (last) radius else 0.dp,
+                bottomEnd = if (last) radius else 0.dp,
+            )
+        val dividerColor = MaterialTheme.colorScheme.border
+        return this
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp))
+            .drawWithContent {
+                drawContent()
+                if (!last) {
+                    val inset = 16.dp.toPx()
+                    drawLine(
+                        color = dividerColor,
+                        start = Offset(inset, size.height),
+                        end = Offset(size.width - inset, size.height),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
+            }
+    }
+    return this
 }
 
 /**
@@ -72,7 +106,22 @@ fun Modifier.glassPreferenceRow(
 @Composable
 @ReadOnlyComposable
 fun glassListItemColors(): ListItemColors {
-    if (!LocalLiquidGlass.current) return ListItemDefaults.colors()
+    if (!LocalLiquidGlass.current) {
+        if (LocalMaterialExpressive.current) {
+            // Expressive rows take the same tonal accent focus fill as buttons and chips.
+            return ListItemDefaults.colors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+                pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                pressedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+        return ListItemDefaults.colors()
+    }
     return ListItemDefaults.colors(
         containerColor = Color.Transparent,
         contentColor = Color.White.copy(alpha = 0.94f),
@@ -95,7 +144,21 @@ fun glassListItemColors(): ListItemColors {
 @Composable
 @ReadOnlyComposable
 fun glassListItemShape(): ListItemShape {
-    if (!LocalLiquidGlass.current) return ListItemDefaults.shape()
+    if (!LocalLiquidGlass.current) {
+        if (!LocalMaterialExpressive.current) return ListItemDefaults.shape()
+        // Material 3 Expressive list rows use a generous rounded focus/fill shape.
+        val shape = RoundedCornerShape(ExpressiveTokens.cardRadius)
+        return ListItemDefaults.shape(
+            shape = shape,
+            focusedShape = shape,
+            pressedShape = shape,
+            selectedShape = shape,
+            disabledShape = shape,
+            focusedSelectedShape = shape,
+            focusedDisabledShape = shape,
+            pressedSelectedShape = shape,
+        )
+    }
     val shape = RoundedCornerShape(GlassTokens.rowRadius)
     return ListItemDefaults.shape(
         shape = shape,
@@ -114,7 +177,12 @@ fun glassListItemShape(): ListItemShape {
 @ReadOnlyComposable
 fun glassListItemScale() =
     if (!LocalLiquidGlass.current) {
-        ListItemDefaults.scale()
+        if (LocalMaterialExpressive.current) {
+            // The row gets the spring scale from `expressiveScale` instead of the built-in tween.
+            ListItemDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+        } else {
+            ListItemDefaults.scale()
+        }
     } else {
         ListItemDefaults.scale(focusedScale = 1.0f, pressedScale = 1.0f)
     }
@@ -155,12 +223,22 @@ fun glassListItemTonalElevation(): Dp =
  */
 @Composable
 fun GlassChevron(modifier: Modifier = Modifier) {
-    if (!LocalLiquidGlass.current) return
-    Text(
-        text = "\u203A",
-        style = GlassType.chevron,
-        color = Color.White.copy(alpha = 0.45f),
-        textAlign = TextAlign.Center,
-        modifier = modifier,
-    )
+    if (LocalLiquidGlass.current) {
+        Text(
+            text = "\u203A",
+            style = GlassType.chevron,
+            color = Color.White.copy(alpha = 0.45f),
+            textAlign = TextAlign.Center,
+            modifier = modifier,
+        )
+    } else if (LocalMaterialExpressive.current) {
+        // Expressive click rows keep the "opens something" affordance even outside glass.
+        Text(
+            text = "\u203A",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = modifier,
+        )
+    }
 }

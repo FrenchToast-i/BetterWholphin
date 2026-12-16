@@ -1,5 +1,8 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +60,7 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.ListItem
+import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.compose.material.icons.Icons
@@ -81,6 +85,8 @@ import com.github.damontecres.wholphin.ui.components.ExpandablePlayButton
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.search.SearchFieldRow
 import com.github.damontecres.wholphin.ui.ifElse
+import com.github.damontecres.wholphin.ui.components.glassMenuRowGlow
+import com.github.damontecres.wholphin.ui.components.glassMenuRowShape
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
@@ -444,7 +450,7 @@ fun GuideToolbar(
                 model = program.imageUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.width(88.dp).fillMaxHeight().clip(RoundedCornerShape(9.dp)),
+                modifier = Modifier.width(88.dp).fillMaxHeight().clip(if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(9.dp)),
             )
         } else {
             Box(
@@ -453,8 +459,14 @@ fun GuideToolbar(
                     Modifier
                         .width(88.dp)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (glass) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant),
+                        .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(10.dp))
+                        .background(
+                            when {
+                                glass -> Color.White.copy(alpha = 0.08f)
+                                LocalMaterialExpressive.current -> MaterialTheme.colorScheme.surfaceVariant
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            },
+                        ),
             ) {
                 Text(
                     text = channel?.number ?: stringResource(R.string.fa_tv),
@@ -666,7 +678,10 @@ fun LiveTvSearchDialog(
                                     onTunes(channel)
                                 }
                             },
-                            modifier = if (index == 0) Modifier.focusRequester(resultFocus) else Modifier,
+                            modifier =
+                                Modifier
+                                    .then(if (index == 0) Modifier.focusRequester(resultFocus) else Modifier)
+                                    .expressiveAnimateItem(this),
                         )
                     }
                 }
@@ -689,9 +704,23 @@ private fun SearchResultRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val expressive = LocalMaterialExpressive.current
     ListItem(
         selected = false,
         onClick = onClick,
+        shape = glassMenuRowShape(),
+        glow = glassMenuRowGlow(),
+        colors =
+            if (expressive) {
+                ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                    focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+                )
+            } else {
+                ListItemDefaults.colors()
+            },
         headlineContent = {
             Text(
                 text =

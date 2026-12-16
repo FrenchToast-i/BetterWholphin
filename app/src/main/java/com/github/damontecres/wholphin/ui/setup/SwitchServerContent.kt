@@ -1,14 +1,24 @@
 package com.github.damontecres.wholphin.ui.setup
 
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import android.Manifest
 import android.content.res.Resources
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -37,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -50,6 +61,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -68,6 +80,9 @@ import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.dimAndBlur
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
+import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
+import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
+import com.github.damontecres.wholphin.ui.preferences.glassListItemShape
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.serverSupportedMessage
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
@@ -113,29 +128,51 @@ private fun SwitchServerContentInternal(
     var showDeleteDialog by remember { mutableStateOf<JellyfinServer?>(null) }
     var focusedIndex by rememberInt(0)
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     Box(
         modifier = modifier.dimAndBlur(showAddServer || showDeleteDialog != null),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (glass) 20.dp else 28.dp),
+            verticalArrangement =
+                Arrangement.spacedBy(
+                    when {
+                        glass -> 20.dp
+                        expressive -> 24.dp
+                        else -> 28.dp
+                    },
+                ),
             modifier =
-                if (glass) {
-                    Modifier
-                        .fillMaxWidth(0.58f)
-                        .align(Alignment.Center)
-                        .glassSurface(
-                            shape = GlassTokens.panelShape,
-                            tint = GlassTokens.sheetTint,
-                            scrim = GlassTokens.SHEET_SCRIM,
-                            elevation = GlassTokens.dialogElevation,
-                        ).padding(horizontal = 32.dp, vertical = 28.dp)
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        // Center the content like the Select User screen
-                        .align(Alignment.Center)
-                        .padding(16.dp)
+                when {
+                    glass -> {
+                        Modifier
+                            .fillMaxWidth(0.58f)
+                            .align(Alignment.Center)
+                            .glassSurface(
+                                shape = GlassTokens.panelShape,
+                                tint = GlassTokens.sheetTint,
+                                scrim = GlassTokens.SHEET_SCRIM,
+                                elevation = GlassTokens.dialogElevation,
+                            ).padding(horizontal = 32.dp, vertical = 28.dp)
+                    }
+
+                    expressive -> {
+                        Modifier
+                            .fillMaxWidth(0.62f)
+                            .align(Alignment.Center)
+                            .expressiveEnter(fromScale = 0.94f)
+                            .clip(ExpressiveTokens.panelShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant, ExpressiveTokens.panelShape)
+                            .padding(horizontal = 32.dp, vertical = 28.dp)
+                    }
+
+                    else -> {
+                        Modifier
+                            .fillMaxWidth()
+                            // Center the content like the Select User screen
+                            .align(Alignment.Center)
+                            .padding(16.dp)
+                    }
                 },
         ) {
             Column(
@@ -155,6 +192,12 @@ private fun SwitchServerContentInternal(
                         text = stringResource(R.string.select_server_summary),
                         style = GlassType.meta.copy(color = Color.White.copy(alpha = 0.62f)),
                         color = Color.White.copy(alpha = 0.62f),
+                    )
+                } else if (expressive) {
+                    Text(
+                        text = stringResource(R.string.select_server_summary),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -179,8 +222,18 @@ private fun SwitchServerContentInternal(
                 }
                 LazyRow(
                     horizontalArrangement =
-                        Arrangement.spacedBy(if (glass) GlassTokens.profileGap else 24.dp),
-                    contentPadding = PaddingValues(horizontal = if (glass) 4.dp else 48.dp, vertical = 8.dp),
+                        Arrangement.spacedBy(
+                            when {
+                                glass -> GlassTokens.profileGap
+                                expressive -> 20.dp
+                                else -> 24.dp
+                            },
+                        ),
+                    contentPadding =
+                        PaddingValues(
+                            horizontal = if (glass) 4.dp else 48.dp,
+                            vertical = if (expressive) 16.dp else 8.dp,
+                        ),
                     modifier =
                         Modifier
                             .wrapContentWidth()
@@ -249,10 +302,18 @@ private fun SwitchServerContentInternal(
                 val server = state.servers.getOrNull(focusedIndex)
                 serverErrorMessage(server, resources)
             }
+        val expressiveSwitch = LocalMaterialExpressive.current
+        val switchSlide = expressiveSpatialSpec<IntOffset>()
+        val switchFade = expressiveEffectsSpec<Float>()
         AnimatedContent(
             targetState = errorMessage,
             transitionSpec = {
-                slideInVertically { it / 2 } togetherWith slideOutVertically { it }
+                if (expressiveSwitch) {
+                    (slideInVertically(animationSpec = switchSlide) { it / 2 } + fadeIn(animationSpec = switchFade))
+                        .togetherWith(slideOutVertically(animationSpec = switchSlide) { it } + fadeOut(animationSpec = switchFade))
+                } else {
+                    slideInVertically { it / 2 } togetherWith slideOutVertically { it }
+                }
             },
             modifier =
                 Modifier
@@ -391,6 +452,8 @@ private fun AddServerDialog(
                         ) { index ->
                             val server = state.discoveredServers[index]
                             val focusRequester = remember { FocusRequester() }
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val expressive = LocalMaterialExpressive.current
                             LaunchedEffect(Unit) { if (index == 0) focusRequester.tryRequestFocus() }
 
                             ListItem(
@@ -413,7 +476,24 @@ private fun AddServerDialog(
                                 onClick = {
                                     viewModel.addServer(server.url, showToast = true)
                                 },
-                                modifier = Modifier.focusRequester(focusRequester),
+                                colors = glassListItemColors(),
+                                shape = glassListItemShape(),
+                                scale = glassListItemScale(),
+                                interactionSource = interactionSource,
+                                modifier =
+                                    Modifier
+                                        .focusRequester(focusRequester)
+                                        .then(
+                                            if (expressive) {
+                                                Modifier.expressiveScale(
+                                                    interactionSource = interactionSource,
+                                                    focusedScale = 1.03f,
+                                                    pressedScale = 0.98f,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                             )
                         }
                     }

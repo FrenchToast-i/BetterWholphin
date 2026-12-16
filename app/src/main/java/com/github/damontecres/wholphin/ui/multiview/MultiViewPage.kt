@@ -4,6 +4,7 @@ import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,6 +62,7 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Glow
 import androidx.tv.material3.ListItem
+import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
@@ -79,9 +83,13 @@ import com.github.damontecres.wholphin.ui.multiview.MultiViewViewModel.TileStatu
 import com.github.damontecres.wholphin.ui.multiview.MultiViewViewModel.WallFailure
 import com.github.damontecres.wholphin.ui.multiview.MultiViewViewModel.WallGame
 import com.github.damontecres.wholphin.ui.multiview.MultiViewViewModel.WallTile
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.delay
 import java.util.UUID
@@ -170,12 +178,18 @@ fun MultiViewPage(
         pickerTarget = null
     }
 
+    val expressive = LocalMaterialExpressive.current
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(Color.Black)
-                .onPreviewKeyEvent { event ->
+                .background(
+                    if (expressive) {
+                        MaterialTheme.colorScheme.background
+                    } else {
+                        Color.Black
+                    },
+                ).onPreviewKeyEvent { event ->
                     // Menu/Info is an accelerator for the Change game pill on remotes that
                     // carry one; every other key is left to the grid and the focus system.
                     if (event.type == KeyEventType.KeyDown &&
@@ -228,7 +242,12 @@ fun MultiViewPage(
                     Text(
                         text = stringResource(R.string.live_game_wall_hint),
                         fontSize = 12.sp,
-                        color = Color.White.copy(alpha = 0.55f),
+                        color =
+                            if (expressive) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                Color.White.copy(alpha = 0.55f)
+                            },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
@@ -265,6 +284,8 @@ private fun WallHeader(
     focusedTileFocus: FocusRequester,
     onChangeGame: () -> Unit,
 ) {
+    val expressive = LocalMaterialExpressive.current
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier =
             Modifier
@@ -281,7 +302,7 @@ private fun WallHeader(
                 } else {
                     MaterialTheme.typography.headlineSmall
                 },
-            color = Color.White,
+            color = if (expressive) scheme.onSurface else Color.White,
             maxLines = 1,
         )
         if (liveCount > 0) {
@@ -290,8 +311,10 @@ private fun WallHeader(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 modifier =
                     Modifier
-                        .background(LiveRed.copy(alpha = 0.16f), RoundedCornerShape(percent = 50))
-                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                        .background(
+                            if (expressive) scheme.secondaryContainer else LiveRed.copy(alpha = 0.16f),
+                            RoundedCornerShape(percent = 50),
+                        ).padding(horizontal = 11.dp, vertical = 5.dp),
             ) {
                 Box(
                     Modifier
@@ -306,7 +329,7 @@ private fun WallHeader(
                         } else {
                             MaterialTheme.typography.labelMedium
                         },
-                    color = Color.White,
+                    color = if (expressive) scheme.onSecondaryContainer else Color.White,
                     maxLines = 1,
                 )
             }
@@ -319,7 +342,7 @@ private fun WallHeader(
                 } else {
                     MaterialTheme.typography.bodyMedium
                 },
-            color = Color.White.copy(alpha = 0.66f),
+            color = if (expressive) scheme.onSurfaceVariant else Color.White.copy(alpha = 0.66f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -353,6 +376,7 @@ private fun WallHeader(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WallLoading(
     glass: Boolean,
@@ -366,11 +390,18 @@ private fun WallLoading(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            CircularProgressIndicator(
-                color = Color.White,
-                strokeWidth = 3.dp,
-                modifier = Modifier.size(40.dp),
-            )
+            if (LocalMaterialExpressive.current) {
+                LoadingIndicator(
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(40.dp),
+                )
+            } else {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(40.dp),
+                )
+            }
             Text(
                 text = stringResource(R.string.live_game_wall_loading),
                 style =
@@ -379,7 +410,12 @@ private fun WallLoading(
                     } else {
                         MaterialTheme.typography.bodyMedium
                     },
-                color = Color.White.copy(alpha = 0.72f),
+                color =
+                    if (LocalMaterialExpressive.current) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        Color.White.copy(alpha = 0.72f)
+                    },
             )
         }
     }
@@ -416,6 +452,7 @@ private fun WallEmpty(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(horizontal = 40.dp),
         ) {
+            val expressiveEmpty = LocalMaterialExpressive.current
             Text(
                 text = title,
                 style =
@@ -424,7 +461,7 @@ private fun WallEmpty(
                     } else {
                         MaterialTheme.typography.headlineSmall
                     },
-                color = Color.White,
+                color = if (expressiveEmpty) MaterialTheme.colorScheme.onSurface else Color.White,
                 textAlign = TextAlign.Center,
             )
             hint?.let {
@@ -436,7 +473,12 @@ private fun WallEmpty(
                         } else {
                             MaterialTheme.typography.bodyLarge
                         },
-                    color = Color.White.copy(alpha = 0.66f),
+                    color =
+                        if (expressiveEmpty) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            Color.White.copy(alpha = 0.66f)
+                        },
                     textAlign = TextAlign.Center,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
@@ -639,6 +681,7 @@ private fun WallSlot(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WallTileCard(
     tile: WallTile,
@@ -655,8 +698,12 @@ private fun WallTileCard(
         remember(tile.title, tile.start, scores) {
             ScoreMatcher.scoreFor(tile.title, scores, tile.start.toLocalDate())
         }
+    val expressive = LocalMaterialExpressive.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val tileShape = if (expressive) ExpressiveTokens.cardShape else TileShape
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         modifier =
             modifier
                 .then(if (focused) Modifier.focusRequester(focusedTileFocus) else Modifier)
@@ -666,8 +713,24 @@ private fun WallTileCard(
                     } else {
                         Modifier
                     },
+                ).then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.03f,
+                            pressedScale = 0.98f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).then(
+                    if (expressive && focused) {
+                        Modifier.border(3.dp, MaterialTheme.colorScheme.primary, tileShape)
+                    } else {
+                        Modifier
+                    },
                 ).onFocusChanged { if (it.isFocused) onFocus() },
-        shape = ClickableSurfaceDefaults.shape(TileShape),
+        shape = ClickableSurfaceDefaults.shape(tileShape),
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = Color.Black,
@@ -675,7 +738,11 @@ private fun WallTileCard(
                 focusedContainerColor = Color.Black,
                 focusedContentColor = Color.White,
             ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
+        scale =
+            ClickableSurfaceDefaults.scale(
+                focusedScale = 1.0f,
+                pressedScale = if (expressive) 1.0f else 1.0f,
+            ),
         glow =
             ClickableSurfaceDefaults.glow(
                 glow = Glow.None,
@@ -686,7 +753,7 @@ private fun WallTileCard(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .clip(TileShape)
+                    .clip(tileShape)
                     .background(Color.Black),
         ) {
             if (tile.player != null && tile.status !is TileStatus.Failed) {
@@ -717,15 +784,22 @@ private fun WallTileCard(
                         modifier =
                             Modifier
                                 .align(Alignment.Center)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(12.dp))
                                 .background(Color.Black.copy(alpha = 0.45f))
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 3.dp,
-                            modifier = Modifier.size(28.dp),
-                        )
+                        if (LocalMaterialExpressive.current) {
+                            LoadingIndicator(
+                                color = Color.White,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        } else {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 3.dp,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
                         Text(
                             text =
                                 stringResource(
@@ -1011,7 +1085,7 @@ private fun GamePickerDialog(
                                     .fillMaxWidth()
                                     .focusRequester(
                                         focusRequesters.getOrElse(index) { focusRequesters.first() },
-                                    ),
+                                    ).expressiveAnimateItem(this),
                         )
                     }
                 }
@@ -1039,7 +1113,17 @@ private fun GamePickerRow(
     ListItem(
         selected = false,
         shape = glassMenuRowShape(),
-        colors = glassMenuRowColors(),
+        colors =
+            if (LocalMaterialExpressive.current) {
+                ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                    focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+                )
+            } else {
+                glassMenuRowColors()
+            },
         glow = glassMenuRowGlow(),
         onClick = onClick,
         headlineContent = {

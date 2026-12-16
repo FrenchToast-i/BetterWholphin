@@ -20,6 +20,7 @@ import com.github.damontecres.wholphin.ui.components.ViewOptions.Companion.ViewO
 import com.github.damontecres.wholphin.ui.components.ViewOptions.Companion.ViewOptionsShowTitles
 import com.github.damontecres.wholphin.ui.components.ViewOptions.Companion.ViewOptionsSpacing
 import com.github.damontecres.wholphin.ui.preferences.ComposablePreference
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import kotlinx.serialization.Serializable
 
 @Composable
@@ -64,7 +65,7 @@ fun CollectionViewOptionsDialog(
                     onViewOptionsChange.invoke(viewOptions.copy(cardViewOptions = newCardViewOptions))
                 },
                 interactionSource = interactionSource,
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.expressiveAnimateItem(this),
                 onClickPreference = { pref ->
                     if (pref == ViewOptionsReset) {
                         onViewOptionsChange.invoke(defaultViewOptions)

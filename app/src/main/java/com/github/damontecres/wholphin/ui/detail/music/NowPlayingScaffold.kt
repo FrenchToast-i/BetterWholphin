@@ -1,5 +1,12 @@
 package com.github.damontecres.wholphin.ui.detail.music
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -66,10 +73,11 @@ internal fun MusicKicker(
     modifier: Modifier = Modifier,
 ) {
     if (text.isBlank()) return
+    val expressive = LocalMaterialExpressive.current
     Text(
         text = text.uppercase(),
-        style = GlassType.sectionLabel,
-        color = MaterialTheme.colorScheme.secondary,
+        style = if (expressive) MaterialTheme.typography.labelLarge else GlassType.sectionLabel,
+        color = if (expressive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
         maxLines = 1,
         modifier = modifier,
     )
@@ -87,6 +95,7 @@ internal fun TrackHeading(
     current: AudioItem?,
     modifier: Modifier = Modifier,
 ) {
+    val expressive = LocalMaterialExpressive.current
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier,
@@ -94,7 +103,7 @@ internal fun TrackHeading(
         if (current?.artistNames != null) {
             Text(
                 text = current.artistNames,
-                style = GlassType.tab,
+                style = if (expressive) MaterialTheme.typography.titleMedium else GlassType.tab,
                 color = Color.White.copy(alpha = 0.80f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -102,14 +111,15 @@ internal fun TrackHeading(
         }
         Text(
             text = current?.title.orEmpty(),
-            style = GlassType.hero.copy(color = Color.White),
+            style = if (expressive) MaterialTheme.typography.headlineMedium else GlassType.hero.copy(color = Color.White),
+            color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         if (current?.albumTitle != null) {
             Text(
                 text = current.albumTitle,
-                style = GlassType.meta,
+                style = if (expressive) MaterialTheme.typography.bodyMedium else GlassType.meta,
                 color = Color.White.copy(alpha = 0.66f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -130,12 +140,13 @@ internal fun AlbumCover(
     modifier: Modifier = Modifier,
     size: Dp = 260.dp,
 ) {
+    val coverShape = if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(10.dp)
     Box(
         modifier =
             modifier
                 .size(size)
-                .shadow(elevation = 28.dp, shape = RoundedCornerShape(10.dp))
-                .clip(RoundedCornerShape(10.dp))
+                .shadow(elevation = 28.dp, shape = coverShape)
+                .clip(coverShape)
                 .background(Color.Black.copy(alpha = 0.4f)),
     ) {
         AsyncImage(
@@ -144,7 +155,7 @@ internal fun AlbumCover(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(10.dp)),
+                    .clip(coverShape),
         )
         // The light along the top edge of a printed sleeve.
         Box(
@@ -190,11 +201,20 @@ internal fun LyricsPane(
             )
         }
     } else {
+        val expressive = LocalMaterialExpressive.current
+        val paneShape = if (expressive) ExpressiveTokens.panelShape else RoundedCornerShape(GlassTokens.panelRadius)
         Box(
             modifier =
                 modifier
-                    .clip(RoundedCornerShape(GlassTokens.panelRadius))
-                    .background(Color.Black.copy(alpha = 0.30f)),
+                    .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.97f) else Modifier)
+                    .clip(paneShape)
+                    .background(
+                        if (expressive) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        } else {
+                            Color.Black.copy(alpha = 0.30f)
+                        },
+                    ),
         ) {
             // `glass = false` tells the sheet it is on a flat, dark pane: its end fades then only
             // have to cover the sheet, not a bright glass edge.
@@ -235,14 +255,21 @@ internal fun TransportStrip(
     val glyphNext = stringResource(R.string.fa_angle_right)
     val glyphPlay = stringResource(R.string.fa_play)
     val glyphPause = stringResource(R.string.fa_pause)
+    val expressive = LocalMaterialExpressive.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             modifier
+                .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.96f, delayMillis = 80) else Modifier)
                 .clip(RoundedCornerShape(percent = 50))
-                .background(Color.Black.copy(alpha = 0.38f))
-                .padding(horizontal = 18.dp, vertical = 8.dp),
+                .background(
+                    if (expressive) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                    } else {
+                        Color.Black.copy(alpha = 0.38f)
+                    },
+                ).padding(horizontal = 18.dp, vertical = 8.dp),
     ) {
         TransportKey(glyph = glyphPrevious, enabled = canSkipPrevious, onClick = onPrevious)
         TransportKey(
@@ -292,14 +319,20 @@ internal fun TransportKey(
     large: Boolean = false,
 ) {
     val size = if (large) 54.dp else 40.dp
-    val idleFill = if (large) Color.White.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.12f)
+    val expressive = LocalMaterialExpressive.current
+    val idleFill =
+        if (expressive) {
+            if (large) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+        } else {
+            if (large) Color.White.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.12f)
+        }
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val ink =
         when {
-            !enabled -> Color.White.copy(alpha = 0.22f)
-            focused -> Color.Black
-            large -> Color.Black
+            !enabled -> if (expressive) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.22f)
+            focused -> if (expressive) MaterialTheme.colorScheme.onPrimary else Color.Black
+            large -> if (expressive) MaterialTheme.colorScheme.onPrimary else Color.Black
             else -> Color.White
         }
     androidx.tv.material3.Button(
@@ -310,16 +343,36 @@ internal fun TransportKey(
         colors =
             ButtonDefaults.colors(
                 containerColor = idleFill,
-                contentColor = Color.Transparent,
-                focusedContainerColor = if (large) Color.White else idleFill,
-                focusedContentColor = Color.Transparent,
-                pressedContainerColor = Color.White,
-                pressedContentColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                focusedContainerColor = if (expressive) MaterialTheme.colorScheme.primary else if (large) Color.White else idleFill,
+                focusedContentColor = MaterialTheme.colorScheme.onPrimary,
+                pressedContainerColor = if (expressive) MaterialTheme.colorScheme.primaryContainer else Color.White,
+                pressedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 disabledContainerColor = idleFill,
-                disabledContentColor = Color.Transparent,
+                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             ),
+        scale =
+            if (expressive) {
+                ButtonDefaults.scale(1f, 1f, 1f, 1f, 1f)
+            } else {
+                ButtonDefaults.scale()
+            },
         contentPadding = PaddingValues(0.dp),
-        modifier = Modifier.height(size).width(size),
+        modifier =
+            Modifier
+                .height(size)
+                .width(size)
+                .then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.08f,
+                            pressedScale = 0.94f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
     ) {
         TransportGlyph(
             glyph = glyph,
@@ -362,19 +415,40 @@ internal fun TrackProgressRule(
     modifier: Modifier = Modifier,
 ) {
     val fraction = progress.coerceIn(0f, 1f)
+    val expressive = LocalMaterialExpressive.current
+    val animatedFraction by
+        animateFloatAsState(
+            targetValue = fraction,
+            animationSpec =
+                if (expressive) {
+                    expressiveEffectsSpec()
+                } else {
+                    androidx.compose.animation.core.snap()
+                },
+            label = "trackProgressRule",
+        )
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(3.dp)
+                .height(if (expressive) 5.dp else 3.dp)
                 .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = 0.16f)),
+                .background(
+                    if (expressive) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                    } else {
+                        Color.White.copy(alpha = 0.16f)
+                    },
+                ),
     ) {
         Box(
             Modifier
-                .fillMaxWidth(fraction)
+                .fillMaxWidth(animatedFraction)
                 .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.secondary, RoundedCornerShape(50)),
+                .background(
+                    if (expressive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                    RoundedCornerShape(50),
+                ),
         )
     }
 }

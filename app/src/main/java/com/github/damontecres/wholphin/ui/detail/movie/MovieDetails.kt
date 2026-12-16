@@ -1,5 +1,12 @@
 package com.github.damontecres.wholphin.ui.detail.movie
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.tv.material3.MaterialTheme
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -430,6 +437,27 @@ fun MovieDetailsContent(
                             ) {
                                 headerContent()
                             }
+                        }
+                    }
+                } else if (LocalMaterialExpressive.current) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp),
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth(0.66f)
+                                    .clip(ExpressiveTokens.panelShape)
+                                    .expressiveEnter(fromScale = 0.96f)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+                                    .padding(horizontal = 20.dp, vertical = 18.dp)
+                                    .bringIntoViewRequester(bringIntoViewRequester),
+                        ) {
+                            headerContent()
                         }
                     }
                 } else {

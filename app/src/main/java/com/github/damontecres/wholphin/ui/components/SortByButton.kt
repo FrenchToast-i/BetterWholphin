@@ -14,6 +14,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.LocalTextStyle
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.filter.DiscoverSort
@@ -24,6 +25,7 @@ import com.github.damontecres.wholphin.ui.data.flip
 import com.github.damontecres.wholphin.ui.data.getStringRes
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
 
@@ -60,7 +62,12 @@ fun SortByButton(
 
         DropdownMenu(
             expanded = sortByDropDown,
-            containerColor = glassMenuColor(3.dp),
+            containerColor =
+                if (LocalMaterialExpressive.current) {
+                    MaterialTheme.colorScheme.surfaceVariant
+                } else {
+                    glassMenuColor(3.dp)
+                },
             onDismissRequest = { sortByDropDown = false },
         ) {
             sortOptions
@@ -155,7 +162,12 @@ fun DiscoverSortByButton(
 
         DropdownMenu(
             expanded = sortByDropDown,
-            containerColor = glassMenuColor(3.dp),
+            containerColor =
+                if (LocalMaterialExpressive.current) {
+                    MaterialTheme.colorScheme.surfaceVariant
+                } else {
+                    glassMenuColor(3.dp)
+                },
             onDismissRequest = { sortByDropDown = false },
         ) {
             sortOptions

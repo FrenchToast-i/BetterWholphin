@@ -64,6 +64,8 @@ import com.github.damontecres.wholphin.ui.onMain
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.titleStringRes
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -358,10 +360,21 @@ fun SearchPage(
                         ),
             )
         }
+        val expressive = LocalMaterialExpressive.current
         AnimatedVisibility(
             visible = showTabs,
-            enter = expandVertically(),
-            exit = shrinkVertically(),
+            enter =
+                if (expressive) {
+                    expandVertically(animationSpec = expressiveSpatialSpec())
+                } else {
+                    expandVertically()
+                },
+            exit =
+                if (expressive) {
+                    shrinkVertically(animationSpec = expressiveSpatialSpec())
+                } else {
+                    shrinkVertically()
+                },
         ) {
             TabRow(
                 selectedTabIndex = selectedTab,

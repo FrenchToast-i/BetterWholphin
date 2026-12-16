@@ -2,6 +2,8 @@ package com.github.damontecres.wholphin.ui.components
 
 import android.view.KeyEvent
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,7 +27,9 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.ui.handleDPadKeyEvents
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 
 /**
  * A TV capable control for choosing a value
@@ -43,9 +47,20 @@ fun SliderBar(
     colors: SliderColors = SliderColors.default(),
 ) {
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val expressive = LocalMaterialExpressive.current
     val animatedIndicatorHeight by animateDpAsState(
         targetValue = 6.dp.times((if (isFocused) 2f else 1f)),
+        animationSpec = if (expressive) expressiveSpatialSpec() else spring(),
+        label = "sliderHeight",
     )
+    // Focus knob grows on the same spring; read in onDraw so it never recomposes the slider.
+    val knobFocus by animateFloatAsState(
+        // Glass and classic keep their original flat knob; the growing focus halo is Expressive.
+        targetValue = if (isFocused && expressive) 1f else 0f,
+        animationSpec = expressiveSpatialSpec(),
+        label = "sliderKnobFocus",
+    )
+    val knobColor = if (expressive) MaterialTheme.colorScheme.primary else Color.White
     var currentValue by remember(value) { mutableLongStateOf(value) }
     val percent = (currentValue - min).toFloat() / (max - min)
 
@@ -106,10 +121,19 @@ fun SliderBar(
                     strokeWidth = size.height,
                     cap = StrokeCap.Round,
                 )
+                val knobCenter = Offset(x = size.width.times(percent), y = yOffset)
+                val knobRadius = size.height + 2 + 1.5f * knobFocus
+                if (knobFocus > 0f) {
+                    drawCircle(
+                        color = colors.activeFocused.copy(alpha = 0.24f * knobFocus),
+                        radius = knobRadius + 6f * knobFocus,
+                        center = knobCenter,
+                    )
+                }
                 drawCircle(
-                    color = Color.White,
-                    radius = size.height + 2,
-                    center = Offset(x = size.width.times(percent), y = yOffset),
+                    color = knobColor,
+                    radius = knobRadius,
+                    center = knobCenter,
                 )
             },
         )

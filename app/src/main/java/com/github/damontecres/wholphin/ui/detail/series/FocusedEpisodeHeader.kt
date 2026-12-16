@@ -1,5 +1,11 @@
 package com.github.damontecres.wholphin.ui.detail.series
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.tv.material3.MaterialTheme
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +52,7 @@ fun FocusedEpisodeHeader(
                     Modifier.padding(start = HeaderUtils.startPadding),
                     // The pane is narrower than the page: as a Row the last detail is clipped
                     // past its edge and leaves a bullet with nothing after it.
-                    oneLine = LocalLiquidGlass.current,
+                    oneLine = LocalLiquidGlass.current || LocalMaterialExpressive.current,
                 )
             }
 
@@ -78,6 +84,16 @@ fun FocusedEpisodeHeader(
             Box(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
                 copy()
             }
+        }
+    } else if (LocalMaterialExpressive.current) {
+        Box(
+            modifier =
+                modifier
+                    .clip(ExpressiveTokens.panelShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+        ) {
+            copy()
         }
     } else {
         Column(modifier = modifier) { copy() }

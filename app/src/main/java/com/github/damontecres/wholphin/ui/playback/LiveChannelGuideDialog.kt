@@ -1,5 +1,9 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,15 +64,18 @@ fun LiveChannelGuideDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val expressive = LocalMaterialExpressive.current
+        val panelShape = if (expressive) ExpressiveTokens.panelShape else RoundedCornerShape(18.dp)
         Box(Modifier.padding(24.dp)) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier =
                     Modifier
+                        .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
                         .widthIn(max = 760.dp)
                         .width(760.dp)
                         .height(430.dp)
-                        .background(Color.Black.copy(alpha = 0.92f), RoundedCornerShape(18.dp))
+                        .background(Color.Black.copy(alpha = 0.92f), panelShape)
                         .padding(20.dp),
             ) {
                 Text(
@@ -101,11 +108,15 @@ fun LiveChannelGuideDialog(
                                 current = channel.id == currentChannelId,
                                 onClick = { onSelect(channel) },
                                 modifier =
-                                    if (index == currentIndex) {
-                                        Modifier.focusRequester(focusRequester)
-                                    } else {
-                                        Modifier
-                                    },
+                                    Modifier
+                                        .expressiveAnimateItem(this)
+                                        .then(
+                                            if (index == currentIndex) {
+                                                Modifier.focusRequester(focusRequester)
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                             )
                         }
                     }
@@ -122,19 +133,33 @@ private fun ChannelRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val expressive = LocalMaterialExpressive.current
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().height(44.dp),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+        shape = ClickableSurfaceDefaults.shape(if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(8.dp)),
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = if (current) Color.White.copy(alpha = 0.16f) else Color.Transparent,
                 contentColor = Color.White,
-                focusedContainerColor = Color.White,
-                focusedContentColor = Color.Black,
+                focusedContainerColor = if (expressive) androidx.tv.material3.MaterialTheme.colorScheme.secondary else Color.White,
+                focusedContentColor = if (expressive) androidx.tv.material3.MaterialTheme.colorScheme.onSecondary else Color.Black,
             ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-        border = ClickableSurfaceDefaults.border(focusedBorder = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(2.dp, Color.White.copy(alpha = 0.85f)))),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (expressive) 1.04f else 1.02f, pressedScale = if (expressive) 0.97f else 1f),
+        border =
+            ClickableSurfaceDefaults.border(
+                focusedBorder =
+                    androidx.tv.material3.Border(
+                        androidx.compose.foundation.BorderStroke(
+                            2.dp,
+                            if (expressive) {
+                                androidx.tv.material3.MaterialTheme.colorScheme.primary
+                            } else {
+                                Color.White.copy(alpha = 0.85f)
+                            },
+                        ),
+                    ),
+            ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

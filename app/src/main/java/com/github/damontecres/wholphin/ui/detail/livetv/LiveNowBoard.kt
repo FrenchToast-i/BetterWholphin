@@ -52,8 +52,10 @@ import com.github.damontecres.wholphin.ui.cards.glassCardBorder
 import com.github.damontecres.wholphin.ui.cards.glassCardGlow
 import com.github.damontecres.wholphin.ui.cards.glassCardScale
 import com.github.damontecres.wholphin.ui.cards.glassCardShape
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import java.time.Duration
 import java.time.LocalDateTime
@@ -261,6 +263,10 @@ private fun NowHero(
     val live = program.isLiveAt(now)
     val image = program.imageUrl ?: channel?.imageUrl
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
+    val scheme = MaterialTheme.colorScheme
+    val ink = if (expressive) scheme.onSurface else Color.White
+    val inkDim = if (expressive) scheme.onSurfaceVariant else Color.White.copy(alpha = 0.78f)
     Card(
         onClick = onWatch,
         onLongClick = onLongClick,
@@ -273,9 +279,22 @@ private fun NowHero(
         border = glassCardBorder(),
         glow = glassCardGlow(),
         scale = glassCardScale(),
-        colors = CardDefaults.colors(containerColor = Color.Transparent),
+        colors =
+            CardDefaults.colors(
+                containerColor = if (expressive) scheme.surfaceVariant else Color.Transparent,
+            ),
     ) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (glass) 0.28f else 0.55f))) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    if (expressive) {
+                        scheme.surfaceVariant
+                    } else {
+                        Color.Black.copy(alpha = if (glass) 0.28f else 0.55f)
+                    },
+                ),
+        ) {
             if (image != null) {
                 AsyncImage(
                     model = image,
@@ -287,22 +306,38 @@ private fun NowHero(
                     Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.horizontalGradient(
-                                0f to Color.Black.copy(alpha = 0.00f),
-                                0.42f to Color.Black.copy(alpha = 0.58f),
-                                1f to Color.Black.copy(alpha = 0.94f),
-                            ),
+                            if (expressive) {
+                                Brush.horizontalGradient(
+                                    0f to scheme.surfaceVariant.copy(alpha = 0.05f),
+                                    0.42f to scheme.surfaceVariant.copy(alpha = 0.72f),
+                                    1f to scheme.surfaceVariant.copy(alpha = 0.97f),
+                                )
+                            } else {
+                                Brush.horizontalGradient(
+                                    0f to Color.Black.copy(alpha = 0.00f),
+                                    0.42f to Color.Black.copy(alpha = 0.58f),
+                                    1f to Color.Black.copy(alpha = 0.94f),
+                                )
+                            },
                         ),
                 )
                 Box(
                     Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.58f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.72f),
-                            ),
+                            if (expressive) {
+                                Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    0.58f to Color.Transparent,
+                                    1f to scheme.surfaceVariant.copy(alpha = 0.92f),
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    0.58f to Color.Transparent,
+                                    1f to Color.Black.copy(alpha = 0.72f),
+                                )
+                            },
                         ),
                 )
             }
@@ -324,14 +359,14 @@ private fun NowHero(
                         Text(
                             text = stringResource(R.string.live_tv_next_up),
                             style = if (glass) GlassType.sectionLabel else MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.76f),
+                            color = if (expressive) inkDim else Color.White.copy(alpha = 0.76f),
                         )
                     }
                     channel?.number?.let {
                         Text(
                             text = "#$it",
                             style = if (glass) GlassType.meta else MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.7f),
+                            color = if (expressive) inkDim else Color.White.copy(alpha = 0.7f),
                         )
                     }
                 }
@@ -339,14 +374,14 @@ private fun NowHero(
                     text = program.name.orEmpty(),
                     style = if (glass) GlassType.sectionTitle else MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    color = ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = program.quickDetails,
                     style = if (glass) GlassType.meta else MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.82f),
+                    color = if (expressive) inkDim else Color.White.copy(alpha = 0.82f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -357,13 +392,13 @@ private fun NowHero(
                     Box(
                         Modifier
                             .clip(RoundedCornerShape(percent = 50))
-                            .background(Color.White)
+                            .background(if (expressive) scheme.primary else Color.White)
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Text(
                             text = stringResource(if (live) R.string.watch_live else R.string.live_tv_details),
                             style = if (glass) GlassType.button else MaterialTheme.typography.labelLarge,
-                            color = Color.Black,
+                            color = if (expressive) scheme.onPrimary else Color.Black,
                         )
                     }
                     channel?.name
@@ -372,7 +407,7 @@ private fun NowHero(
                             Text(
                                 text = it,
                                 style = if (glass) GlassType.meta else MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.7f),
+                                color = if (expressive) inkDim else Color.White.copy(alpha = 0.7f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -384,8 +419,15 @@ private fun NowHero(
                     Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth(program.progressAt(now))
-                        .height(3.dp)
-                        .background(LiveRed, RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)),
+                        .height(if (expressive) 6.dp else 3.dp)
+                        .background(
+                            LiveRed,
+                            if (expressive) {
+                                ExpressiveTokens.pillShape
+                            } else {
+                                RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)
+                            },
+                        ),
                 )
             }
         }
@@ -449,6 +491,8 @@ private fun NowProgramCard(
     onLongClick: () -> Unit,
 ) {
     val image = program.imageUrl ?: channel?.imageUrl
+    val expressive = LocalMaterialExpressive.current
+    val scheme = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -457,18 +501,25 @@ private fun NowProgramCard(
         border = glassCardBorder(),
         glow = glassCardGlow(),
         scale = glassCardScale(),
-        colors = CardDefaults.colors(containerColor = Color.Transparent),
+        colors =
+            CardDefaults.colors(
+                containerColor = if (expressive) scheme.surfaceVariant else Color.Transparent,
+            ),
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.30f),
-                            Color.Black.copy(alpha = 0.72f),
-                        ),
-                    ),
+                    if (expressive) {
+                        Brush.linearGradient(listOf(scheme.surfaceVariant, scheme.surfaceVariant))
+                    } else {
+                        Brush.linearGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.30f),
+                                Color.Black.copy(alpha = 0.72f),
+                            ),
+                        )
+                    },
                 ),
         ) {
             if (image != null) {
@@ -476,7 +527,7 @@ private fun NowProgramCard(
                     model = image,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    alpha = 0.72f,
+                    alpha = if (expressive) 0.6f else 0.72f,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -487,13 +538,19 @@ private fun NowProgramCard(
                     Modifier
                         .align(Alignment.TopStart)
                         .padding(10.dp)
-                        .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(percent = 50))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .background(
+                            if (expressive) {
+                                scheme.secondaryContainer
+                            } else {
+                                Color.Black.copy(alpha = 0.62f)
+                            },
+                            RoundedCornerShape(percent = 50),
+                        ).padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = soonLabel(program.start, now),
                         style = if (LocalLiquidGlass.current) GlassType.meta else MaterialTheme.typography.labelSmall,
-                        color = Color.White,
+                        color = if (expressive) scheme.onSecondaryContainer else Color.White,
                     )
                 }
             }
@@ -504,15 +561,24 @@ private fun NowProgramCard(
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
                         .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)),
-                            ),
+                            if (expressive) {
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        scheme.surfaceVariant.copy(alpha = 0.92f),
+                                    ),
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)),
+                                )
+                            },
                         ).padding(horizontal = 12.dp, vertical = 9.dp),
             ) {
                 Text(
                     text = program.name.orEmpty(),
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
+                    color = if (expressive) scheme.onSurface else Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -523,7 +589,12 @@ private fun NowProgramCard(
                             channel?.name?.takeIf { !it.equals(program.name, ignoreCase = true) },
                         ).joinToString("  "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.68f),
+                    color =
+                        if (expressive) {
+                            scheme.onSurfaceVariant
+                        } else {
+                            Color.White.copy(alpha = 0.68f)
+                        },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -533,7 +604,7 @@ private fun NowProgramCard(
                     Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth(program.progressAt(now))
-                        .height(2.dp)
+                        .height(if (expressive) 4.dp else 2.dp)
                         .background(LiveRed),
                 )
             }
@@ -583,6 +654,8 @@ private fun ChannelRailCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val expressive = LocalMaterialExpressive.current
+    val scheme = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -591,15 +664,22 @@ private fun ChannelRailCard(
         border = glassCardBorder(),
         glow = glassCardGlow(),
         scale = glassCardScale(),
-        colors = CardDefaults.colors(containerColor = Color.Transparent),
+        colors =
+            CardDefaults.colors(
+                containerColor = if (expressive) scheme.surfaceVariant else Color.Transparent,
+            ),
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.linearGradient(
-                        listOf(Color.Black.copy(alpha = 0.30f), Color.Black.copy(alpha = 0.66f)),
-                    ),
+                    if (expressive) {
+                        Brush.linearGradient(listOf(scheme.surfaceVariant, scheme.surfaceVariant))
+                    } else {
+                        Brush.linearGradient(
+                            listOf(Color.Black.copy(alpha = 0.30f), Color.Black.copy(alpha = 0.66f)),
+                        )
+                    },
                 ),
         ) {
             channel.imageUrl?.let {
@@ -607,18 +687,35 @@ private fun ChannelRailCard(
                     model = it,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    alpha = 0.48f,
+                    alpha = if (expressive) 0.55f else 0.48f,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(12.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .then(
+                            if (expressive) {
+                                Modifier.background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.Transparent,
+                                            scheme.surfaceVariant.copy(alpha = 0.95f),
+                                        ),
+                                    ),
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ).padding(12.dp),
             ) {
                 Text(
                     text = listOfNotNull(channel.number?.let { "#$it" }, channel.name).joinToString("  "),
                     style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
+                    color = if (expressive) scheme.onSurface else Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -631,7 +728,16 @@ private fun ChannelRailCard(
                                 stringResource(R.string.live_tv_no_live_program)
                             },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (it.isLiveAt(now)) Color.White.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.5f),
+                        color =
+                            if (expressive) {
+                                if (it.isLiveAt(now)) {
+                                    scheme.onSurfaceVariant
+                                } else {
+                                    scheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                }
+                            } else {
+                                if (it.isLiveAt(now)) Color.White.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.5f)
+                            },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -640,8 +746,11 @@ private fun ChannelRailCard(
                     Box(
                         Modifier
                             .fillMaxWidth(current.progressAt(now))
-                            .height(2.dp)
-                            .background(LiveRed, RoundedCornerShape(1.dp)),
+                            .height(if (expressive) 4.dp else 2.dp)
+                            .background(
+                                LiveRed,
+                                if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(1.dp),
+                            ),
                     )
                 }
             }

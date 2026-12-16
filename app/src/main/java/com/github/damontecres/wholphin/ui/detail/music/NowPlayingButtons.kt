@@ -46,7 +46,9 @@ import com.github.damontecres.wholphin.ui.playback.overlay.PlaybackAction
 import com.github.damontecres.wholphin.ui.playback.overlay.PlaybackButton
 import com.github.damontecres.wholphin.ui.playback.overlay.PlaybackButtons
 import com.github.damontecres.wholphin.ui.playback.overlay.buttonSpacing
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.PreviewInteractionSource
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import kotlin.time.Duration.Companion.seconds
@@ -163,14 +165,20 @@ fun ShuffleButton(
     // dark glyph of a selected pill; the state (active/inactive) is already carried by the fill
     // before focus and by the container afterwards.
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     Button(
         enabled = enabled,
         onClick = onClick,
 //        shape = ButtonDefaults.shape(CircleShape),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = AppColors.TransparentBlack25,
-                focusedContainerColor = selectedColor,
+                containerColor =
+                    if (expressive) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                    } else {
+                        AppColors.TransparentBlack25
+                    },
+                focusedContainerColor = if (expressive) MaterialTheme.colorScheme.primary else selectedColor,
             ),
         contentPadding = PaddingValues(4.dp),
         interactionSource = interactionSource,
@@ -187,6 +195,7 @@ fun ShuffleButton(
             color =
                 when {
                     glass && focused -> Color.Black
+                    expressive && focused -> MaterialTheme.colorScheme.onPrimary
                     focused && active -> MaterialTheme.colorScheme.onSurface
                     focused && !active -> MaterialTheme.colorScheme.surface
                     !focused && active -> MaterialTheme.colorScheme.onSurface
@@ -212,14 +221,20 @@ fun RepeatButton(
     val selectedColor = MaterialTheme.colorScheme.border
     val focused by interactionSource.collectIsFocusedAsState()
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     Button(
         enabled = enabled,
         onClick = onClick,
 //        shape = ButtonDefaults.shape(CircleShape),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = AppColors.TransparentBlack25,
-                focusedContainerColor = selectedColor,
+                containerColor =
+                    if (expressive) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                    } else {
+                        AppColors.TransparentBlack25
+                    },
+                focusedContainerColor = if (expressive) MaterialTheme.colorScheme.primary else selectedColor,
             ),
         contentPadding = PaddingValues(4.dp),
         interactionSource = interactionSource,
@@ -243,6 +258,7 @@ fun RepeatButton(
                         when {
                             // White focus fill on glass: the glyph has to go dark.
                             glass -> Color.Black
+                            expressive -> MaterialTheme.colorScheme.onPrimary
                             repeatMode == Player.REPEAT_MODE_ALL || repeatMode == Player.REPEAT_MODE_ONE ->
                                 MaterialTheme.colorScheme.onSurface
                             else -> MaterialTheme.colorScheme.surface
@@ -263,13 +279,13 @@ fun RepeatButton(
                 Text(
                     text = "1",
                     fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.surface,
+                    color = if (expressive) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.surface,
                     modifier =
                         Modifier
                             .offset(x = 4.dp)
                             .background(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                shape = RoundedCornerShape(1.dp),
+                                color = if (expressive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+                                shape = if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(1.dp),
                             ).align(Alignment.BottomStart),
                 )
             }

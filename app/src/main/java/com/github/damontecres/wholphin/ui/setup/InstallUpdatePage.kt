@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,6 +58,7 @@ import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.OneTimeLaunchedEffect
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.BasicDialog
+import com.github.damontecres.wholphin.ui.components.CircularProgress
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.TextButton
@@ -63,8 +66,13 @@ import com.github.damontecres.wholphin.ui.dimAndBlur
 import com.github.damontecres.wholphin.ui.formatBytes
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.ifElse
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.util.ExceptionHandler
@@ -266,14 +274,35 @@ fun InstallUpdatePageContent(
             }
         }
         val glass = LocalLiquidGlass.current
+        val expressive = LocalMaterialExpressive.current
         val columnInteractionSource = remember { MutableInteractionSource() }
         val columnFocused by columnInteractionSource.collectIsFocusedAsState()
-        val columnColor =
-            if (columnFocused) {
-                MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
-            } else {
-                MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+        val targetColumnColor =
+            when {
+                glass && columnFocused -> MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+                glass -> MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+                columnFocused -> MaterialTheme.colorScheme.secondaryContainer
+                else -> MaterialTheme.colorScheme.surfaceVariant
             }
+        val columnColor by
+            androidx.compose.animation.animateColorAsState(
+                targetValue =
+                    if (expressive && !glass) {
+                        targetColumnColor
+                    } else if (columnFocused) {
+                        MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+                    },
+                animationSpec =
+                    if (expressive) {
+                        expressiveEffectsSpec()
+                    } else {
+                        androidx.compose.animation.core.snap()
+                    },
+                label = "updateNotesBackground",
+            )
+        val panelShape = if (expressive && !glass) ExpressiveTokens.panelShape else RoundedCornerShape(16.dp)
         LazyColumn(
             state = columnState,
             contentPadding = PaddingValues(16.dp),
@@ -283,7 +312,19 @@ fun InstallUpdatePageContent(
                     .focusable(interactionSource = columnInteractionSource)
                     .fillMaxHeight()
                     .fillMaxWidth(.6f)
-                    .ifElse(
+                    .then(
+                        if (expressive && !glass) {
+                            Modifier
+                                .expressiveEnter(fromScale = 0.96f)
+                                .expressiveScale(
+                                    interactionSource = columnInteractionSource,
+                                    focusedScale = 1.015f,
+                                    pressedScale = 1f,
+                                )
+                        } else {
+                            Modifier
+                        },
+                    ).ifElse(
                         glass,
                         Modifier.glassSurface(
                             shape = GlassTokens.panelShape,
@@ -294,7 +335,7 @@ fun InstallUpdatePageContent(
                             },
                             scrim = 0.35f,
                         ),
-                        Modifier.background(columnColor, shape = RoundedCornerShape(16.dp)),
+                        Modifier.background(columnColor, shape = panelShape),
                     ).onKeyEvent {
                         if (it.type == KeyEventType.KeyUp) {
                             return@onKeyEvent false
@@ -321,14 +362,24 @@ fun InstallUpdatePageContent(
                 Modifier
                     .fillMaxWidth()
                     .align(Alignment.CenterVertically)
-                    .ifElse(
+                    .then(
+                        if (expressive && !glass) {
+                            Modifier.expressiveEnter(fromScale = 0.94f, delayMillis = 80)
+                        } else {
+                            Modifier
+                        },
+                    ).ifElse(
                         glass,
                         Modifier.glassSurface(shape = GlassTokens.panelShape, scrim = 0.35f),
                         Modifier.background(
-                            MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
-                            shape = RoundedCornerShape(16.dp),
+                            if (expressive) {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+                            },
+                            shape = panelShape,
                         ),
-                    ).padding(16.dp),
+                    ).padding(if (expressive && !glass) 24.dp else 16.dp),
         ) {
             Text(
                 text = stringResource(R.string.update_available),
@@ -415,17 +466,28 @@ fun DownloadDialog(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (progress != null) {
-                    CircularProgressIndicator(
-                        progress = { progress },
-                        color = MaterialTheme.colorScheme.border,
-                        modifier =
-                            Modifier
-                                .size(48.dp)
-                                .padding(8.dp),
-                    )
+                    if (LocalMaterialExpressive.current) {
+                        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                        CircularWavyProgressIndicator(
+                            progress = { progress },
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier =
+                                Modifier
+                                    .size(48.dp)
+                                    .padding(8.dp),
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            progress = { progress },
+                            color = MaterialTheme.colorScheme.border,
+                            modifier =
+                                Modifier
+                                    .size(48.dp)
+                                    .padding(8.dp),
+                        )
+                    }
                 } else {
-                    CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.border,
+                    CircularProgress(
                         modifier =
                             Modifier
                                 .size(48.dp)

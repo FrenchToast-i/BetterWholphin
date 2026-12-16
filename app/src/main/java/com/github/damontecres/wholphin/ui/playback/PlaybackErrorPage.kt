@@ -15,9 +15,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -27,6 +29,9 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.ErrorViewModel
 import com.github.damontecres.wholphin.ui.components.TextButton
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
 
@@ -48,6 +53,8 @@ fun PlaybackErrorPage(
 ) {
     val transcodingHint = stringResource(R.string.transcoding_disabled_error)
     val canTranscode = onPlayWithTranscoding != null && error.message == transcodingHint
+    val expressive = LocalMaterialExpressive.current
+    val panelShape = if (expressive) ExpressiveTokens.panelShape else RectangleShape
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(canTranscode) {
         focusRequester.tryRequestFocus()
@@ -64,9 +71,18 @@ fun PlaybackErrorPage(
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier =
                 Modifier
+                    .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
                     .widthIn(max = 760.dp)
                     .fillMaxWidth(0.74f)
-                    .padding(horizontal = 32.dp, vertical = 28.dp),
+                    .then(
+                        if (expressive) {
+                            Modifier
+                                .clip(panelShape)
+                                .background(Color.Black.copy(alpha = 0.42f), panelShape)
+                        } else {
+                            Modifier
+                        },
+                    ).padding(horizontal = 32.dp, vertical = 28.dp),
         ) {
             Text(
                 text = stringResource(R.string.playback_error_title),

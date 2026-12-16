@@ -74,6 +74,7 @@ private fun Provider<String>.getInt() = get().toInt()
 configure<ApplicationExtension> {
     namespace = "com.github.damontecres.wholphin"
     compileSdk = libs.versions.compileSdk.getInt()
+    compileSdkMinor = libs.versions.compileSdkMinor.getInt()
 
     defaultConfig {
         applicationId = "com.github.damontecres.wholphin"
@@ -307,6 +308,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.runtime)
+    implementation(libs.androidx.graphics.shapes)
+    implementation(libs.compose.shimmer)
     implementation(libs.androidx.tv.foundation)
     implementation(libs.androidx.tv.material)
     implementation(libs.backdrop)

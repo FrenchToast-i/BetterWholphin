@@ -33,6 +33,7 @@ import com.github.damontecres.wholphin.ui.search.SearchCombinedResults
 import com.github.damontecres.wholphin.ui.search.SearchFieldRow
 import com.github.damontecres.wholphin.ui.search.SearchResult
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -104,6 +105,7 @@ fun DiscoverSearchPage(
     viewModel: DiscoverSearchViewModel = hiltViewModel(),
 ) {
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     val seerrResults by viewModel.seerrResults.collectAsState()
     var immediateSearchQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf(viewModel.currentQuery) }
@@ -168,8 +170,14 @@ fun DiscoverSearchPage(
             glass = glass,
             showVoiceSearch = prefs.showVoiceSearchButton,
             // Classic mode keeps the page's own 16dp inset; glass mode is inset by the shell,
-            // like every other page, so the field lines up with the rows under it.
-            modifier = Modifier.padding(start = if (glass) 0.dp else 16.dp, end = if (glass) 0.dp else 16.dp),
+            // like every other page, so the field lines up with the rows under it. Expressive
+            // uses its wider 24dp page inset and a little top air.
+            modifier =
+                Modifier.padding(
+                    start = if (glass) 0.dp else if (expressive) 24.dp else 16.dp,
+                    end = if (glass) 0.dp else if (expressive) 24.dp else 16.dp,
+                    top = if (expressive) 8.dp else 0.dp,
+                ),
         )
         SearchCombinedResults(
             result = seerrResults,

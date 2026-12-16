@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
+import com.github.damontecres.wholphin.ui.components.CircularProgress
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -318,10 +318,8 @@ fun AddSeerrServerUsername(
             if (status != LoadingState.Loading) {
                 Text(text = stringResource(R.string.submit))
             } else {
-                CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.border,
-                    modifier =
-                        Modifier.size(24.dp),
+                CircularProgress(
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }

@@ -1,5 +1,10 @@
 package com.github.damontecres.wholphin.ui.components
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,16 +49,36 @@ fun OverviewText(
     // the full description still opens from the click.
     val preview = remember(overview) { overview.replace(Regex("\\s+"), " ").trim() }
     val isFocused = interactionSource.collectIsFocusedAsState().value
-    val bgColor =
-        if (isFocused) {
-            MaterialTheme.colorScheme.onPrimary.copy(alpha = .4f)
-        } else {
-            Color.Unspecified
-        }
+    val expressive = LocalMaterialExpressive.current
+    val bgColor by
+        animateColorAsState(
+            targetValue =
+                if (isFocused) {
+                    if (expressive) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimary.copy(alpha = .4f)
+                    }
+                } else {
+                    Color.Unspecified
+                },
+            animationSpec = if (expressive) expressiveEffectsSpec() else androidx.compose.animation.core.snap(),
+            label = "overviewTextFocus",
+        )
     Box(
         modifier =
             modifier
-                .background(bgColor, shape = RoundedCornerShape(8.dp))
+                .then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.03f,
+                            pressedScale = 0.98f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).background(bgColor, shape = if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(8.dp))
                 .playSoundOnFocus(true)
                 .clickable(
                     enabled = enabled,

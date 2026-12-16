@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.bugreport
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -41,9 +43,12 @@ import com.github.damontecres.wholphin.services.bugreport.BugReportStatus
 import com.github.damontecres.wholphin.services.bugreport.BugReportStore
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.EditTextBox
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.delay
@@ -62,6 +67,7 @@ fun BugReportPage(
 ) {
     val context = LocalContext.current
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     val status by BugReportStore.status.collectAsState()
     val recording = status as? BugReportStatus.Recording
     var repo by rememberSaveable { mutableStateOf(BugReportStore.repo(context)) }
@@ -103,8 +109,16 @@ fun BugReportPage(
             modifier =
                 Modifier
                     .fillMaxWidth(0.72f)
-                    .glassSurface(scrim = 1f)
-                    .padding(GlassTokens.rowInset + 8.dp),
+                    .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.96f) else Modifier)
+                    .then(
+                        if (expressive) {
+                            Modifier
+                                .clip(ExpressiveTokens.panelShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        } else {
+                            Modifier.glassSurface(scrim = 1f)
+                        },
+                    ).padding(GlassTokens.rowInset + 8.dp),
         ) {
             Text(
                 text = stringResource(R.string.bug_reports),

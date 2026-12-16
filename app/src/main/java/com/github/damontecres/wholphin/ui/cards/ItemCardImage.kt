@@ -42,6 +42,8 @@ import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.logCoilError
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import org.jellyfin.sdk.model.api.ImageType
 
 /**
@@ -204,6 +206,7 @@ fun ItemCardImageOverlay(
     numberOfVersions: Int,
     modifier: Modifier = Modifier,
 ) {
+    val badgeShape = if (LocalMaterialExpressive.current) ExpressiveTokens.pillShape else RoundedCornerShape(25)
     Box(modifier = modifier.fillMaxSize()) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -219,7 +222,7 @@ fun ItemCardImageOverlay(
                         Modifier
                             .background(
                                 AppColors.TransparentBlack50,
-                                shape = RoundedCornerShape(25),
+                                shape = badgeShape,
                             ),
                 ) {
                     Text(
@@ -252,7 +255,7 @@ fun ItemCardImageOverlay(
                         Modifier
                             .background(
                                 AppColors.TransparentBlack50,
-                                shape = RoundedCornerShape(25),
+                                shape = badgeShape,
                             ),
                 ) {
                     Text(

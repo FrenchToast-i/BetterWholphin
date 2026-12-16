@@ -24,6 +24,8 @@ import com.github.damontecres.wholphin.data.filter.FilterValueOption
 import com.github.damontecres.wholphin.ui.components.DiscoverFilterByButton
 import com.github.damontecres.wholphin.ui.components.DiscoverSortByButton
 import com.github.damontecres.wholphin.ui.components.GridTitle
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 
 @Composable
 fun DiscoverGridHeader(
@@ -42,10 +44,11 @@ fun DiscoverGridHeader(
     onShowFilterDropdown: ((Boolean) -> Unit)? = null,
     filterButtonFocusRequester: FocusRequester = remember { FocusRequester() },
 ) {
+    val expressive = LocalMaterialExpressive.current
     AnimatedVisibility(
         showHeader,
-        enter = expandVertically(),
-        exit = shrinkVertically(),
+        enter = if (expressive) expandVertically(animationSpec = expressiveSpatialSpec()) else expandVertically(),
+        exit = if (expressive) shrinkVertically(animationSpec = expressiveSpatialSpec()) else shrinkVertically(),
         modifier = modifier,
     ) {
         Column(

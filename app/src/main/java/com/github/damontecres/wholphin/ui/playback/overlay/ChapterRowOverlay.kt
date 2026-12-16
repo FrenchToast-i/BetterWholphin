@@ -35,6 +35,7 @@ import com.github.damontecres.wholphin.ui.cards.ChapterCard
 import com.github.damontecres.wholphin.ui.components.HiddenFocusBox
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -122,6 +123,7 @@ fun ChapterRowOverlay(
                     interactionSource = interactionSource,
                     modifier =
                         Modifier
+                            .expressiveAnimateItem(this)
                             .ifElse(
                                 index == chapterIndex,
                                 Modifier

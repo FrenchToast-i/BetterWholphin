@@ -255,6 +255,10 @@ message InterfacePreferences {
   // requests, My List and For You disappear; Home, the libraries, Live TV and Sports stay. It is
   // a device switch, not a profile one, because it is a question about the television.
   bool living_room = 23;
+  // Material 3 Expressive mode: spring motion, tonal shapes, Roboto Flex type and the rest of
+  // the expressive redesign. Off keeps the original classic Material interface. Saved per
+  // profile through AccountPreferences, with this value as the device fallback.
+  bool material_expressive = 24;
 }
 
 message AdvancedPreferences {

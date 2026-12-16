@@ -1,11 +1,12 @@
 package com.github.damontecres.wholphin
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -34,11 +35,14 @@ import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.SetupDestination
 import com.github.damontecres.wholphin.ui.components.AppScreensaver
+import com.github.damontecres.wholphin.ui.components.LoadingGlyph
 import com.github.damontecres.wholphin.ui.nav.ApplicationContent
 import com.github.damontecres.wholphin.ui.nav.LocalUserPreferences
 import com.github.damontecres.wholphin.ui.theme.GlassAmbientBackground
 import com.github.damontecres.wholphin.ui.theme.LocalGlassBackdrop
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.kashif_e.backdrop.backdrops.layerBackdrop
 import com.kashif_e.backdrop.backdrops.rememberLayerBackdrop
 import com.github.damontecres.wholphin.ui.setup.SwitchServerContent
@@ -67,6 +71,7 @@ fun MainContent(
         val interfaceCustomization =
             remember(userPreferences.appPreferences) { InterfaceCustomization(userPreferences.appPreferences) }
         val liquidGlass = userPreferences.liquidGlass
+        val expressive = userPreferences.expressiveUi
         // Setup has no artwork, so glass mode supplies a palette field instead of black; the
         // panes on the server and user pickers refract that. The main shell later replaces this
         // with the real backdrop.
@@ -77,6 +82,7 @@ fun MainContent(
             // change while they are on screen.
             LocalUserPreferences provides preferences,
             LocalLiquidGlass provides liquidGlass,
+            LocalMaterialExpressive provides expressive,
             LocalGlassBackdrop provides setupBackdrop,
         ) {
             Box(Modifier.fillMaxSize()) {
@@ -107,10 +113,7 @@ fun MainContent(
                                     modifier = Modifier.size(200.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    CircularProgressIndicator(
-                                        color = MaterialTheme.colorScheme.border,
-                                        modifier = Modifier.align(Alignment.Center),
-                                    )
+                                    LoadingGlyph(Modifier.align(Alignment.Center))
                                 }
                             }
 
@@ -151,10 +154,7 @@ fun MainContent(
                                         modifier = Modifier.size(200.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        CircularProgressIndicator(
-                                            color = MaterialTheme.colorScheme.border,
-                                            modifier = Modifier.align(Alignment.Center),
-                                        )
+                                        LoadingGlyph(Modifier.align(Alignment.Center))
                                     }
                                 }
                             }
@@ -166,8 +166,18 @@ fun MainContent(
             if (screenSaverState.enabled || screenSaverState.enabledTemp) {
                 AnimatedVisibility(
                     visible = screenSaverState.show,
-                    enter = ScreensaverService.enterAnimation,
-                    exit = ScreensaverService.exitAnimation,
+                    enter =
+                        if (expressive) {
+                            fadeIn(animationSpec = expressiveEffectsSpec())
+                        } else {
+                            ScreensaverService.enterAnimation
+                        },
+                    exit =
+                        if (expressive) {
+                            fadeOut(animationSpec = expressiveEffectsSpec())
+                        } else {
+                            ScreensaverService.exitAnimation
+                        },
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     AppScreensaver(userPreferences.appPreferences, Modifier.fillMaxSize())
@@ -175,8 +185,18 @@ fun MainContent(
             }
             AnimatedVisibility(
                 visible = screenSaverState.showDim || (screenSaverState.dimEnabled && screenSaverState.show),
-                enter = ScreensaverService.enterAnimation,
-                exit = ScreensaverService.exitAnimation,
+                enter =
+                    if (expressive) {
+                        fadeIn(animationSpec = expressiveEffectsSpec())
+                    } else {
+                        ScreensaverService.enterAnimation
+                    },
+                exit =
+                    if (expressive) {
+                        fadeOut(animationSpec = expressiveEffectsSpec())
+                    } else {
+                        ScreensaverService.exitAnimation
+                    },
                 modifier = Modifier.fillMaxSize(),
             ) {
                 val alpha =

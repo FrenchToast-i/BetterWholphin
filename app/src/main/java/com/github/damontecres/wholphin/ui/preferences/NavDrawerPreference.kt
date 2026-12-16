@@ -55,7 +55,10 @@ import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.main.settings.MoveDirection
 import com.github.damontecres.wholphin.ui.nav.NavDrawerItem
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -198,7 +201,7 @@ fun NavDrawerPreferenceDialog(
                         },
                         modifier =
                             Modifier
-                                .animateItem()
+                                .expressiveAnimateItem(this)
                                 .bringIntoViewRequester(bringIntoViewRequesters[index]),
                     )
                 }
@@ -218,6 +221,7 @@ fun NavDrawerPreferenceListItem(
     onMoveDown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier,
     ) {
@@ -249,7 +253,21 @@ fun NavDrawerPreferenceListItem(
                 shape = glassListItemShape(),
                 scale = glassListItemScale(),
                 glow = glassListItemGlow(),
-                modifier = Modifier.weight(1f),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .then(
+                            if (LocalMaterialExpressive.current) {
+                                Modifier.expressiveScale(
+                                    interactionSource = interactionSource,
+                                    focusedScale = 1.03f,
+                                    pressedScale = 0.98f,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
+                interactionSource = interactionSource,
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

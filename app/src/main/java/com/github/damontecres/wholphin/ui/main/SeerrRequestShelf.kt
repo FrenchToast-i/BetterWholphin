@@ -32,6 +32,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.compose.ui.graphics.Color
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -126,7 +127,12 @@ fun SeerrRequestShelf(
                 Text(
                     text = stringResource(R.string.seerr_requests_summary),
                     style = if (glass) GlassType.meta else MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.58f),
+                    color =
+                        if (LocalMaterialExpressive.current) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            Color.White.copy(alpha = 0.58f)
+                        },
                     modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
                 )
             },

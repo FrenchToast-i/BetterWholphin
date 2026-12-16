@@ -55,7 +55,11 @@ import androidx.tv.material3.Text
 import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.FontAwesome
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import kotlinx.coroutines.delay
 
 private const val ERROR_AUTO_DISMISS_DELAY_MS = 3000L
@@ -253,6 +257,15 @@ private fun VoiceSearchOverlay(
     val primaryColor = MaterialTheme.colorScheme.primary
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
     val errorColor = MaterialTheme.colorScheme.error
+    val expressive = LocalMaterialExpressive.current && !LocalLiquidGlass.current
+    val statusColor =
+        if (errorMessage != null) {
+            errorColor
+        } else if (expressive) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            Color.White
+        }
 
     val animatedSoundLevel by animateFloatAsState(
         targetValue = soundLevel,
@@ -318,10 +331,13 @@ private fun VoiceSearchOverlay(
                     .fillMaxWidth(0.85f)
                     .wrapContentHeight()
                     .padding(vertical = 48.dp)
+                    .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
                     // The voice sheet is a dialog like any other: in glass mode it is a pane of
                     // the material (and on the classic UI the same call is the elevated
                     // surface), so a sheet this large never reads as a flat slab.
-                    .glassDialogSurface(shape = GlassTokens.panelShape),
+                    .glassDialogSurface(
+                        shape = if (expressive) ExpressiveTokens.panelShape else GlassTokens.panelShape,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             Row(
@@ -384,7 +400,7 @@ private fun VoiceSearchOverlay(
                     Text(
                         text = statusText,
                         style = MaterialTheme.typography.headlineMedium,
-                        color = if (errorMessage != null) errorColor else Color.White,
+                        color = statusColor,
                         modifier = Modifier.semantics { contentDescription = accessibilityDescription },
                     )
 

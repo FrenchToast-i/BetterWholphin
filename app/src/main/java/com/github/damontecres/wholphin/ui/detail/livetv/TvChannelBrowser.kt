@@ -1,6 +1,10 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -330,20 +334,51 @@ private fun ChannelListRow(
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
+    val interactionSource = remember { MutableInteractionSource() }
     val live = current?.isLiveAt(now) == true
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
-        scale = ClickableSurfaceDefaults.scale(1f, 1f, 0.99f),
+        interactionSource = interactionSource,
+        shape = ClickableSurfaceDefaults.shape(if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(12.dp)),
+        scale = ClickableSurfaceDefaults.scale(1f, 1f, if (expressive) 1f else 0.99f),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = if (glass) Color.White.copy(alpha = 0.055f) else MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
-                contentColor = copyColor(1f),
-                focusedContainerColor = if (glass) Color.White else MaterialTheme.colorScheme.inverseSurface,
-                focusedContentColor = if (glass) Color.Black else MaterialTheme.colorScheme.inverseOnSurface,
+                containerColor =
+                    when {
+                        glass -> Color.White.copy(alpha = 0.055f)
+                        expressive -> MaterialTheme.colorScheme.surfaceVariant
+                        else -> MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+                    },
+                contentColor = if (expressive) MaterialTheme.colorScheme.onSurface else copyColor(1f),
+                focusedContainerColor =
+                    when {
+                        glass -> Color.White
+                        expressive -> MaterialTheme.colorScheme.secondary
+                        else -> MaterialTheme.colorScheme.inverseSurface
+                    },
+                focusedContentColor =
+                    when {
+                        glass -> Color.Black
+                        expressive -> MaterialTheme.colorScheme.onSecondary
+                        else -> MaterialTheme.colorScheme.inverseOnSurface
+                    },
             ),
-        modifier = modifier.fillMaxWidth(),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.03f,
+                            pressedScale = 0.98f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -360,8 +395,14 @@ private fun ChannelListRow(
                 modifier =
                     Modifier
                         .size(width = 76.dp, height = 46.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color.Black.copy(alpha = if (glass) 0.18f else 0.08f)),
+                        .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(7.dp))
+                        .background(
+                            when {
+                                glass -> Color.Black.copy(alpha = 0.18f)
+                                LocalMaterialExpressive.current -> MaterialTheme.colorScheme.surfaceVariant
+                                else -> Color.Black.copy(alpha = 0.08f)
+                            },
+                        ),
                 contentAlignment = Alignment.Center,
             ) {
                 if (channel.imageUrl != null) {
@@ -423,8 +464,8 @@ private fun ChannelListRow(
                     Box(
                         Modifier
                             .fillMaxWidth(current.progressAt(now))
-                            .height(2.dp)
-                            .background(LiveRed, RoundedCornerShape(1.dp)),
+                            .height(if (LocalMaterialExpressive.current) 4.dp else 2.dp)
+                            .background(LiveRed, if (LocalMaterialExpressive.current) ExpressiveTokens.pillShape else RoundedCornerShape(1.dp)),
                     )
                 }
             }
@@ -562,6 +603,8 @@ private fun TvChannelCard(
 ) {
     val context = LocalContext.current
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
+    val scheme = MaterialTheme.colorScheme
     val live = current != null
     Card(
         onClick = onClick,
@@ -571,13 +614,22 @@ private fun TvChannelCard(
         border = glassCardBorder(),
         glow = glassCardGlow(),
         scale = glassCardScale(),
-        colors = CardDefaults.colors(containerColor = Color.Transparent),
+        colors =
+            CardDefaults.colors(
+                containerColor = if (expressive) scheme.surfaceVariant else Color.Transparent,
+            ),
     ) {
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (glass) 0.30f else 0.55f)),
+                    .background(
+                        if (expressive) {
+                            Color.Transparent
+                        } else {
+                            Color.Black.copy(alpha = if (glass) 0.30f else 0.55f)
+                        },
+                    ),
         ) {
             if (channel.imageUrl != null) {
                 AsyncImage(
@@ -595,7 +647,7 @@ private fun TvChannelCard(
                 Text(
                     text = channel.name.orEmpty(),
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
+                    color = if (expressive) scheme.onSurface else Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier =
@@ -611,9 +663,15 @@ private fun TvChannelCard(
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
                         .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f)),
-                            ),
+                            if (expressive) {
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, scheme.surfaceVariant.copy(alpha = 0.96f)),
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f)),
+                                )
+                            },
                         ).padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Row(
@@ -624,7 +682,12 @@ private fun TvChannelCard(
                         Text(
                             text = "#$it",
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.66f),
+                            color =
+                                if (expressive) {
+                                    scheme.onSurfaceVariant
+                                } else {
+                                    Color.White.copy(alpha = 0.66f)
+                                },
                         )
                     }
                     if (live) {
@@ -634,7 +697,7 @@ private fun TvChannelCard(
                 Text(
                     text = channel.name.orEmpty(),
                     style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
+                    color = if (expressive) scheme.onSurface else Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -647,7 +710,12 @@ private fun TvChannelCard(
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.78f),
+                        color =
+                            if (expressive) {
+                                scheme.onSurfaceVariant
+                            } else {
+                                Color.White.copy(alpha = 0.78f)
+                            },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -658,7 +726,7 @@ private fun TvChannelCard(
                     Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth(current.progressAt(now))
-                        .height(2.dp)
+                        .height(if (expressive) 3.dp else 2.dp)
                         .background(LiveRed),
                 )
             }

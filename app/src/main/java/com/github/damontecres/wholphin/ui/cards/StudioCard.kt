@@ -34,7 +34,10 @@ import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.Studio
 import com.github.damontecres.wholphin.ui.setup.rememberIdColor
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import java.util.UUID
 
 @Composable
@@ -66,11 +69,32 @@ fun StudioCard(
 ) {
     val background = rememberIdColor(studioId).copy(alpha = .4f)
     var error by remember { mutableStateOf(false) }
+    val expressive = LocalMaterialExpressive.current
     Card(
-        modifier = modifier,
+        modifier =
+            modifier.then(
+                if (expressive) {
+                    Modifier.expressiveScale(
+                        interactionSource = interactionSource,
+                        focusedScale = ExpressiveTokens.cardFocusScale,
+                        pressedScale = ExpressiveTokens.pressScale,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         onClick = onClick,
         onLongClick = onLongClick,
         interactionSource = interactionSource,
+        shape = if (expressive) glassCardShape() else CardDefaults.shape(),
+        border = if (expressive) glassCardBorder() else CardDefaults.border(),
+        glow = if (expressive) glassCardGlow() else CardDefaults.glow(),
+        scale =
+            if (expressive) {
+                CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+            } else {
+                CardDefaults.scale()
+            },
         colors =
             CardDefaults.colors(
                 containerColor = Color.Transparent,
@@ -82,7 +106,7 @@ fun StudioCard(
                 Modifier
                     .aspectRatio(AspectRatios.WIDE)
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(8.dp)),
+                    .clip(if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(8.dp)),
         ) {
             if (imageUrl != null && !error) {
                 AsyncImage(

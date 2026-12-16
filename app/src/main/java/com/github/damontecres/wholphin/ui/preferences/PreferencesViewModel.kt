@@ -150,6 +150,14 @@ class PreferencesViewModel
             viewModelScope.launchIO { accountPreferencesService.setLiquidGlass(enabled) }
         }
 
+        /**
+         * Material 3 Expressive follows the same rule as glass: it is a per-profile look and
+         * switching it takes effect at once. The two looks are exclusive.
+         */
+        fun setMaterialExpressive(enabled: Boolean) {
+            viewModelScope.launchIO { accountPreferencesService.setMaterialExpressive(enabled) }
+        }
+
         /** The TMDB key follows the same rule; discovery is per profile. */
         fun setSeerrEnabled(enabled: Boolean) {
             viewModelScope.launchIO { accountPreferencesService.setSeerrEnabled(enabled) }

@@ -3,6 +3,10 @@ package com.github.damontecres.wholphin.ui.components
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
@@ -60,6 +64,9 @@ import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.data.ChooseVersionParams
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.ifElse
@@ -328,6 +335,7 @@ fun ExpandablePlayButton(
 ) {
     val isFocused = interactionSource.collectIsFocusedAsState().value
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     Button(
         onClick = { onClick.invoke(resume) },
         enabled = enabled,
@@ -355,7 +363,23 @@ fun ExpandablePlayButton(
         // A page's main action is always labelled on glass. Unlabelled discs are fine for
         // secondary tools, but the control the viewer pressed the page to reach should say what
         // it does without waiting to be focused.
-        AnimatedVisibility(isFocused || (glass && prominent)) {
+        AnimatedVisibility(
+            visible = isFocused || (glass && prominent),
+            enter =
+                if (expressive) {
+                    fadeIn(animationSpec = expressiveEffectsSpec()) +
+                        expandHorizontally(animationSpec = expressiveSpatialSpec())
+                } else {
+                    fadeIn() + expandHorizontally()
+                },
+            exit =
+                if (expressive) {
+                    fadeOut(animationSpec = expressiveEffectsSpec()) +
+                        shrinkHorizontally(animationSpec = expressiveSpatialSpec())
+                } else {
+                    fadeOut() + shrinkHorizontally()
+                },
+        ) {
             Spacer(Modifier.size(8.dp))
             Text(
                 text = stringResource(title),
@@ -384,6 +408,7 @@ fun ExpandableFaButton(
 ) {
     val isFocused = interactionSource.collectIsFocusedAsState().value
     val liquidGlass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     Button(
         onClick = onClick,
         enabled = enabled,
@@ -415,7 +440,23 @@ fun ExpandableFaButton(
                 modifier = Modifier.align(Alignment.Center),
             )
         }
-        AnimatedVisibility(isFocused && expandLabel) {
+        AnimatedVisibility(
+            visible = isFocused && expandLabel,
+            enter =
+                if (expressive) {
+                    fadeIn(animationSpec = expressiveEffectsSpec()) +
+                        expandHorizontally(animationSpec = expressiveSpatialSpec())
+                } else {
+                    fadeIn() + expandHorizontally()
+                },
+            exit =
+                if (expressive) {
+                    fadeOut(animationSpec = expressiveEffectsSpec()) +
+                        shrinkHorizontally(animationSpec = expressiveSpatialSpec())
+                } else {
+                    fadeOut() + shrinkHorizontally()
+                },
+        ) {
             Text(
                 text = stringResource(title),
                 style = if (liquidGlass) GlassType.button else MaterialTheme.typography.titleSmall,
@@ -485,9 +526,15 @@ fun DeleteButton(
                     )
                 },
             animationSpec =
-                tween(
-                    easing = LinearEasing,
-                ),
+                if (glass) {
+                    tween(
+                        easing = LinearEasing,
+                    )
+                } else if (LocalMaterialExpressive.current) {
+                    expressiveEffectsSpec()
+                } else {
+                    tween(easing = LinearEasing)
+                },
         )
     ExpandablePlayButton(
         title = R.string.delete,

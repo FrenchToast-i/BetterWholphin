@@ -1,5 +1,10 @@
 package com.github.damontecres.wholphin.ui.preferences
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -14,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,13 +44,24 @@ fun SliderPreference(
     additionalSummary: @Composable (ColumnScope.() -> Unit)? = null,
 ) {
     val focused = interactionSource.collectIsFocusedAsState().value
-    val background =
+    val expressive = LocalMaterialExpressive.current
+    val targetBackground =
         if (focused) {
-            MaterialTheme.colorScheme.inverseSurface
+            if (expressive) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.inverseSurface
+            }
         } else {
             Color.Unspecified
         }
-    val contentColor = contentColorFor(background)
+    val background by
+        animateColorAsState(
+            targetValue = targetBackground,
+            animationSpec = if (expressive) expressiveEffectsSpec() else androidx.compose.animation.core.snap(),
+            label = "sliderPreferenceBackground",
+        )
+    val contentColor = contentColorFor(targetBackground)
 
     Column(
         verticalArrangement = Arrangement.SpaceEvenly,
@@ -52,7 +69,17 @@ fun SliderPreference(
             modifier
                 .defaultMinSize(minHeight = 72.dp)
                 .fillMaxWidth()
-                .background(background, shape = RoundedCornerShape(8.dp))
+                .then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.03f,
+                            pressedScale = 0.98f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).background(background, shape = if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(8.dp))
                 .padding(PaddingValues(horizontal = 16.dp, vertical = 12.dp)),
     ) {
         PreferenceTitle(title, color = contentColor, modifier = Modifier.padding(bottom = 8.dp))

@@ -48,6 +48,12 @@ import com.github.damontecres.wholphin.ui.preferences.ClickPreference
 import com.github.damontecres.wholphin.ui.preferences.ComposablePreference
 import com.github.damontecres.wholphin.ui.preferences.PreferenceGroup
 import com.github.damontecres.wholphin.ui.preferences.PreferenceTitle
+import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
+import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
+import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
+import com.github.damontecres.wholphin.ui.preferences.glassListItemShape
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
@@ -168,6 +174,7 @@ private fun LazyListScope.addAdditionalConfig(
                         )
                     }
                 var showDialog by remember { mutableStateOf(false) }
+                val interactionSource = remember { MutableInteractionSource() }
                 ListItem(
                     selected = false,
                     onClick = { showDialog = true },
@@ -179,6 +186,21 @@ private fun LazyListScope.addAdditionalConfig(
                             text = sortAndDirection.toAnnotatedString(),
                         )
                     },
+                    colors = glassListItemColors(),
+                    shape = glassListItemShape(),
+                    scale = glassListItemScale(),
+                    glow = glassListItemGlow(),
+                    interactionSource = interactionSource,
+                    modifier =
+                        if (LocalMaterialExpressive.current) {
+                            Modifier.expressiveScale(
+                                interactionSource = interactionSource,
+                                focusedScale = 1.03f,
+                                pressedScale = 0.98f,
+                            )
+                        } else {
+                            Modifier
+                        },
                 )
                 if (showDialog) {
                     BasicDialog(
@@ -226,6 +248,7 @@ fun ByParentSortDialogContent(
         modifier = modifier,
     ) {
         items(BoxSetSortOptions) { sort ->
+            val interactionSource = remember { MutableInteractionSource() }
             ListItem(
                 selected = sort == current.sort,
                 onClick = { onClick.invoke(sort) },
@@ -251,6 +274,21 @@ fun ByParentSortDialogContent(
                         text = stringResource(getStringRes(sort)),
                     )
                 },
+                colors = glassListItemColors(),
+                shape = glassListItemShape(),
+                scale = glassListItemScale(),
+                glow = glassListItemGlow(),
+                interactionSource = interactionSource,
+                modifier =
+                    if (LocalMaterialExpressive.current) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.03f,
+                            pressedScale = 0.98f,
+                        )
+                    } else {
+                        Modifier
+                    },
             )
         }
     }

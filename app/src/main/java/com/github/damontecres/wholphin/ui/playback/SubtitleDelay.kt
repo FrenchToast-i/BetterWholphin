@@ -22,6 +22,8 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlin.time.Duration
@@ -83,12 +85,13 @@ fun SubtitleDelayButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val expressive = LocalMaterialExpressive.current
     Button(
         onClick = onClick,
         modifier = modifier.width(64.dp),
         shape =
             ClickableSurfaceDefaults.shape(
-                shape = RoundedCornerShape(33),
+                shape = if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(33),
             ),
     ) {
         Text(

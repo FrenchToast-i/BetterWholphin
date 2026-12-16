@@ -40,6 +40,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -87,9 +89,12 @@ import com.github.damontecres.wholphin.ui.playback.playable
 import com.github.damontecres.wholphin.ui.playback.scale
 import com.github.damontecres.wholphin.ui.rememberPosition
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.util.ScrollToTopBringIntoViewSpec
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
@@ -632,8 +637,17 @@ fun HomePageContent(
                         val row = homeRows[rowIndex]
                         val rowModifier =
                             Modifier
-                                .animateItem(placementSpec = null)
-                                .padding(bottom = 8.dp)
+                                .then(
+                                    if (LocalMaterialExpressive.current) {
+                                        Modifier.animateItem(
+                                            fadeInSpec = expressiveEffectsSpec(),
+                                            placementSpec = null,
+                                            fadeOutSpec = expressiveEffectsSpec(),
+                                        )
+                                    } else {
+                                        Modifier.animateItem(placementSpec = null)
+                                    },
+                                ).padding(bottom = 8.dp)
                         CompositionLocalProvider(
                             LocalBringIntoViewSpec provides defaultBringIntoViewSpec,
                         ) {
@@ -968,6 +982,19 @@ fun HomePageHeader(
                 Box(Modifier.padding(horizontal = 22.dp, vertical = 20.dp)) {
                     copy()
                 }
+            }
+        }
+    } else if (LocalMaterialExpressive.current) {
+        Box(modifier = modifier.fillMaxWidth()) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth(0.68f)
+                        .clip(ExpressiveTokens.panelShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f))
+                        .padding(horizontal = 22.dp, vertical = 20.dp),
+            ) {
+                copy()
             }
         }
     } else {

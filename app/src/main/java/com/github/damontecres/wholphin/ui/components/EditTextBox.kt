@@ -50,7 +50,9 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.glassCapsule
@@ -75,6 +77,7 @@ fun EditTextBox(
 ) {
     val focused by interactionSource.collectIsFocusedAsState()
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     // On a field drawn over artwork the classic scheme's surfaceVariant is a lavender slab that
     // looks like a piece of another app: glass wants smoke and white type, and the error state to
     // read as a warning rather than as a different fill colour.
@@ -140,7 +143,12 @@ fun EditTextBox(
                         Modifier
                             .background(
                                 containerColor,
-                                shape = if (maxLines > 1) RoundedCornerShape(8.dp) else CircleShape,
+                                shape =
+                                    when {
+                                        maxLines > 1 && expressive -> ExpressiveTokens.cardShape
+                                        maxLines > 1 -> RoundedCornerShape(8.dp)
+                                        else -> CircleShape
+                                    },
                             ).padding(8.dp),
                 ) {
                     val contentColor =

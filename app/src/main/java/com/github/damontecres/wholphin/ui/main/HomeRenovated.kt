@@ -1,10 +1,12 @@
 package com.github.damontecres.wholphin.ui.main
 
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import android.text.format.DateFormat
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,8 +82,13 @@ import com.github.damontecres.wholphin.ui.theme.ChristmasMode
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LiveMaterialShape
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.ChristmasScene
 import com.github.damontecres.wholphin.ui.theme.Snowfall
 import com.github.damontecres.wholphin.ui.util.ProgramTime
@@ -227,7 +234,7 @@ internal fun RenovatedHomeContent(
                             Modifier
                                 .fillMaxWidth()
                                 .height(112.dp)
-                                .clip(RoundedCornerShape(24.dp)),
+                                .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(24.dp)),
                     )
                 }
             }
@@ -268,6 +275,16 @@ internal fun RenovatedHomeContent(
                         onFocusPosition = onFocusPosition,
                         onClick = onClickItem,
                         onUpdateBackdrop = onUpdateBackdrop,
+                        modifier =
+                            if (LocalMaterialExpressive.current) {
+                                Modifier.animateItem(
+                                    fadeInSpec = expressiveEffectsSpec(),
+                                    placementSpec = expressiveSpatialSpec(),
+                                    fadeOutSpec = expressiveEffectsSpec(),
+                                )
+                            } else {
+                                Modifier
+                            },
                     )
                 }
             }
@@ -281,7 +298,20 @@ internal fun RenovatedHomeContent(
                         onClickItem = onOpenItem,
                         onPlayItem = onPlayItem,
                         onFocusItem = { item -> item?.let(onUpdateBackdrop) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (LocalMaterialExpressive.current) {
+                                        Modifier.animateItem(
+                                            fadeInSpec = expressiveEffectsSpec(),
+                                            placementSpec = expressiveSpatialSpec(),
+                                            fadeOutSpec = expressiveEffectsSpec(),
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                     )
                 }
             }
@@ -295,6 +325,16 @@ internal fun RenovatedHomeContent(
                         onLongClick = onLongClickItem,
                         onPlay = onPlayItem,
                         onUpdateBackdrop = onUpdateBackdrop,
+                        modifier =
+                            if (LocalMaterialExpressive.current) {
+                                Modifier.animateItem(
+                                    fadeInSpec = expressiveEffectsSpec(),
+                                    placementSpec = expressiveSpatialSpec(),
+                                    fadeOutSpec = expressiveEffectsSpec(),
+                                )
+                            } else {
+                                Modifier
+                            },
                     )
                 }
             }
@@ -308,6 +348,16 @@ internal fun RenovatedHomeContent(
                         onLongClick = onLongClickItem,
                         onPlay = onPlayItem,
                         onUpdateBackdrop = onUpdateBackdrop,
+                        modifier =
+                            if (LocalMaterialExpressive.current) {
+                                Modifier.animateItem(
+                                    fadeInSpec = expressiveEffectsSpec(),
+                                    placementSpec = expressiveSpatialSpec(),
+                                    fadeOutSpec = expressiveEffectsSpec(),
+                                )
+                            } else {
+                                Modifier
+                            },
                     )
                 }
             }
@@ -324,7 +374,20 @@ internal fun RenovatedHomeContent(
                         onClickItem = onOpenItem,
                         onPlayItem = onPlayItem,
                         onFocusItem = { item -> item?.let(onUpdateBackdrop) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (LocalMaterialExpressive.current) {
+                                        Modifier.animateItem(
+                                            fadeInSpec = expressiveEffectsSpec(),
+                                            placementSpec = expressiveSpatialSpec(),
+                                            fadeOutSpec = expressiveEffectsSpec(),
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                     )
                 }
             }
@@ -350,6 +413,16 @@ internal fun RenovatedHomeContent(
                         onFocusPosition = onFocusPosition,
                         onUpdateBackdrop = onUpdateBackdrop,
                         onClickViewMore = onClickViewMore,
+                        modifier =
+                            if (LocalMaterialExpressive.current) {
+                                Modifier.animateItem(
+                                    fadeInSpec = expressiveEffectsSpec(),
+                                    placementSpec = expressiveSpatialSpec(),
+                                    fadeOutSpec = expressiveEffectsSpec(),
+                                )
+                            } else {
+                                Modifier
+                            },
                     )
                 }
             }
@@ -404,7 +477,7 @@ private fun WaitingForYouLead(
             modifier
                 .fillMaxWidth()
                 .height(204.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(24.dp))
                 .background(Color.Black.copy(alpha = 0.55f)),
     ) {
         if (backgroundUrl != null) {
@@ -457,7 +530,7 @@ private fun WaitingForYouLead(
         ) {
             Text(
                 text = stringResource(R.string.waiting_for_you_kicker).uppercase(),
-                style = GlassType.sectionLabel,
+                style = homeSectionLabelStyle(),
                 color = Color.White.copy(alpha = 0.72f),
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.1.sp,
@@ -466,7 +539,7 @@ private fun WaitingForYouLead(
             Text(
                 text = heading,
                 style =
-                    GlassType.hero.copy(
+                    homeHeroStyle().copy(
                         fontSize = 32.sp,
                         lineHeight = 36.sp,
                         letterSpacing = (-0.7).sp,
@@ -477,7 +550,7 @@ private fun WaitingForYouLead(
             )
             Text(
                 text = stringResource(R.string.waiting_for_you_subtitle),
-                style = GlassType.meta,
+                style = homeMetaStyle(),
                 color = Color.White.copy(alpha = 0.80f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -594,7 +667,7 @@ private fun HomeLead(
             modifier
                 .fillMaxWidth()
                 .height(204.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(24.dp))
                 .background(Color.Black.copy(alpha = 0.55f)),
     ) {
         if (backgroundUrl != null) {
@@ -662,7 +735,7 @@ private fun HomeLead(
                         Modifier
                             .width(92.dp)
                             .height(138.dp)
-                            .clip(RoundedCornerShape(14.dp)),
+                            .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(14.dp)),
                 )
             }
 
@@ -678,11 +751,15 @@ private fun HomeLead(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     if (isLive) {
-                        Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
+                        if (LocalMaterialExpressive.current) {
+                            LiveMaterialShape(Modifier)
+                        } else {
+                            Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
+                        }
                     }
                     Text(
                         text = kicker,
-                        style = GlassType.sectionLabel,
+                        style = homeSectionLabelStyle(),
                         color = Color.White.copy(alpha = 0.72f),
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 1.1.sp,
@@ -691,7 +768,7 @@ private fun HomeLead(
                 Text(
                     text = title,
                     style =
-                        GlassType.hero.copy(
+                        homeHeroStyle().copy(
                             fontSize = 32.sp,
                             lineHeight = 36.sp,
                             letterSpacing = (-0.7).sp,
@@ -703,7 +780,7 @@ private fun HomeLead(
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
-                        style = GlassType.subtitle,
+                        style = homeSubtitleStyle(),
                         color = Color.White.copy(alpha = 0.88f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -712,7 +789,7 @@ private fun HomeLead(
                 if (meta.isNotBlank()) {
                     Text(
                         text = meta,
-                        style = GlassType.meta,
+                        style = homeMetaStyle(),
                         color = Color.White.copy(alpha = 0.80f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -786,18 +863,22 @@ private fun LiveLeadTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
             modifier
-                .clip(RoundedCornerShape(18.dp))
+                .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(18.dp))
                 .background(Color.Black.copy(alpha = 0.50f)),
     ) {
-        Box(
-            Modifier
-                .size(9.dp)
-                .background(LiveRed, CircleShape),
-        )
+        if (LocalMaterialExpressive.current) {
+            LiveMaterialShape(Modifier)
+        } else {
+            Box(
+                Modifier
+                    .size(9.dp)
+                    .background(LiveRed, CircleShape),
+            )
+        }
         Spacer(Modifier.height(7.dp))
         Text(
             text = stringResource(R.string.sports_live).uppercase(),
-            style = GlassType.sectionLabel,
+            style = homeSectionLabelStyle(),
             color = Color.White,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp,
@@ -805,7 +886,7 @@ private fun LiveLeadTile(
         channel?.let {
             Text(
                 text = it,
-                style = GlassType.posterBadge,
+                style = homePosterBadgeStyle(),
                 color = Color.White.copy(alpha = 0.72f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -822,23 +903,28 @@ private fun LiveNowSection(
     onFocusPosition: (RowColumn) -> Unit,
     onClick: (RowColumn, BaseItem) -> Unit,
     onUpdateBackdrop: (BaseItem) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
+            if (LocalMaterialExpressive.current) {
+                LiveMaterialShape(Modifier)
+            } else {
+                Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
+            }
             Text(
                 text = stringResource(R.string.live_tv_sports_on_now).uppercase(),
-                style = GlassType.sectionLabel,
+                style = homeSectionLabelStyle(),
                 color = Color.White.copy(alpha = 0.84f),
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.1.sp,
             )
             Text(
                 text = stringResource(R.string.home_live_count, items.size),
-                style = GlassType.meta,
+                style = homeMetaStyle(),
                 color = Color.White.copy(alpha = 0.56f),
             )
         }
@@ -870,14 +956,26 @@ private fun LiveNowCard(
     val item = feedItem.item
     val timeRange = rememberLocalTimeRange(item.data.startDate, item.data.endDate)
     val title = item.name ?: item.title.orEmpty()
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = { onClick(feedItem.position, item) },
         onLongClick = {},
+        interactionSource = interactionSource,
         modifier =
             Modifier
                 .width(296.dp)
                 .height(76.dp)
-                .onFocusChanged {
+                .then(
+                    if (LocalMaterialExpressive.current) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = ExpressiveTokens.cardFocusScale,
+                            pressedScale = ExpressiveTokens.pressScale,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).onFocusChanged {
                     if (it.isFocused) {
                         onFocusPosition(feedItem.position)
                         onUpdateBackdrop(item)
@@ -894,7 +992,12 @@ private fun LiveNowCard(
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),
-        scale = glassCardScale(),
+        scale =
+            if (LocalMaterialExpressive.current) {
+                CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+            } else {
+                glassCardScale()
+            },
         colors = CardDefaults.colors(containerColor = Color.Black.copy(alpha = 0.34f)),
     ) {
         Row(
@@ -923,7 +1026,7 @@ private fun LiveNowCard(
                 ) {
                     Text(
                         text = stringResource(R.string.sports_live).uppercase(),
-                        style = GlassType.posterBadge,
+                        style = homePosterBadgeStyle(),
                         color = LiveRed,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp,
@@ -931,7 +1034,7 @@ private fun LiveNowCard(
                     item.data.channelName?.let {
                         Text(
                             text = it,
-                            style = GlassType.posterBadge,
+                            style = homePosterBadgeStyle(),
                             color = Color.White.copy(alpha = 0.60f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -940,14 +1043,14 @@ private fun LiveNowCard(
                 }
                 Text(
                     text = title,
-                    style = GlassType.tab.copy(fontWeight = FontWeight.SemiBold),
+                    style = homeTabStyle().copy(fontWeight = FontWeight.SemiBold),
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = listOfNotNull(timeRange, remainingLiveLabel(item, now)).joinToString(" · "),
-                    style = GlassType.posterBadge,
+                    style = homePosterBadgeStyle(),
                     color = Color.White.copy(alpha = 0.66f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -965,8 +1068,9 @@ private fun KeepGoingSection(
     onLongClick: (RowColumn, BaseItem) -> Unit,
     onPlay: (BaseItem) -> Unit,
     onUpdateBackdrop: (BaseItem) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HomeSectionHeader(
             title = stringResource(R.string.home_keep_going),
             subtitle = stringResource(R.string.home_pick_up),
@@ -1005,14 +1109,26 @@ private fun KeepGoingCard(
     val corner = item.ui.episodeCornerText
     val timeLeft = rememberTimeLeft(item.timeRemainingOrRuntime)
     val progress = ((item.data.userData?.playedPercentage ?: 0.0) / 100.0).toFloat()
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = { onClick(feedItem.position, item) },
         onLongClick = { onLongClick(feedItem.position, item) },
+        interactionSource = interactionSource,
         modifier =
             Modifier
                 .width(280.dp)
                 .height(158.dp)
-                .onFocusChanged {
+                .then(
+                    if (LocalMaterialExpressive.current) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = ExpressiveTokens.cardFocusScale,
+                            pressedScale = ExpressiveTokens.pressScale,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).onFocusChanged {
                     if (it.isFocused) {
                         onFocusPosition(feedItem.position)
                         onUpdateBackdrop(item)
@@ -1029,7 +1145,12 @@ private fun KeepGoingCard(
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),
-        scale = glassCardScale(),
+        scale =
+            if (LocalMaterialExpressive.current) {
+                CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+            } else {
+                glassCardScale()
+            },
         colors = CardDefaults.colors(containerColor = Color.Black.copy(alpha = 0.30f)),
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -1067,7 +1188,7 @@ private fun KeepGoingCard(
             if (corner != null) {
                 Text(
                     text = corner,
-                    style = GlassType.posterBadge,
+                    style = homePosterBadgeStyle(),
                     color = Color.White,
                     modifier =
                         Modifier
@@ -1087,14 +1208,14 @@ private fun KeepGoingCard(
             ) {
                 Text(
                     text = series,
-                    style = GlassType.tab.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                    style = homeTabStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = listOfNotNull(episode, timeLeft).joinToString(" · "),
-                    style = GlassType.posterBadge,
+                    style = homePosterBadgeStyle(),
                     color = Color.White.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1129,8 +1250,9 @@ private fun NewSection(
     onLongClick: (RowColumn, BaseItem) -> Unit,
     onPlay: (BaseItem) -> Unit,
     onUpdateBackdrop: (BaseItem) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HomeSectionHeader(
             title = stringResource(R.string.home_new),
             subtitle = stringResource(R.string.home_new_subtitle),
@@ -1169,14 +1291,26 @@ private fun NewCard(
     val imageUrl = rememberItemImage(item, imageType, fillWidth = if (featured) 600 else 220, wideFallback = featured)
     val title = item.title.orEmpty()
     val meta = item.subtitleLong ?: item.subtitle
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = { onClick(feedItem.position, item) },
         onLongClick = { onLongClick(feedItem.position, item) },
+        interactionSource = interactionSource,
         modifier =
             Modifier
                 .width(if (featured) 300.dp else 100.dp)
                 .height(169.dp)
-                .onFocusChanged {
+                .then(
+                    if (LocalMaterialExpressive.current) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = ExpressiveTokens.cardFocusScale,
+                            pressedScale = ExpressiveTokens.pressScale,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).onFocusChanged {
                     if (it.isFocused) {
                         onFocusPosition(feedItem.position)
                         onUpdateBackdrop(item)
@@ -1193,7 +1327,12 @@ private fun NewCard(
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),
-        scale = glassCardScale(),
+        scale =
+            if (LocalMaterialExpressive.current) {
+                CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+            } else {
+                glassCardScale()
+            },
         colors = CardDefaults.colors(containerColor = Color.Black.copy(alpha = 0.28f)),
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -1231,7 +1370,7 @@ private fun NewCard(
             if (featured) {
                 Text(
                     text = stringResource(R.string.home_new).uppercase(),
-                    style = GlassType.posterBadge,
+                    style = homePosterBadgeStyle(),
                     color = Color.White,
                     modifier =
                         Modifier
@@ -1257,9 +1396,9 @@ private fun NewCard(
                     text = title,
                     style =
                         if (featured) {
-                            GlassType.tab.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                            homeTabStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                         } else {
-                            GlassType.posterBadge.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            homePosterBadgeStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         },
                     color = Color.White,
                     maxLines = if (featured) 2 else 3,
@@ -1268,7 +1407,7 @@ private fun NewCard(
                 if (featured && meta != null) {
                     Text(
                         text = meta,
-                        style = GlassType.posterBadge,
+                        style = homePosterBadgeStyle(),
                         color = Color.White.copy(alpha = 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1289,6 +1428,7 @@ private fun LibraryShelf(
     onFocusPosition: (RowColumn) -> Unit,
     onUpdateBackdrop: (BaseItem) -> Unit,
     onClickViewMore: (RowColumn, HomeRowLoadingState.Success) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val row = entry.row
     val viewOptions = row.viewOptions
@@ -1307,7 +1447,7 @@ private fun LibraryShelf(
         },
         showViewMore = showViewMore && row.showViewMore,
         horizontalPadding = viewOptions.spacing.dp,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         cardContent = { index, item, cardModifier, onClick, onLongClick ->
             val position = RowColumn(entry.index, index)
             HomePageCardContent(
@@ -1361,13 +1501,13 @@ private fun HomeSectionHeader(
     ) {
         Text(
             text = title,
-            style = GlassType.rowTitle,
+            style = homeRowTitleStyle(),
             color = homeInk(1f),
         )
         if (subtitle != null) {
             Text(
                 text = subtitle,
-                style = GlassType.chip.copy(fontSize = 13.sp),
+                style = homeChipStyle().copy(fontSize = 13.sp),
                 color = homeInk(0.58f),
             )
         }
@@ -1383,7 +1523,12 @@ private fun HomeChromeBand(listState: LazyListState) {
     }
     val alpha by animateFloatAsState(
         targetValue = if (scrolled) 1f else 0f,
-        animationSpec = tween(160),
+        animationSpec =
+            if (LocalMaterialExpressive.current) {
+                expressiveEffectsSpec()
+            } else {
+                tween(160)
+            },
         label = "home_chrome_band",
     )
     Box(
@@ -1411,7 +1556,7 @@ private fun HomeLeadSkeleton() {
             Modifier
                 .fillMaxWidth()
                 .height(204.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(24.dp))
                 .background(Color.White.copy(alpha = 0.06f)),
     ) {
         Column(
@@ -1419,7 +1564,15 @@ private fun HomeLeadSkeleton() {
             modifier = Modifier.align(Alignment.CenterStart).padding(24.dp),
         ) {
             Box(Modifier.width(72.dp).height(10.dp).background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(50)))
-            Box(Modifier.width(320.dp).height(30.dp).background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(6.dp)))
+            Box(
+                Modifier
+                    .width(320.dp)
+                    .height(30.dp)
+                    .background(
+                        Color.White.copy(alpha = 0.12f),
+                        if (LocalMaterialExpressive.current) ExpressiveTokens.pillShape else RoundedCornerShape(6.dp),
+                    ),
+            )
             Box(Modifier.width(220.dp).height(12.dp).background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(50)))
             Box(Modifier.width(150.dp).height(38.dp).background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(50)))
         }
@@ -1436,12 +1589,12 @@ private fun HomeEmptyState() {
         ) {
             Text(
                 text = stringResource(R.string.home_empty_title),
-                style = GlassType.rowTitle,
+                style = homeRowTitleStyle(),
                 color = homeInk(1f),
             )
             Text(
                 text = stringResource(R.string.home_empty_body),
-                style = GlassType.meta,
+                style = homeMetaStyle(),
                 color = homeInk(0.64f),
             )
         }
@@ -1456,7 +1609,19 @@ private fun HomeEmptyState() {
             Modifier
                 .fillMaxWidth()
                 .height(132.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f), RoundedCornerShape(18.dp)),
+                .background(
+                    if (LocalMaterialExpressive.current) {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    },
+                    shape =
+                        if (LocalMaterialExpressive.current) {
+                            ExpressiveTokens.panelShape
+                        } else {
+                            RoundedCornerShape(18.dp)
+                        },
+                ),
         ) { content() }
     }
 }
@@ -1499,6 +1664,38 @@ internal fun christmasSubtitle(season: ChristmasMode.Season): String {
         else -> stringResource(R.string.christmas_last_day)
     }
 }
+
+@Composable
+private fun homeSectionLabelStyle() =
+    if (LocalMaterialExpressive.current) MaterialTheme.typography.labelMedium else GlassType.sectionLabel
+
+@Composable
+private fun homeHeroStyle() =
+    if (LocalMaterialExpressive.current) MaterialTheme.typography.displaySmall else GlassType.hero
+
+@Composable
+private fun homeMetaStyle() =
+    if (LocalMaterialExpressive.current) MaterialTheme.typography.labelSmall else GlassType.meta
+
+@Composable
+private fun homeSubtitleStyle() =
+    if (LocalMaterialExpressive.current) MaterialTheme.typography.bodyMedium else GlassType.subtitle
+
+@Composable
+private fun homeRowTitleStyle() =
+    if (LocalMaterialExpressive.current) MaterialTheme.typography.titleLarge else GlassType.rowTitle
+
+@Composable
+private fun homeChipStyle() =
+    if (LocalMaterialExpressive.current) MaterialTheme.typography.labelMedium else GlassType.chip
+
+@Composable
+private fun homeTabStyle() =
+    if (LocalMaterialExpressive.current) MaterialTheme.typography.titleMedium else GlassType.tab
+
+@Composable
+private fun homePosterBadgeStyle() =
+    if (LocalMaterialExpressive.current) MaterialTheme.typography.labelSmall else GlassType.posterBadge
 
 @Composable
 private fun homeInk(alpha: Float): Color =

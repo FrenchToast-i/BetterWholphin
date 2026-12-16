@@ -34,6 +34,8 @@ import coil3.compose.useExistingImageAsPlaceholder
 import coil3.request.ImageRequest
 import coil3.request.transitionFactory
 import com.github.damontecres.wholphin.preferences.BackdropStyle
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.services.BackdropResult
 import com.github.damontecres.wholphin.ui.CrossFadeFactory
 import com.github.damontecres.wholphin.ui.theme.GlassAmbientBackground
@@ -86,19 +88,26 @@ fun Backdrop(
     if (backdrop.hasColors &&
         (backdropStyle == BackdropStyle.BACKDROP_DYNAMIC_COLOR || backdropStyle == BackdropStyle.UNRECOGNIZED)
     ) {
+        val expressive = LocalMaterialExpressive.current
+        val washSpec =
+            if (expressive) {
+                expressiveEffectsSpec<androidx.compose.ui.graphics.Color>()
+            } else {
+                tween(1250)
+            }
         val animPrimary by animateColorAsState(
             backdrop.primaryColor,
-            animationSpec = tween(1250),
+            animationSpec = washSpec,
             label = "dynamic_backdrop_primary",
         )
         val animSecondary by animateColorAsState(
             backdrop.secondaryColor,
-            animationSpec = tween(1250),
+            animationSpec = washSpec,
             label = "dynamic_backdrop_secondary",
         )
         val animTertiary by animateColorAsState(
             backdrop.tertiaryColor,
-            animationSpec = tween(1250),
+            animationSpec = washSpec,
             label = "dynamic_backdrop_tertiary",
         )
         Box(

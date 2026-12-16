@@ -28,6 +28,8 @@ import com.github.damontecres.wholphin.ui.components.OverviewText
 import com.github.damontecres.wholphin.ui.components.QuickDetailsText
 import com.github.damontecres.wholphin.ui.components.StreamLabel
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoilApi::class)
@@ -117,7 +119,7 @@ fun TvGuideHeader(
                 modifier =
                     Modifier
                         .size(width = 208.dp, height = 117.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(12.dp)),
             )
             // The page's view-options control lives here rather than in a row of its own under
             // the header: a single floating disc between the copy and the grid cost 44dp of the

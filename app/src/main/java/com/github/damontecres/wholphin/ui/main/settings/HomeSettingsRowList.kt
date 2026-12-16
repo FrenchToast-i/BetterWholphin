@@ -41,6 +41,8 @@ import com.github.damontecres.wholphin.services.HomeRowConfigDisplay
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.rememberInt
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.launch
 
@@ -201,7 +203,7 @@ fun HomeSettingsRowList(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .animateItem()
+                            .expressiveAnimateItem(this)
                             .focusRequester(focusRequesters[itemsBeforeRows + index]),
                 )
             }
@@ -280,15 +282,29 @@ fun TitleText(
     title: String,
     modifier: Modifier = Modifier,
 ) {
+    val expressive = LocalMaterialExpressive.current
     Text(
         text = title,
-        style = MaterialTheme.typography.titleLarge,
-        color = MaterialTheme.colorScheme.onSurface,
+        style =
+            if (expressive) {
+                MaterialTheme.typography.headlineSmall
+            } else {
+                MaterialTheme.typography.titleLarge
+            },
+        color =
+            if (expressive) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
         textAlign = TextAlign.Start,
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 4.dp),
+                .padding(
+                    top = if (expressive) 18.dp else 8.dp,
+                    bottom = if (expressive) 8.dp else 4.dp,
+                ),
     )
 }
 
@@ -298,14 +314,28 @@ fun SubTitleText(
     title: String,
     modifier: Modifier = Modifier,
 ) {
+    val expressive = LocalMaterialExpressive.current
     Text(
         text = title,
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurface,
+        style =
+            if (expressive) {
+                MaterialTheme.typography.titleLarge
+            } else {
+                MaterialTheme.typography.titleMedium
+            },
+        color =
+            if (expressive) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
         textAlign = TextAlign.Start,
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 4.dp),
+                .padding(
+                    top = if (expressive) 16.dp else 8.dp,
+                    bottom = if (expressive) 6.dp else 4.dp,
+                ),
     )
 }

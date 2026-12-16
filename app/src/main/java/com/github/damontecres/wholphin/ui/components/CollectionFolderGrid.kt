@@ -2,6 +2,8 @@ package com.github.damontecres.wholphin.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -46,6 +48,9 @@ import com.github.damontecres.wholphin.ui.detail.GridItemDetails
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.main.HomePageHeader
 import com.github.damontecres.wholphin.ui.util.ScrollToTopBringIntoViewSpec
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -77,7 +82,24 @@ fun CollectionFolderViewScope.CollectionFolderGrid(
         ) {
             val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
             val density = LocalDensity.current
-            AnimatedVisibility(viewOptions.showDetails) {
+            val expressive = LocalMaterialExpressive.current
+            AnimatedVisibility(
+                visible = viewOptions.showDetails,
+                enter =
+                    if (expressive) {
+                        fadeIn(animationSpec = expressiveEffectsSpec()) +
+                            expandVertically(animationSpec = expressiveSpatialSpec())
+                    } else {
+                        fadeIn() + expandVertically()
+                    },
+                exit =
+                    if (expressive) {
+                        fadeOut(animationSpec = expressiveEffectsSpec()) +
+                            shrinkVertically(animationSpec = expressiveSpatialSpec())
+                    } else {
+                        fadeOut() + shrinkVertically()
+                    },
+            ) {
                 HomePageHeader(
                     item = focusedItem,
                     showLogo = preferences.appPreferences.interfacePreferences.showLogos,
@@ -313,10 +335,21 @@ fun CollectionFolderHeader(
     onShowFilterDropdown: ((Boolean) -> Unit)? = null,
     filterButtonFocusRequester: FocusRequester = remember { FocusRequester() },
 ) {
+    val expressive = LocalMaterialExpressive.current
     AnimatedVisibility(
         showHeader,
-        enter = expandVertically(),
-        exit = shrinkVertically(),
+        enter =
+            if (expressive) {
+                expandVertically(animationSpec = expressiveSpatialSpec())
+            } else {
+                expandVertically()
+            },
+        exit =
+            if (expressive) {
+                shrinkVertically(animationSpec = expressiveSpatialSpec())
+            } else {
+                shrinkVertically()
+            },
         modifier = modifier,
     ) {
         val focusRequester = remember { FocusRequester() }

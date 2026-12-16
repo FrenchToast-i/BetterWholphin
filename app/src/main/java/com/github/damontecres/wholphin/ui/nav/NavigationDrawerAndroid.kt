@@ -26,12 +26,14 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,22 +42,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.DrawerState
 import androidx.tv.material3.DrawerValue
+import androidx.tv.material3.Glow
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.ListItemDefaults
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.NavigationDrawerItemColors
 import androidx.tv.material3.NavigationDrawerItemDefaults
 import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.rememberDrawerState
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 
 /**
  * This is a re-implementation of [androidx.tv.material3.ModalNavigationDrawer].
@@ -105,11 +115,17 @@ private fun DrawerSheet(
         Modifier
             .focusRequester(focusRequester)
             .animateContentSize(
+                // Material 3 Expressive spatial spring when the toggle is on; classic keeps its
+                // fixed-stiffness drawer spring.
                 animationSpec =
-                    spring(
-                        stiffness = DrawerAnimationStiffness,
-                        visibilityThreshold = IntSize.VisibilityThreshold,
-                    ),
+                    if (LocalMaterialExpressive.current) {
+                        expressiveSpatialSpec()
+                    } else {
+                        spring(
+                            stiffness = DrawerAnimationStiffness,
+                            visibilityThreshold = IntSize.VisibilityThreshold,
+                        )
+                    },
             ).fillMaxHeight()
             // adding passed-in modifier here to ensure animateContentSize is called before other
             // size based modifiers.
@@ -122,7 +138,21 @@ private fun DrawerSheet(
                 }
             }.focusGroup()
 
-    Box(modifier = internalModifier) {
+    val expressive = LocalMaterialExpressive.current
+    val drawerModifier =
+        if (expressive) {
+            val drawerShape =
+                RoundedCornerShape(
+                    topEnd = ExpressiveTokens.panelRadius,
+                    bottomEnd = ExpressiveTokens.panelRadius,
+                )
+            internalModifier
+                .clip(drawerShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        } else {
+            internalModifier
+        }
+    Box(modifier = drawerModifier) {
         NavigationDrawerScopeImpl(drawerState.currentValue == DrawerValue.Open).apply {
             content(drawerState.currentValue)
         }
@@ -162,6 +192,8 @@ internal fun NavigationDrawerScope.NavigationDrawerItem(
                 } else {
                     CollapsedDrawerItemWidth
                 },
+            animationSpec =
+                if (LocalMaterialExpressive.current) expressiveSpatialSpec() else spring(),
             label = "NavigationDrawerItem width open/closed state of the drawer item",
         )
     val navDrawerItemHeight =
@@ -169,6 +201,18 @@ internal fun NavigationDrawerScope.NavigationDrawerItem(
             NavigationDrawerItemDefaults.ContainerHeightOneLine
         } else {
             NavigationDrawerItemDefaults.ContainerHeightTwoLine
+        }
+    val expressive = LocalMaterialExpressive.current
+    val itemShape = ExpressiveTokens.cardShape
+    val itemModifier =
+        if (expressive && interactionSource != null) {
+            modifier.expressiveScale(
+                interactionSource = interactionSource,
+                focusedScale = 1.03f,
+                pressedScale = 0.98f,
+            )
+        } else {
+            modifier
         }
 
     ListItem(
@@ -185,7 +229,7 @@ internal fun NavigationDrawerScope.NavigationDrawerItem(
         trailingContent = trailingContent,
         supportingContent = supportingContent,
         modifier =
-            modifier
+            itemModifier
                 .layout { measurable, constraints ->
                     val width = animatedWidth.roundToPx()
                     val height = navDrawerItemHeight.roundToPx()
@@ -203,8 +247,54 @@ internal fun NavigationDrawerScope.NavigationDrawerItem(
         enabled = enabled,
         onLongClick = onLongClick,
         tonalElevation = tonalElevation,
-        colors = colors.toToggleableListItemColors(hasFocus),
-        scale = ListItemDefaults.scale(1f, 1f),
+        colors =
+            if (expressive) {
+                ListItemDefaults.colors(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                    focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+                    pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    pressedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            } else {
+                colors.toToggleableListItemColors(hasFocus)
+            },
+        shape =
+            if (expressive) {
+                ListItemDefaults.shape(
+                    shape = itemShape,
+                    focusedShape = itemShape,
+                    pressedShape = itemShape,
+                    selectedShape = itemShape,
+                    disabledShape = itemShape,
+                    focusedSelectedShape = itemShape,
+                    focusedDisabledShape = itemShape,
+                    pressedSelectedShape = itemShape,
+                )
+            } else {
+                ListItemDefaults.shape()
+            },
+        scale =
+            if (expressive) {
+                ListItemDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+            } else {
+                ListItemDefaults.scale(1f, 1f)
+            },
+        glow =
+            if (expressive) {
+                ListItemDefaults.glow(
+                    glow = Glow.None,
+                    focusedGlow = Glow.None,
+                    pressedGlow = Glow.None,
+                    selectedGlow = Glow.None,
+                    focusedSelectedGlow = Glow.None,
+                )
+            } else {
+                ListItemDefaults.glow()
+            },
         interactionSource = interactionSource,
     )
 }

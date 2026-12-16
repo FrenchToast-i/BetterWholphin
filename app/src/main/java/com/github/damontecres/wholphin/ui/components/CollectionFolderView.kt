@@ -66,6 +66,9 @@ import com.github.damontecres.wholphin.ui.playback.scale
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.toServerString
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.util.goToRandom
@@ -1179,8 +1182,29 @@ fun CollectionFolderViewContent(
                                         itemContent = listItemContent,
                                     )
                                 }
+                                val expressive = LocalMaterialExpressive.current
                                 androidx.compose.animation.AnimatedVisibility(
-                                    state.backgroundLoading == LoadingState.Loading,
+                                    visible = state.backgroundLoading == LoadingState.Loading,
+                                    enter =
+                                        if (expressive) {
+                                            androidx.compose.animation.fadeIn(animationSpec = expressiveEffectsSpec()) +
+                                                androidx.compose.animation.scaleIn(
+                                                    animationSpec = expressiveSpatialSpec(),
+                                                    initialScale = 0.8f,
+                                                )
+                                        } else {
+                                            androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn()
+                                        },
+                                    exit =
+                                        if (expressive) {
+                                            androidx.compose.animation.fadeOut(animationSpec = expressiveEffectsSpec()) +
+                                                androidx.compose.animation.scaleOut(
+                                                    animationSpec = expressiveSpatialSpec(),
+                                                    targetScale = 0.8f,
+                                                )
+                                        } else {
+                                            androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut()
+                                        },
                                     modifier =
                                         Modifier
                                             .align(Alignment.Center)
@@ -1203,7 +1227,24 @@ fun CollectionFolderViewContent(
         }
     }
     contextMenu.Compose()
-    AnimatedVisibility(showViewOptions) {
+    val expressiveOptions = LocalMaterialExpressive.current
+    AnimatedVisibility(
+        visible = showViewOptions,
+        enter =
+            if (expressiveOptions) {
+                androidx.compose.animation.fadeIn(animationSpec = expressiveEffectsSpec()) +
+                    androidx.compose.animation.scaleIn(animationSpec = expressiveSpatialSpec(), initialScale = 0.92f)
+            } else {
+                androidx.compose.animation.fadeIn()
+            },
+        exit =
+            if (expressiveOptions) {
+                androidx.compose.animation.fadeOut(animationSpec = expressiveEffectsSpec()) +
+                    androidx.compose.animation.scaleOut(animationSpec = expressiveSpatialSpec(), targetScale = 0.92f)
+            } else {
+                androidx.compose.animation.fadeOut()
+            },
+    ) {
         ViewOptionsDialog(
             viewOptions = state.viewOptions,
             defaultViewOptions = defaultViewOptions,

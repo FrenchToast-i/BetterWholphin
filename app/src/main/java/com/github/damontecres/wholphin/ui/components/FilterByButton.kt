@@ -1,6 +1,10 @@
 package com.github.damontecres.wholphin.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
@@ -66,6 +70,9 @@ import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import java.util.UUID
@@ -402,6 +409,7 @@ fun ExpandableFilterButton(
     // classic opaque chip they read as a different material in the same row — two greys and a
     // glass disc three across.
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     Button(
         onClick = onClick,
         modifier =
@@ -430,14 +438,46 @@ fun ExpandableFilterButton(
                 modifier = Modifier.align(Alignment.Center),
             )
         }
-        AnimatedVisibility(filterCount > 0) {
+        AnimatedVisibility(
+            visible = filterCount > 0,
+            enter =
+                if (expressive) {
+                    fadeIn(animationSpec = expressiveEffectsSpec()) +
+                        expandHorizontally(animationSpec = expressiveSpatialSpec())
+                } else {
+                    fadeIn() + expandHorizontally()
+                },
+            exit =
+                if (expressive) {
+                    fadeOut(animationSpec = expressiveEffectsSpec()) +
+                        shrinkHorizontally(animationSpec = expressiveSpatialSpec())
+                } else {
+                    fadeOut() + shrinkHorizontally()
+                },
+        ) {
             Text(
                 text = filterCount.toString(),
                 style = if (glass) GlassType.button else MaterialTheme.typography.titleSmall,
                 modifier = Modifier.padding(end = 4.dp),
             )
         }
-        AnimatedVisibility(isFocused) {
+        AnimatedVisibility(
+            visible = isFocused,
+            enter =
+                if (expressive) {
+                    fadeIn(animationSpec = expressiveEffectsSpec()) +
+                        expandHorizontally(animationSpec = expressiveSpatialSpec())
+                } else {
+                    fadeIn() + expandHorizontally()
+                },
+            exit =
+                if (expressive) {
+                    fadeOut(animationSpec = expressiveEffectsSpec()) +
+                        shrinkHorizontally(animationSpec = expressiveSpatialSpec())
+                } else {
+                    fadeOut() + shrinkHorizontally()
+                },
+        ) {
             Text(
                 text = stringResource(R.string.filter),
                 style = if (glass) GlassType.button else MaterialTheme.typography.titleSmall,

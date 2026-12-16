@@ -26,6 +26,8 @@ import androidx.tv.material3.Icon
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.components.ExpandableFaButton
 import com.github.damontecres.wholphin.ui.components.ExpandablePlayButton
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.ExceptionHandler
@@ -97,11 +99,27 @@ fun ImageControlsOverlay(
         }
         if (isImageClip) {
             item {
+                val expressive = LocalMaterialExpressive.current
                 Button(
                     onClick = playPauseOnClick,
                     modifier =
                         Modifier
                             .onFocusChanged(onFocused),
+                    shape =
+                        ButtonDefaults.shape(
+                            if (expressive) ExpressiveTokens.pillShape else androidx.compose.foundation.shape.CircleShape,
+                        ),
+                    colors =
+                        if (expressive) {
+                            ButtonDefaults.colors(
+                                containerColor = androidx.tv.material3.MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = androidx.tv.material3.MaterialTheme.colorScheme.onSecondaryContainer,
+                                focusedContainerColor = androidx.tv.material3.MaterialTheme.colorScheme.secondary,
+                                focusedContentColor = androidx.tv.material3.MaterialTheme.colorScheme.onSecondary,
+                            )
+                        } else {
+                            ButtonDefaults.colors()
+                        },
                     contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
                 ) {
                     Icon(

@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.preferences.user
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,8 @@ import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
 import com.github.damontecres.wholphin.ui.preferences.glassListItemShape
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import kotlinx.coroutines.delay
@@ -111,6 +114,7 @@ fun FilterableLanguagePreference(
                 if (option is PreferredLanguageType.Divider) {
                     HorizontalDivider()
                 } else {
+                    val interactionSource = remember { MutableInteractionSource() }
                     ListItem(
                         selected = false,
                         onClick = {
@@ -148,7 +152,21 @@ fun FilterableLanguagePreference(
                         shape = glassListItemShape(),
                         scale = glassListItemScale(),
                         glow = glassListItemGlow(),
-                        modifier = Modifier.focusRequester(focusRequesters[index]),
+                        interactionSource = interactionSource,
+                        modifier =
+                            Modifier
+                                .focusRequester(focusRequesters[index])
+                                .then(
+                                    if (LocalMaterialExpressive.current) {
+                                        Modifier.expressiveScale(
+                                            interactionSource = interactionSource,
+                                            focusedScale = 1.03f,
+                                            pressedScale = 0.98f,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                     )
                 }
             }

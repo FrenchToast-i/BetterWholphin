@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -277,7 +279,7 @@ private fun NextUpEpisodePreview() {
                             .align(Alignment.BottomCenter)
                             .background(
                                 MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp),
-                                shape = RoundedCornerShape(8.dp),
+                                shape = if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(8.dp),
                             ),
                 )
             }

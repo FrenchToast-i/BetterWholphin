@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -26,6 +27,8 @@ import androidx.tv.material3.MaterialTheme
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import org.jellyfin.sdk.model.api.TrickplayInfo
 
 fun Modifier.offsetByPercent(
@@ -108,11 +111,17 @@ fun SeekPreviewImage(
             index % numberOfTilesPerImage // Index of tile within the current image
         val x = (tileIndex % trickPlayInfo.tileWidth) // x position within tile grid
         val y = (tileIndex / trickPlayInfo.tileWidth) // y position
+        val expressive = LocalMaterialExpressive.current
+        val previewShape = if (expressive) ExpressiveTokens.cardShape else RectangleShape
         Box(
             modifier =
                 modifier
-                    .border(1.5.dp, color = MaterialTheme.colorScheme.border)
-                    .background(Color.Black)
+                    .clip(previewShape)
+                    .border(
+                        width = if (expressive) 2.dp else 1.5.dp,
+                        color = if (expressive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.border,
+                        shape = if (expressive) previewShape else RectangleShape,
+                    ).background(Color.Black)
                     .height(height)
                     .width(width),
         ) {
@@ -121,7 +130,7 @@ fun SeekPreviewImage(
                     Modifier
                         .height(height)
                         .width(width)
-                        .clip(RectangleShape),
+                        .clip(previewShape),
             ) {
                 with(painter) {
                     // Scale and translate to the right position in the tile grid

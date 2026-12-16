@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -30,6 +31,9 @@ import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.components.EditTextBox
 import com.github.damontecres.wholphin.ui.components.TextButton
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 
 @Composable
 fun QuickConnectDialog(
@@ -54,6 +58,8 @@ fun QuickConnectDialog(
         }
     }
 
+    val expressive = LocalMaterialExpressive.current
+    val panelShape = if (expressive) ExpressiveTokens.panelShape else RoundedCornerShape(8.dp)
     Dialog(
         properties =
             DialogProperties(
@@ -67,9 +73,11 @@ fun QuickConnectDialog(
                 Modifier
                     .padding(16.dp)
                     .width(360.dp)
+                    .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
+                    .clip(panelShape)
                     .background(
                         color = MaterialTheme.colorScheme.surfaceColorAtElevation(elevation),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = panelShape,
                     ),
         ) {
             Column(

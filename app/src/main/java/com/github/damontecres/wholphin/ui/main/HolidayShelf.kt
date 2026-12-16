@@ -26,6 +26,7 @@ import com.github.damontecres.wholphin.ui.playback.playable
 import com.github.damontecres.wholphin.ui.theme.ChristmasMode
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -118,7 +119,12 @@ fun HolidayShelf(
         Text(
             text = stringResource(R.string.holiday_shelf_subtitle),
             style = if (glass) GlassType.meta else MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.66f),
+            color =
+                if (LocalMaterialExpressive.current) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    Color.White.copy(alpha = 0.66f)
+                },
             modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
         )
     }

@@ -62,9 +62,12 @@ import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogPopup
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.toServerString
@@ -511,32 +514,73 @@ private fun UserIconCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val userColor = rememberIdColor(user.user.id)
+    val expressive = LocalMaterialExpressive.current
+    val cardShape = if (expressive) ExpressiveTokens.cardShape else CircleShape
 
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(if (expressive) 16.dp else 24.dp),
     ) {
         Surface(
             onClick = onClick,
             onLongClick = onLongClick,
             interactionSource = interactionSource,
-            modifier = Modifier.size(Cards.serverUserCircle),
-            shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
+            modifier =
+                Modifier
+                    .size(Cards.serverUserCircle)
+                    .then(
+                        if (expressive) {
+                            Modifier.expressiveScale(
+                                interactionSource = interactionSource,
+                                focusedScale = 1.06f,
+                                pressedScale = ExpressiveTokens.pressScale,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            shape = ClickableSurfaceDefaults.shape(shape = cardShape),
             colors =
-                ClickableSurfaceDefaults.colors(
-                    containerColor = userColor.copy(alpha = if (isCurrentUser) 0.7f else 0.5f),
-                    focusedContainerColor = userColor.copy(alpha = if (isCurrentUser) 0.9f else 0.7f),
-                ),
+                if (expressive) {
+                    ClickableSurfaceDefaults.colors(
+                        containerColor =
+                            if (isCurrentUser) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                        focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                        focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+                    )
+                } else {
+                    ClickableSurfaceDefaults.colors(
+                        containerColor = userColor.copy(alpha = if (isCurrentUser) 0.7f else 0.5f),
+                        focusedContainerColor = userColor.copy(alpha = if (isCurrentUser) 0.9f else 0.7f),
+                    )
+                },
             border =
                 ClickableSurfaceDefaults.border(
                     focusedBorder =
                         Border(
-                            border = BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface),
-                            shape = CircleShape,
+                            border =
+                                BorderStroke(
+                                    if (expressive) 2.dp else 3.dp,
+                                    if (expressive) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                ),
+                            shape = cardShape,
                         ),
                 ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.2f),
+            scale =
+                if (expressive) {
+                    ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                } else {
+                    ClickableSurfaceDefaults.scale(focusedScale = 1.2f)
+                },
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -546,15 +590,18 @@ private fun UserIconCard(
                     id = user.user.id,
                     name = user.user.name,
                     imageUrl = user.imageUrl,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .then(if (expressive) Modifier.padding(10.dp) else Modifier),
                 )
             }
         }
 
         Text(
             text = user.user.name ?: user.user.id.toString(),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Bold,
+            style = if (expressive) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+            fontWeight = if (expressive) FontWeight.SemiBold else FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -636,33 +683,66 @@ private fun AddUserCard(
     val interactionSource = remember { MutableInteractionSource() }
     val addUserColor = MaterialTheme.colorScheme.surfaceVariant
     val cardSize = Cards.height2x3 * 0.75f
+    val expressive = LocalMaterialExpressive.current
+    val cardShape = if (expressive) ExpressiveTokens.panelShape else CircleShape
 
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(if (expressive) 16.dp else 24.dp),
     ) {
         Surface(
             onClick = onClick,
             interactionSource = interactionSource,
-            modifier = Modifier.size(cardSize),
-            shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
+            modifier =
+                Modifier
+                    .size(cardSize)
+                    .then(
+                        if (expressive) {
+                            Modifier.expressiveScale(
+                                interactionSource = interactionSource,
+                                focusedScale = ExpressiveTokens.cardFocusScale,
+                                pressedScale = ExpressiveTokens.pressScale,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            shape = ClickableSurfaceDefaults.shape(shape = cardShape),
             colors =
-                ClickableSurfaceDefaults.colors(
-                    containerColor = addUserColor.copy(alpha = 0.4f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    focusedContainerColor = addUserColor.copy(alpha = 0.6f),
-                    focusedContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
+                if (expressive) {
+                    ClickableSurfaceDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                        focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+                    )
+                } else {
+                    ClickableSurfaceDefaults.colors(
+                        containerColor = addUserColor.copy(alpha = 0.4f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = addUserColor.copy(alpha = 0.6f),
+                        focusedContentColor = MaterialTheme.colorScheme.onSurface,
+                    )
+                },
             border =
                 ClickableSurfaceDefaults.border(
                     focusedBorder =
                         Border(
-                            border = BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface),
-                            shape = CircleShape,
+                            border =
+                                BorderStroke(
+                                    if (expressive) 2.dp else 3.dp,
+                                    if (expressive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                ),
+                            shape = cardShape,
                         ),
                 ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.2f),
+            scale =
+                if (expressive) {
+                    ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                } else {
+                    ClickableSurfaceDefaults.scale(focusedScale = 1.2f)
+                },
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -680,9 +760,13 @@ private fun AddUserCard(
         Text(
             text = stringResource(R.string.add_user),
             style =
-                MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                ),
+                if (expressive) {
+                    MaterialTheme.typography.titleMedium
+                } else {
+                    MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             maxLines = 2,

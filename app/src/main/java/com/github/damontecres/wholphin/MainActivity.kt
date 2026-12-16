@@ -276,6 +276,7 @@ class MainActivity : AppCompatActivity() {
                                     true,
                                     appThemeColors = appPreferences.interfacePreferences.appThemeColors,
                                     liquidGlass = userPreferences.liquidGlass,
+                                    materialExpressive = userPreferences.expressiveUi,
                                 ) {
                                     ProvideLocalClock {
                                         MainContent(

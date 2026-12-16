@@ -42,9 +42,12 @@ import com.github.damontecres.wholphin.services.LiveSportsService
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.multiview.SplitGamesPlanner
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LiveMaterialShape
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 
 /**
  * Sports, as its own destination.
@@ -271,15 +274,28 @@ private fun SportsPageHeader(
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     val quiet = if (glass) Color.White.copy(alpha = 0.66f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val pillShape = if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(GlassTokens.pillRadius)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
+        modifier =
+            modifier.padding(
+                start = if (expressive) 24.dp else 16.dp,
+                end = if (expressive) 24.dp else 16.dp,
+                top = if (expressive) 6.dp else 2.dp,
+                bottom = if (expressive) 12.dp else 8.dp,
+            ),
     ) {
         Text(
             text = stringResource(R.string.sports),
-            style = if (glass) GlassType.pageTitle else MaterialTheme.typography.headlineSmall,
+            style =
+                when {
+                    glass -> GlassType.pageTitle
+                    expressive -> MaterialTheme.typography.headlineMedium
+                    else -> MaterialTheme.typography.headlineSmall
+                },
             color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
         )
         if (liveCount > 0) {
@@ -288,14 +304,29 @@ private fun SportsPageHeader(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 modifier =
                     Modifier
-                        .background(LiveRed.copy(alpha = 0.16f), RoundedCornerShape(percent = 50))
-                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                        .background(
+                            if (expressive) {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                            } else {
+                                LiveRed.copy(alpha = 0.16f)
+                            },
+                            pillShape,
+                        ).padding(horizontal = 11.dp, vertical = 5.dp),
             ) {
-                Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
+                if (expressive) {
+                    LiveMaterialShape(Modifier.size(10.dp))
+                } else {
+                    Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
+                }
                 Text(
                     text = stringResource(R.string.live_tv_header_live, liveCount),
                     style = if (glass) GlassType.meta else MaterialTheme.typography.labelMedium,
-                    color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
+                    color =
+                        when {
+                            glass -> Color.White
+                            expressive -> MaterialTheme.colorScheme.onErrorContainer
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
                 )
             }
         }
@@ -314,9 +345,7 @@ private fun SportsPageHeader(
                 onClick = watchAll,
                 glassFilled = true,
                 shape =
-                    androidx.tv.material3.ClickableSurfaceDefaults.shape(
-                        RoundedCornerShape(GlassTokens.pillRadius),
-                    ),
+                    androidx.tv.material3.ClickableSurfaceDefaults.shape(pillShape),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                 contentHeight = 40.dp,
             ) {
@@ -330,9 +359,7 @@ private fun SportsPageHeader(
             onClick = onFilters,
             glassFilled = true,
             shape =
-                androidx.tv.material3.ClickableSurfaceDefaults.shape(
-                    RoundedCornerShape(GlassTokens.pillRadius),
-                ),
+                androidx.tv.material3.ClickableSurfaceDefaults.shape(pillShape),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
             contentHeight = 40.dp,
         ) {

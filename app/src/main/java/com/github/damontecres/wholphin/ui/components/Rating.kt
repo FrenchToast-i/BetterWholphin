@@ -1,5 +1,8 @@
 package com.github.damontecres.wholphin.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +37,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -50,7 +54,11 @@ import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.playOnClickSound
 import com.github.damontecres.wholphin.ui.playSoundOnFocus
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import java.util.Locale
 
@@ -170,10 +178,12 @@ fun StarRating(
     var tempRating by remember(rating100) { mutableIntStateOf(rating100) }
     val percentage = (if (enabled) tempRating else rating100) / 100f
     val focusRequesters = remember { List(5) { FocusRequester() } }
+    val expressive = LocalMaterialExpressive.current
+    val containerShape = if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(16.dp)
     Box(
         modifier =
             modifier
-                .clip(RoundedCornerShape(16.dp))
+                .clip(containerShape)
                 .background(bgColor),
     ) {
         LazyRow(
@@ -219,21 +229,39 @@ fun StarRating(
                     val icon = Icons.Filled.Star
                     var focused by remember { mutableStateOf(false) }
 
-                    val focusedColor =
-                        if (focused) {
-                            MaterialTheme.colorScheme.border
-                        } else {
-                            Color.Unspecified
-                        }
+                    val focusedColor by
+                        animateColorAsState(
+                            targetValue =
+                                if (focused) {
+                                    if (expressive) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.border
+                                    }
+                                } else {
+                                    Color.Unspecified
+                                },
+                            animationSpec = if (expressive) expressiveEffectsSpec() else snap(),
+                            label = "starFocusColor",
+                        )
+                    val starScale by
+                        animateFloatAsState(
+                            targetValue = if (expressive && focused) 1.08f else 1f,
+                            animationSpec = if (expressive) expressiveSpatialSpec<Float>() else snap(),
+                            label = "starFocusScale",
+                        )
                     Box(
                         modifier =
                             Modifier
-                                .clip(RoundedCornerShape(16.dp))
+                                .graphicsLayer {
+                                    scaleX = starScale
+                                    scaleY = starScale
+                                }.clip(if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(16.dp))
                                 .background(focusedColor),
                     ) {
                         Icon(
                             imageVector = icon,
-                            tint = FilledStarColor,
+                            tint = if (expressive) MaterialTheme.colorScheme.primary else FilledStarColor,
                             contentDescription = null,
                             modifier =
                                 if (enabled) {

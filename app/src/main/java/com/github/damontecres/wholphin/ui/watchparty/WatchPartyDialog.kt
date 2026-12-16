@@ -40,6 +40,7 @@ import com.github.damontecres.wholphin.data.model.WatchPartyState
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.showToast
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -209,6 +210,7 @@ fun WatchPartyDialog(
                                         room = room,
                                         enabled = !viewModel.busy,
                                         onClick = { viewModel.join(room.groupId) },
+                                        modifier = Modifier.expressiveAnimateItem(this),
                                     )
                                 }
                             }
@@ -284,6 +286,7 @@ private fun RoomRow(
     room: WatchPartyRoom,
     enabled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Button(
         onClick = onClick,
@@ -291,7 +294,7 @@ private fun RoomRow(
         glassFilled = true,
         contentHeight = 52.dp,
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -316,7 +319,7 @@ private fun RoomRow(
                         ),
                     ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.7f),
+                color = LocalContentColor.current.copy(alpha = 0.72f),
             )
         }
     }

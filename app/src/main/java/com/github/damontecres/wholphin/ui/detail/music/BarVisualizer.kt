@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 
 @Composable
 fun BarVisualizer(
@@ -29,25 +32,45 @@ fun BarVisualizer(
     modifier: Modifier,
 ) {
     var size by remember { mutableStateOf(IntSize.Zero) }
+    val expressive = LocalMaterialExpressive.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.onSizeChanged { size = it },
     ) {
         val size = with(LocalDensity.current) { DpSize(size.width.toDp(), size.height.toDp()) }
-        val padding = 1.dp
+        val padding = if (expressive) 2.dp else 1.dp
         val width = size.width / data.size
 
         data.forEachIndexed { index, data ->
             val height by animateDpAsState(
                 targetValue = size.height * data / 256f,
-                animationSpec = tween(easing = LinearEasing),
+                animationSpec =
+                    if (expressive) {
+                        expressiveEffectsSpec()
+                    } else {
+                        tween(easing = LinearEasing)
+                    },
+                label = "visualizerBar$index",
             )
+            val barColor =
+                if (expressive) {
+                    when (index % 3) {
+                        0 -> MaterialTheme.colorScheme.primary
+                        1 -> MaterialTheme.colorScheme.secondary
+                        else -> MaterialTheme.colorScheme.tertiary
+                    }
+                } else {
+                    MaterialTheme.colorScheme.border
+                }
             Box(
                 Modifier
                     .height(height)
                     .width(width)
                     .padding(start = if (index == 0) 0.dp else padding)
-                    .background(MaterialTheme.colorScheme.border),
+                    .background(
+                        barColor,
+                        if (expressive) RoundedCornerShape(percent = 50) else RoundedCornerShape(0.dp),
+                    ),
             )
         }
     }

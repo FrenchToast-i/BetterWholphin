@@ -586,13 +586,30 @@ sealed interface AppPreference<Pref, T> {
                 valueToIndex = { if (it != AppThemeColors.UNRECOGNIZED) it.number else 0 },
             )
 
+        val MaterialExpressive =
+            AppSwitchPreference<AppPreferences>(
+                title = R.string.material_expressive_mode,
+                defaultValue = false,
+                getter = { it.interfacePreferences.materialExpressive },
+                setter = { prefs, value ->
+                    prefs.updateInterfacePreferences {
+                        materialExpressive = value
+                        if (value) liquidGlass = false
+                    }
+                },
+                summary = R.string.material_expressive_mode_summary,
+            )
+
         val LiquidGlass =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.liquid_glass_mode,
                 defaultValue = false,
                 getter = { it.interfacePreferences.liquidGlass },
                 setter = { prefs, value ->
-                    prefs.updateInterfacePreferences { liquidGlass = value }
+                    prefs.updateInterfacePreferences {
+                        liquidGlass = value
+                        if (value) materialExpressive = false
+                    }
                 },
                 summary = R.string.liquid_glass_mode_summary,
             )
@@ -1406,6 +1423,7 @@ val basicPreferences =
             preferences =
                 listOf(
                     AppPreference.ThemeColors,
+                    AppPreference.MaterialExpressive,
                     AppPreference.LiquidGlass,
                     // What the television is for, beside how it looks: a viewer who wants a calmer
                     // app is already in this group changing the theme.

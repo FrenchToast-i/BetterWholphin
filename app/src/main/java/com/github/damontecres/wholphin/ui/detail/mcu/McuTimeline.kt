@@ -62,7 +62,9 @@ import com.github.damontecres.wholphin.ui.cards.glassCardShape
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.showToast
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -589,7 +591,12 @@ private fun McuFilmCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodySmall,
+            style =
+                if (LocalMaterialExpressive.current) {
+                    MaterialTheme.typography.labelLarge
+                } else {
+                    MaterialTheme.typography.bodySmall
+                },
             fontWeight = FontWeight.SemiBold,
             color = if (glass) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.fillMaxWidth(),
@@ -628,7 +635,10 @@ private fun McuMissingPoster(title: String) {
                 Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 10.dp)
-                    .background(McuRed, RoundedCornerShape(percent = 50))
+                    .background(
+                        McuRed,
+                        if (LocalMaterialExpressive.current) ExpressiveTokens.pillShape else RoundedCornerShape(percent = 50),
+                    )
                     .padding(horizontal = 10.dp, vertical = 3.dp),
         ) {
             Text(

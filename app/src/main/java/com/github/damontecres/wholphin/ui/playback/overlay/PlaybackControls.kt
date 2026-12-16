@@ -6,6 +6,12 @@ import android.view.Gravity
 import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -85,10 +91,15 @@ import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
 import com.github.damontecres.wholphin.ui.seekBack
 import com.github.damontecres.wholphin.ui.seekForward
 import com.github.damontecres.wholphin.ui.skipStringRes
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.ExceptionHandler
@@ -678,6 +689,9 @@ fun PlaybackButton(
 ) {
     val selectedColor = MaterialTheme.colorScheme.border
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
+    val fadeSpec = expressiveEffectsSpec<Float>()
+    val scaleSpec = expressiveSpatialSpec<Float>()
     var focused by remember { mutableStateOf(false) }
     Button(
         enabled = enabled,
@@ -686,7 +700,7 @@ fun PlaybackButton(
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = AppColors.TransparentBlack25,
-                focusedContainerColor = selectedColor,
+                focusedContainerColor = if (expressive) MaterialTheme.colorScheme.secondary else selectedColor,
             ),
         contentPadding = PaddingValues(4.dp),
         interactionSource = interactionSource,
@@ -698,21 +712,54 @@ fun PlaybackButton(
                     onControllerInteraction.invoke()
                 },
     ) {
-        Icon(
-            modifier = Modifier.fillMaxSize(),
-            painter = painterResource(iconRes),
-            contentDescription = "",
-            // The glass scheme's `border` (the focused fill) and `onSurface` (the glyph) are
-            // both white, so the transport's focused key — the one control the viewer lands on
-            // when the overlay opens — drew a white play triangle on a white disc. Focus is a
-            // white fill with a dark glyph, the same signal as a selected bar pill.
-            tint =
-                when {
-                    glass && focused -> Color.Black
-                    LocalTheme.current == AppThemeColors.OLED_BLACK -> LocalContentColor.current
-                    else -> MaterialTheme.colorScheme.onSurface
+        // Play/pause (and any other state-dependent transport glyph) cross-fades with a small
+        // expressive scale in Expressive mode instead of swapping abruptly. Classic and glass
+        // keep the direct glyph swap.
+        if (expressive) {
+            AnimatedContent(
+                targetState = iconRes,
+                transitionSpec = {
+                    (
+                        fadeIn(animationSpec = fadeSpec) +
+                            scaleIn(initialScale = 0.86f, animationSpec = scaleSpec)
+                    ).togetherWith(
+                        fadeOut(animationSpec = fadeSpec) +
+                            scaleOut(targetScale = 0.86f, animationSpec = scaleSpec),
+                    )
                 },
-        )
+                modifier = Modifier.fillMaxSize(),
+                label = "playbackIcon",
+            ) { res ->
+                Icon(
+                    modifier = Modifier.fillMaxSize(),
+                    painter = painterResource(res),
+                    contentDescription = "",
+                    // The glass scheme's `border` (the focused fill) and `onSurface` (the glyph) are
+                    // both white, so the transport's focused key — the one control the viewer lands on
+                    // when the overlay opens — drew a white play triangle on a white disc. Focus is a
+                    // white fill with a dark glyph, the same signal as a selected bar pill.
+                    tint =
+                        when {
+                            glass && focused -> Color.Black
+                            expressive && focused -> MaterialTheme.colorScheme.onSecondary
+                            LocalTheme.current == AppThemeColors.OLED_BLACK -> LocalContentColor.current
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                )
+            }
+        } else {
+            Icon(
+                modifier = Modifier.fillMaxSize(),
+                painter = painterResource(iconRes),
+                contentDescription = "",
+                tint =
+                    when {
+                        glass && focused -> Color.Black
+                        LocalTheme.current == AppThemeColors.OLED_BLACK -> LocalContentColor.current
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+            )
+        }
     }
 }
 
@@ -728,6 +775,7 @@ fun PlaybackFaButton(
 ) {
     val selectedColor = MaterialTheme.colorScheme.border
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     var focused by remember { mutableStateOf(false) }
     Button(
         enabled = enabled,
@@ -736,7 +784,7 @@ fun PlaybackFaButton(
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = AppColors.TransparentBlack25,
-                focusedContainerColor = selectedColor,
+                focusedContainerColor = if (expressive) MaterialTheme.colorScheme.secondary else selectedColor,
             ),
         contentPadding = PaddingValues(4.dp),
         interactionSource = interactionSource,
@@ -758,6 +806,7 @@ fun PlaybackFaButton(
                     textColor.isSpecified -> textColor
                     // White glyph on the white focus fill: same fix as the transport keys.
                     glass && focused -> Color.Black
+                    expressive && focused -> MaterialTheme.colorScheme.onSecondary
                     LocalTheme.current == AppThemeColors.OLED_BLACK -> LocalContentColor.current
                     else -> MaterialTheme.colorScheme.onSurface
                 },
@@ -810,13 +859,22 @@ fun <T> BottomDialog(
         }
 
         val glass = LocalLiquidGlass.current
+        val expressive = LocalMaterialExpressive.current
         Box(
             modifier =
                 Modifier
                     .wrapContentSize()
+                    .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
                     .padding(8.dp)
                     .glassDialogSurface(
-                        shape = if (glass) GlassTokens.panelShape else RoundedCornerShape(8.dp),
+                        shape =
+                            if (glass) {
+                                GlassTokens.panelShape
+                            } else if (expressive) {
+                                ExpressiveTokens.panelShape
+                            } else {
+                                RoundedCornerShape(8.dp)
+                            },
                         classicElevation = 1.dp,
                     ),
         ) {

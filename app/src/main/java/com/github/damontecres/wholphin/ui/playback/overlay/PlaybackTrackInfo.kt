@@ -37,6 +37,8 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.ifElse
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.util.TrackSupport
 
 /**
@@ -133,7 +135,12 @@ fun PlaybackTrackInfo(
                     onClick = { expanded = !expanded },
                     shape =
                         ClickableSurfaceDefaults.shape(
-                            shape = RoundedCornerShape(25),
+                            shape =
+                                if (LocalMaterialExpressive.current) {
+                                    ExpressiveTokens.pillShape
+                                } else {
+                                    RoundedCornerShape(25)
+                                },
                         ),
                     contentHeight = height,
                     modifier =
@@ -173,8 +180,16 @@ fun TrackSupportRow(
     Surface(
         onClick = {},
         modifier = modifier,
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-        shape = ClickableSurfaceDefaults.shape(RectangleShape),
+        scale =
+            if (LocalMaterialExpressive.current) {
+                ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 0.98f)
+            } else {
+                ClickableSurfaceDefaults.scale(focusedScale = 1f)
+            },
+        shape =
+            ClickableSurfaceDefaults.shape(
+                if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RectangleShape,
+            ),
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = Color.Transparent,

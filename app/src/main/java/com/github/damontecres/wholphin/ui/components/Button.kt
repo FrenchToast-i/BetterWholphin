@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,7 +38,10 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ProvideTextStyle
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 
 /**
  * This is a re-implementation of [androidx.tv.material3.Button] with altered sizing, padding, colors, etc
@@ -60,14 +64,42 @@ fun Button(
         ClickableSurfaceDefaults.colors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
             contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-            focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+            // Material 3 Expressive focus is a tonal fill from the palette. `secondary` is the
+            // palette's bright accent in dark themes and a deep accent in light themes, so the
+            // focused pill is clearly brighter than the dim surfaceVariant idle fill on every
+            // theme (secondaryContainer was too close to surfaceVariant to read from a sofa).
+            focusedContainerColor =
+                if (LocalMaterialExpressive.current) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
             // Glass maps onSurface to white and inverseOnSurface to white as well (focused list
             // rows are a dark slab with white type). An unfocused default button therefore
             // became white type on a white focused fill and disappeared exactly when the D-pad
             // reached it. The focused fill here is always light, so its ink is always black.
-            focusedContentColor = if (LocalLiquidGlass.current) Color.Black else MaterialTheme.colorScheme.inverseOnSurface,
-            pressedContainerColor = MaterialTheme.colorScheme.onSurface,
-            pressedContentColor = if (LocalLiquidGlass.current) Color.Black else MaterialTheme.colorScheme.inverseOnSurface,
+            focusedContentColor =
+                if (LocalMaterialExpressive.current) {
+                    MaterialTheme.colorScheme.onSecondary
+                } else if (LocalLiquidGlass.current) {
+                    Color.Black
+                } else {
+                    MaterialTheme.colorScheme.inverseOnSurface
+                },
+            pressedContainerColor =
+                if (LocalMaterialExpressive.current) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            pressedContentColor =
+                if (LocalMaterialExpressive.current) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else if (LocalLiquidGlass.current) {
+                    Color.Black
+                } else {
+                    MaterialTheme.colorScheme.inverseOnSurface
+                },
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
             disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
         ),
@@ -100,15 +132,39 @@ fun Button(
     content: @Composable RowScope.() -> Unit,
 ) {
     val liquidGlass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     val glassChrome = liquidGlass && (glass || glassProminent || glassFilled)
+    val source = interactionSource ?: remember { MutableInteractionSource() }
     Surface(
-        modifier = modifier.semantics { role = Role.Button },
+        modifier =
+            modifier
+                .semantics { role = Role.Button }
+                .then(
+                    if (expressive) {
+                        // TV Material's own focus scale is a tween; Material 3 Expressive motion is
+                        // spring physics, so the button disables the built-in scale and applies
+                        // the expressive spring on the same interaction source.
+                        Modifier.expressiveScale(
+                            interactionSource = source,
+                            enabled = enabled,
+                            focusedScale = ExpressiveTokens.buttonFocusScale,
+                            pressedScale = ExpressiveTokens.pressScale,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         onClick = onClick,
         onLongClick = onLongClick,
         enabled = enabled,
         // A focus scale is the glass signal for "this object is being picked up"; the material
         // itself should not grow from its idle size the way an opaque material button does.
-        scale = if (glassChrome) ClickableSurfaceDefaults.scale(focusedScale = 1.05f) else scale,
+        scale =
+            when {
+                expressive -> ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                glassChrome -> ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
+                else -> scale
+            },
         glow = if (glassChrome) glassButtonGlow() else glow,
         shape = if (glassProminent) ClickableSurfaceDefaults.shape(RoundedCornerShape(percent = 50)) else shape,
         colors =
@@ -120,7 +176,7 @@ fun Button(
             },
         tonalElevation = tonalElevation,
         border = if (glassChrome) glassButtonBorder() else border,
-        interactionSource = interactionSource,
+        interactionSource = source,
     ) {
         ProvideTextStyle(value = MaterialTheme.typography.labelLarge) {
             Row(

@@ -43,6 +43,9 @@ import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
 import com.github.damontecres.wholphin.ui.components.VoiceInputManager
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.glassCapsule
 
@@ -116,10 +119,29 @@ fun SearchFieldRow(
                     },
                 ),
     ) {
+        val expressive = LocalMaterialExpressive.current
         AnimatedVisibility(
             visible = showVoiceSearch,
-            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
-            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
+            enter =
+                if (expressive) {
+                    fadeIn(animationSpec = expressiveEffectsSpec()) +
+                        expandHorizontally(
+                            animationSpec = expressiveSpatialSpec(),
+                            expandFrom = Alignment.End,
+                        )
+                } else {
+                    fadeIn() + expandHorizontally(expandFrom = Alignment.End)
+                },
+            exit =
+                if (expressive) {
+                    fadeOut(animationSpec = expressiveEffectsSpec()) +
+                        shrinkHorizontally(
+                            animationSpec = expressiveSpatialSpec(),
+                            shrinkTowards = Alignment.End,
+                        )
+                } else {
+                    fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)
+                },
         ) {
             val onSpeechResult = { spokenText: String ->
                 setTyping(false)

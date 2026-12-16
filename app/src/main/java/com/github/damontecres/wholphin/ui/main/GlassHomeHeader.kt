@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.main
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,9 +41,12 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.components.QuickDetails
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
 import com.github.damontecres.wholphin.ui.components.rememberLogoUrl
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.ui.theme.ChristmasMode
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
@@ -296,23 +300,56 @@ internal fun GlassActionButton(
 ) {
     // The secondary action is smoked glass rather than white frost: a 20% white fill disappears
     // onto a bright backdrop, which is exactly where a hero most often sits.
-    val idleContainer = if (primary) Color.White.copy(alpha = 0.96f) else Color.Black.copy(alpha = 0.34f)
-    val idleContent = if (primary) Color.Black else Color.White
-    val shape = RoundedCornerShape(GlassTokens.pillRadius)
+    val expressive = LocalMaterialExpressive.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val idleContainer =
+        if (expressive) {
+            if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+        } else if (primary) {
+            Color.White.copy(alpha = 0.96f)
+        } else {
+            Color.Black.copy(alpha = 0.34f)
+        }
+    val idleContent =
+        if (expressive) {
+            if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+        } else if (primary) {
+            Color.Black
+        } else {
+            Color.White
+        }
+    val shape = if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(GlassTokens.pillRadius)
     Surface(
         onClick = onClick,
-        modifier = modifier,
+        interactionSource = interactionSource,
+        modifier =
+            modifier.then(
+                if (expressive) {
+                    Modifier.expressiveScale(
+                        interactionSource = interactionSource,
+                        focusedScale = ExpressiveTokens.buttonFocusScale,
+                        pressedScale = ExpressiveTokens.pressScale,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = idleContainer,
                 contentColor = idleContent,
-                focusedContainerColor = Color.White,
-                focusedContentColor = Color.Black,
-                pressedContainerColor = Color.White,
-                pressedContentColor = Color.Black,
+                focusedContainerColor = if (expressive) MaterialTheme.colorScheme.secondary else Color.White,
+                focusedContentColor = if (expressive) MaterialTheme.colorScheme.onSecondary else Color.Black,
+                pressedContainerColor = if (expressive) MaterialTheme.colorScheme.primaryContainer else Color.White,
+                pressedContentColor = if (expressive) MaterialTheme.colorScheme.onPrimaryContainer else Color.Black,
             ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        scale =
+            if (expressive) {
+                ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+            } else {
+                ClickableSurfaceDefaults.scale(focusedScale = 1.04f)
+            },
         glow =
             ClickableSurfaceDefaults.glow(
                 glow = Glow.None,
@@ -341,7 +378,10 @@ internal fun GlassActionButton(
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
             )
-            Text(text = text, style = GlassType.button)
+            Text(
+                text = text,
+                style = if (expressive) MaterialTheme.typography.labelLarge else GlassType.button,
+            )
         }
     }
 }

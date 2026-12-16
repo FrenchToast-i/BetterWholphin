@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 
 /**
  * Slides the [content] up/down as the card is [focused] or not
@@ -26,7 +29,9 @@ fun SlidingCardText(
 ) {
     val spaceBetween =
         animateDpAsState(
-            if (focused) spaceBetweenFocused else spaceBetweenUnfocused,
+            targetValue = if (focused) spaceBetweenFocused else spaceBetweenUnfocused,
+            animationSpec =
+                if (LocalMaterialExpressive.current) expressiveSpatialSpec() else spring(),
             label = "spaceBetween",
         )
     Column(

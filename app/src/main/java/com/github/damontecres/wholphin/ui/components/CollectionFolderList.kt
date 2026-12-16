@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.components
 
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -73,6 +74,10 @@ import com.github.damontecres.wholphin.ui.preferences.glassListItemTonalElevatio
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -125,6 +130,7 @@ fun CollectionFolderViewScope.CollectionFolderList(
     }
 
     Column(modifier = modifier) {
+        val expressive = LocalMaterialExpressive.current
         val topPadding by animateDpAsState(
             targetValue =
                 when {
@@ -133,6 +139,13 @@ fun CollectionFolderViewScope.CollectionFolderList(
                     // showClock-> TODO()
                     else -> 48.dp
                 },
+            animationSpec =
+                if (expressive) {
+                    expressiveSpatialSpec()
+                } else {
+                    androidx.compose.animation.core.spring()
+                },
+            label = "collectionListTopPadding",
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -145,8 +158,26 @@ fun CollectionFolderViewScope.CollectionFolderList(
         ) {
             AnimatedVisibility(
                 visible = viewOptions.showDetails,
-                enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
-                exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start),
+                enter =
+                    if (expressive) {
+                        fadeIn(animationSpec = expressiveEffectsSpec()) +
+                            expandHorizontally(
+                                animationSpec = expressiveSpatialSpec(),
+                                expandFrom = Alignment.Start,
+                            )
+                    } else {
+                        fadeIn() + expandHorizontally(expandFrom = Alignment.Start)
+                    },
+                exit =
+                    if (expressive) {
+                        fadeOut(animationSpec = expressiveEffectsSpec()) +
+                            shrinkHorizontally(
+                                animationSpec = expressiveSpatialSpec(),
+                                shrinkTowards = Alignment.Start,
+                            )
+                    } else {
+                        fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start)
+                    },
             ) {
                 CollectionFolderListDetails(
                     item = focusedItem,
@@ -252,7 +283,7 @@ fun CollectionFolderListDetails(
             contentDescription = null,
             modifier =
                 Modifier
-                    .clip(shape = RoundedCornerShape(8.dp))
+                    .clip(shape = if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(8.dp))
                     .weight(1f),
         )
 
@@ -371,13 +402,24 @@ fun ListItemGeneric(
                         ?.let { LocalResources.current.formatDuration(it) } ?: "",
             )
         },
-        scale = scale,
+        scale = if (LocalMaterialExpressive.current) ListItemDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f) else scale,
         colors = listItemColors(),
         shape = glassListItemShape(),
         glow = glassListItemGlow(),
         tonalElevation = glassListItemTonalElevation(),
         interactionSource = interactionSource,
-        modifier = modifier,
+        modifier =
+            modifier.then(
+                if (LocalMaterialExpressive.current) {
+                    Modifier.expressiveScale(
+                        interactionSource = interactionSource,
+                        focusedScale = 1.03f,
+                        pressedScale = 0.98f,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     )
 }
 
@@ -440,13 +482,24 @@ fun ListItemMovie(
                 }
             }
         },
-        scale = scale,
+        scale = if (LocalMaterialExpressive.current) ListItemDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f) else scale,
         colors = listItemColors(),
         shape = glassListItemShape(),
         glow = glassListItemGlow(),
         tonalElevation = glassListItemTonalElevation(),
         interactionSource = interactionSource,
-        modifier = modifier,
+        modifier =
+            modifier.then(
+                if (LocalMaterialExpressive.current) {
+                    Modifier.expressiveScale(
+                        interactionSource = interactionSource,
+                        focusedScale = 1.03f,
+                        pressedScale = 0.98f,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     )
 }
 
@@ -508,13 +561,24 @@ fun ListItemSeries(
         },
         supportingContent = supportingContent,
         trailingContent = trailingContent,
-        scale = scale,
+        scale = if (LocalMaterialExpressive.current) ListItemDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f) else scale,
         colors = listItemColors(),
         shape = glassListItemShape(),
         glow = glassListItemGlow(),
         tonalElevation = glassListItemTonalElevation(),
         interactionSource = interactionSource,
-        modifier = modifier,
+        modifier =
+            modifier.then(
+                if (LocalMaterialExpressive.current) {
+                    Modifier.expressiveScale(
+                        interactionSource = interactionSource,
+                        focusedScale = 1.03f,
+                        pressedScale = 0.98f,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     )
 }
 
@@ -591,13 +655,24 @@ fun ListItemAlbum(
         supportingContent = supportingContent,
         trailingContent = trailingContent,
         overlineContent = overlineContent,
-        scale = scale,
+        scale = if (LocalMaterialExpressive.current) ListItemDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f) else scale,
         colors = listItemColors(),
         shape = glassListItemShape(),
         glow = glassListItemGlow(),
         tonalElevation = glassListItemTonalElevation(),
         interactionSource = interactionSource,
-        modifier = modifier,
+        modifier =
+            modifier.then(
+                if (LocalMaterialExpressive.current) {
+                    Modifier.expressiveScale(
+                        interactionSource = interactionSource,
+                        focusedScale = 1.03f,
+                        pressedScale = 0.98f,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     )
 }
 
@@ -639,7 +714,7 @@ private fun TitleContent(
 @Composable
 @ReadOnlyComposable
 fun listItemColors() =
-    if (LocalLiquidGlass.current) {
+    if (LocalLiquidGlass.current || LocalMaterialExpressive.current) {
         glassListItemColors()
     } else {
         ListItemDefaults.colors(

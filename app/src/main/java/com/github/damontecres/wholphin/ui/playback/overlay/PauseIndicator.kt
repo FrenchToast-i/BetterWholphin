@@ -5,8 +5,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +25,10 @@ import androidx.media3.ui.compose.state.observeState
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -37,6 +43,10 @@ fun PauseIndicator(
     duration: Duration = 300.milliseconds,
 ) {
     val state = rememberPauseState(player)
+    val expressive = LocalMaterialExpressive.current
+    val reduced = LocalReduceMotion.current && expressive
+    val fadeSpec = expressiveEffectsSpec<Float>()
+    val scaleSpec = expressiveSpatialSpec<Float>()
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(state.isPaused) {
         if (state.isPaused) visible = true
@@ -44,13 +54,23 @@ fun PauseIndicator(
     AnimatedVisibility(
         visible = visible,
         enter =
-            scaleIn(
-                animationSpec =
-                    tween(
-                        durationMillis = duration.inWholeMilliseconds.toInt(),
-                    ),
-            ),
-        exit = fadeOut(spring(stiffness = Spring.StiffnessMediumLow)),
+            when {
+                !expressive ->
+                    scaleIn(
+                        animationSpec =
+                            tween(
+                                durationMillis = duration.inWholeMilliseconds.toInt(),
+                            ),
+                    )
+                reduced -> fadeIn(animationSpec = fadeSpec)
+                else -> scaleIn(initialScale = 0.65f, animationSpec = scaleSpec) + fadeIn(animationSpec = fadeSpec)
+            },
+        exit =
+            when {
+                !expressive -> fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
+                reduced -> fadeOut(animationSpec = fadeSpec)
+                else -> scaleOut(targetScale = 0.8f, animationSpec = scaleSpec) + fadeOut(animationSpec = fadeSpec)
+            },
         modifier = modifier,
     ) {
         LaunchedEffect(Unit) {
