@@ -164,6 +164,7 @@ class MultiViewViewModel
             var candidateIndex: Int = 0
             var attempts: Int = 0
             var liveEdgeRetries: Int = 0
+            var stabilityJob: Job? = null
             var hasPlayed: Boolean = false
             var fallbackFailure: WallFailure = WallFailure.NOT_STREAMING
             var closed: Boolean = false
@@ -176,6 +177,19 @@ class MultiViewViewModel
                 when (playbackState) {
                     Player.STATE_READY -> {
                         hasPlayed = true
+                        if (liveEdgeRetries > 0 && stabilityJob?.isActive != true) {
+                            // Once the rejoin has played without a new error for a while, the
+                            // retry budget is fresh again for later hiccups.
+                            stabilityJob =
+                                viewModelScope.launch {
+                                    delay(STABLE_PLAYBACK_RESET_MS)
+                                    if (isCurrent(this@TileSession) &&
+                                        player?.playbackState == Player.STATE_READY
+                                    ) {
+                                        liveEdgeRetries = 0
+                                    }
+                                }
+                        }
                         val candidate = currentCandidate
                         Timber.i(
                             "Split games tile %s playing via %s %s",
@@ -464,6 +478,8 @@ class MultiViewViewModel
             session.candidateIndex = 0
             session.attempts = 0
             session.liveEdgeRetries = 0
+            session.stabilityJob?.cancel()
+            session.stabilityJob = null
             session.fallbackFailure = WallFailure.NOT_STREAMING
             session.playMethod = candidate.playMethod
             Timber.i(
@@ -595,6 +611,8 @@ class MultiViewViewModel
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW &&
                 session.liveEdgeRetries < MAX_LIVE_EDGE_RETRIES
             ) {
+                session.stabilityJob?.cancel()
+                session.stabilityJob = null
                 session.liveEdgeRetries++
                 Timber.w(
                     "Split games tile %s fell behind the live window; rejoining at live edge (%s)",
@@ -638,7 +656,7 @@ class MultiViewViewModel
                         session.channelId,
                         code,
                     )
-                    failTile(session, WallFailure.NOT_STREAMING)
+                    failTile(session, WallFailure.NOT_STREAMING, allowAutoReplace = true)
                     return
                 }
                 Timber.w(
@@ -690,7 +708,11 @@ class MultiViewViewModel
                 error.javaClass.simpleName,
                 code,
             )
-            failTile(session, WallFailure.NOT_STREAMING)
+            failTile(
+                session,
+                WallFailure.NOT_STREAMING,
+                allowAutoReplace = code == 404 || code == 410,
+            )
         }
 
         /** Swap a failing provider link for the server's own live stream, once. */
@@ -997,24 +1019,37 @@ class MultiViewViewModel
             session.job?.cancel()
             session.retryJob?.cancel()
             session.retryJob = null
+            session.stabilityJob?.cancel()
+            session.stabilityJob = null
             releasePlayer(session)
             reportSessionStopped(session)
         }
 
-        /** Stop a session because its stream failed; the player is released, the job is not. */
+        /**
+         * Stop a session because its stream failed; the player is released, the job is not.
+         *
+         * [allowAutoReplace] is true only when the source itself answered as off air. An API
+         * error, a server outage or a transcoding policy refusal keeps the error tile with its
+         * retry or settings hint instead of cycling through every game on the wall.
+         */
         private fun failTile(
             session: TileSession,
             reason: WallFailure,
+            allowAutoReplace: Boolean = false,
         ) {
             if (!isCurrent(session)) return
             session.closed = true
             sessions.remove(session.channelId)
             session.retryJob?.cancel()
             session.retryJob = null
+            session.stabilityJob?.cancel()
+            session.stabilityJob = null
             releasePlayer(session)
             reportSessionStopped(session)
             val tile = _state.value.tiles.firstOrNull { it.channelId == session.channelId }
             if (tile != null &&
+                allowAutoReplace &&
+                reason == WallFailure.NOT_STREAMING &&
                 tile.autoPicked &&
                 !session.hasPlayed &&
                 autoReplaceTile(session.channelId)
@@ -1151,6 +1186,7 @@ class MultiViewViewModel
             const val LIVE_RETRY_DELAY_MS = 1_500L
             const val LIVE_EDGE_RETRY_DELAY_MS = 350L
             const val MAX_LIVE_EDGE_RETRIES = 4
+            const val STABLE_PLAYBACK_RESET_MS = 15_000L
             const val MAX_CAUSE_DEPTH = 16
         }
     }
