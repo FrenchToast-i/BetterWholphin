@@ -21,7 +21,9 @@ import com.github.damontecres.wholphin.services.LiveSportsService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.PlayerFactory
 import com.github.damontecres.wholphin.services.ScreensaverService
+import com.github.damontecres.wholphin.ui.multiview.SplitGamesPlanner.WallMode
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.playback.PlaybackSourcePolicy
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import com.github.damontecres.wholphin.util.profile.Codec
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -40,7 +42,9 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.mediaInfoApi
 import org.jellyfin.sdk.api.client.extensions.playStateApi
 import org.jellyfin.sdk.api.client.extensions.videosApi
+import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.api.PlayMethod
+import org.jellyfin.sdk.model.api.PlaybackInfoResponse
 import org.jellyfin.sdk.model.api.PlaybackStopInfo
 import timber.log.Timber
 import java.time.LocalDateTime
@@ -48,19 +52,23 @@ import java.util.UUID
 import javax.inject.Inject
 
 /**
- * Split games: up to four live channels at once.
+ * Split games: several live channels at once.
  *
- * Each tile is its own player, muted except the tile the viewer is on. Players are built from the
- * server's own PlaybackInfo answer, so the wall follows the household's transcoding rule:
+ * Each tile is its own player, muted except the tile the viewer is on. A tile plays the provider's
+ * own HTTP(S) HLS link first: that path starts at once, needs no server encoder and holds no
+ * server tuner. If the provider link is missing or fails with anything other than "not live", the
+ * tile retries through the server's PlaybackInfo answer:
  *
- * - With transcoding allowed, every tile asks for a small transcoded picture (3 Mbps), because
- *   four full streams are four times the server encoder's work.
- * - With transcoding off, every tile asks for direct play or direct stream, exactly like the main
- *   player. A channel that would need a conversion is reported as [WallFailure.NEEDS_TRANSCODING]
- *   rather than converted behind the viewer's back.
+ * - With transcoding allowed, that fallback asks for a small picture (about 3 Mbps), because a
+ *   wall of full streams would be more than the server's encoder should carry.
+ * - With transcoding off, the fallback asks for direct play or direct stream, exactly like the
+ *   main player. A channel that would need a conversion is reported as
+ *   [WallFailure.NEEDS_TRANSCODING] rather than converted behind the viewer's back.
  *
  * The wall shows its tiles immediately and opens each stream independently, so a slow channel
- * never holds the other three behind a spinner. All player work runs on the main thread; network
+ * never holds the others behind a spinner. A tile that is auto-picked and never reaches Playing is
+ * replaced by the next live game not already on the wall, so an EPG entry whose provider is off
+ * air does not leave a dead tile on the wall. All player work runs on the main thread; network
  * calls run on IO. Every player is owned by a [TileSession] with a token, so callbacks from a
  * replaced, retried or released tile are ignored.
  */
@@ -83,11 +91,14 @@ class MultiViewViewModel
         }
 
         enum class EmptyReason {
-            NEEDS_TWO_GAMES,
+            NO_LIVE_GAMES,
             LOAD_FAILED,
         }
 
         sealed interface TileStatus {
+            /** Nothing is open yet; the carousel opens a tile when it comes near the highlight. */
+            data object Idle : TileStatus
+
             data object Connecting : TileStatus
 
             data object Playing : TileStatus
@@ -116,14 +127,24 @@ class MultiViewViewModel
             val status: TileStatus = TileStatus.Connecting,
             val player: ExoPlayer? = null,
             val retrying: Boolean = false,
+            /** Auto-picked tiles may be replaced when they never start; picks are kept as chosen. */
+            val autoPicked: Boolean = true,
         )
 
         data class WallState(
             val loading: Boolean = true,
+            val mode: WallMode = WallMode.TWO_BY_TWO,
             val tiles: List<WallTile> = emptyList(),
             val focusedChannelId: UUID? = null,
             val availableGames: List<WallGame> = emptyList(),
             val emptyReason: EmptyReason? = null,
+        )
+
+        private data class StreamCandidate(
+            val url: String,
+            val playMethod: PlayMethod,
+            val isProvider: Boolean,
+            val isHls: Boolean,
         )
 
         private val _state = MutableStateFlow(WallState())
@@ -139,68 +160,49 @@ class MultiViewViewModel
             var playMethod: PlayMethod? = null
             var playSessionId: String? = null
             var liveStreamId: String? = null
+            var candidates: List<StreamCandidate> = emptyList()
+            var candidateIndex: Int = 0
             var attempts: Int = 0
+            var liveEdgeRetries: Int = 0
+            var hasPlayed: Boolean = false
+            var fallbackFailure: WallFailure = WallFailure.NOT_STREAMING
             var closed: Boolean = false
+
+            val currentCandidate: StreamCandidate?
+                get() = candidates.getOrNull(candidateIndex)
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (!isCurrent(this)) return
                 when (playbackState) {
                     Player.STATE_READY -> {
+                        hasPlayed = true
+                        val candidate = currentCandidate
+                        Timber.i(
+                            "Split games tile %s playing via %s %s",
+                            channelId,
+                            if (candidate?.isProvider == true) "provider" else "server",
+                            candidate?.playMethod,
+                        )
                         updateTile(channelId) {
                             it.copy(status = TileStatus.Playing, retrying = false)
                         }
                     }
 
                     Player.STATE_ENDED -> {
-                        failTile(this, WallFailure.NOT_STREAMING)
+                        failTile(this, fallbackFailure)
                     }
+                }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isCurrent(this) && hasPlayed) {
+                    Timber.d("Split games tile %s isPlaying=%s", channelId, isPlaying)
                 }
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 if (!isCurrent(this)) return
-                val code = httpStatusCode(error)
-                val badHttpStatus = SplitGameStreamPolicy.isBadHttpStatus(code)
-                val method = playMethod
-                if (method != null &&
-                    SplitGameStreamPolicy.shouldRetry(badHttpStatus, method, attempts)
-                ) {
-                    attempts++
-                    Timber.w(
-                        "Split games tile %s answered HTTP %s while starting, retry %s",
-                        channelId,
-                        code,
-                        attempts,
-                    )
-                    updateTile(channelId) {
-                        it.copy(status = TileStatus.Connecting, retrying = true)
-                    }
-                    retryJob?.cancel()
-                    retryJob =
-                        viewModelScope.launch {
-                            delay(LIVE_RETRY_DELAY_MS)
-                            withContext(WholphinDispatchers.Main) {
-                                if (!isCurrent(this@TileSession)) return@withContext
-                                val currentPlayer = player ?: return@withContext
-                                runCatching {
-                                    currentPlayer.prepare()
-                                    currentPlayer.play()
-                                }.onFailure { ex ->
-                                    Timber.w(
-                                        "Split games retry failed: %s",
-                                        ex.javaClass.simpleName,
-                                    )
-                                }
-                            }
-                        }
-                    return
-                }
-                Timber.w(
-                    "Split games tile failed (%s, HTTP %s)",
-                    error.javaClass.simpleName,
-                    code,
-                )
-                failTile(this, WallFailure.NOT_STREAMING)
+                handlePlayerError(this, error)
             }
         }
 
@@ -212,18 +214,31 @@ class MultiViewViewModel
         private var rememberedSelection: List<UUID> = emptyList()
         private var rememberedFocus: UUID? = null
         private var screenKeptOn: Boolean = false
+        private val deadChannels = mutableSetOf<UUID>()
+        private var autoReplaceCount: Int = 0
 
         /**
          * Build the wall from the live sport snapshot.
          *
          * The snapshot is read through [LiveSportsService.refreshIfStale] so opening the wall
          * right after the Sports page costs no network wait. Tiles are placed in the state before
-         * any stream is opened, and each stream then opens in its own coroutine.
+         * any stream is opened, and each stream then opens in its own coroutine. The grid modes
+         * open every tile; the 1-2 carousel opens only the highlighted tile and its neighbours.
          */
-        fun load() {
-            if (loadJob?.isActive == true || _state.value.tiles.isNotEmpty()) return
+        fun load(mode: WallMode) {
+            if (loadJob?.isActive == true) return
+            val current = _state.value
+            if (!current.loading && current.mode == mode && current.tiles.isNotEmpty()) return
+            if (current.tiles.isNotEmpty() && current.mode != mode) {
+                releaseAllSessions()
+                selectedGames = emptyList()
+                rememberedSelection = emptyList()
+                rememberedFocus = null
+            }
             val generation = ++loadGeneration
-            _state.value = WallState(loading = true, availableGames = _state.value.availableGames)
+            deadChannels.clear()
+            autoReplaceCount = 0
+            _state.value = WallState(loading = true, mode = mode, availableGames = current.availableGames)
             loadJob =
                 viewModelScope.launch {
                     try {
@@ -233,23 +248,28 @@ class MultiViewViewModel
                         val live = SplitGamesPlanner.liveGames(snapshot.games, now)
                         val selection =
                             if (rememberedSelection.isNotEmpty()) {
-                                SplitGamesPlanner.restoreWall(rememberedSelection, live)
+                                SplitGamesPlanner.restoreWall(
+                                    rememberedSelection,
+                                    live,
+                                    limit = mode.capacity,
+                                )
                             } else {
-                                SplitGamesPlanner.initialWall(live)
+                                SplitGamesPlanner.initialWall(live, limit = mode.capacity)
                             }
                         val available = live.map { it.toWallGame() }
                         availableSportsGames = live
                         selectedGames = selection
-                        if (selection.size < 2) {
+                        if (selection.isEmpty()) {
                             _state.value =
                                 WallState(
                                     loading = false,
+                                    mode = mode,
                                     availableGames = available,
                                     emptyReason =
                                         if (snapshot.failed && live.isEmpty()) {
                                             EmptyReason.LOAD_FAILED
                                         } else {
-                                            EmptyReason.NEEDS_TWO_GAMES
+                                            EmptyReason.NO_LIVE_GAMES
                                         },
                                 )
                             return@launch
@@ -261,15 +281,32 @@ class MultiViewViewModel
                             } ?: selection.first().channelId
                         rememberedSelection = selection.map { it.channelId }
                         rememberedFocus = focus
+                        val initialStatus =
+                            if (mode == WallMode.ONE_TO_TWO) {
+                                TileStatus.Idle
+                            } else {
+                                TileStatus.Connecting
+                            }
                         _state.value =
                             WallState(
                                 loading = false,
-                                tiles = selection.map { it.toWallTile() },
+                                mode = mode,
+                                tiles =
+                                    selection.map {
+                                        it.toWallTile(
+                                            initialStatus = initialStatus,
+                                            autoPicked = true,
+                                        )
+                                    },
                                 focusedChannelId = focus,
                                 availableGames = available,
                             )
                         ensureScreenKeptOn()
-                        selection.forEach { game -> startTile(game) }
+                        if (mode == WallMode.ONE_TO_TWO) {
+                            ensureOneToTwoWindow(focus)
+                        } else {
+                            selection.forEach { game -> startTile(game) }
+                        }
                     } catch (ex: CancellationException) {
                         throw ex
                     } catch (ex: Exception) {
@@ -278,6 +315,7 @@ class MultiViewViewModel
                         _state.value =
                             WallState(
                                 loading = false,
+                                mode = mode,
                                 availableGames = _state.value.availableGames,
                                 emptyReason = EmptyReason.LOAD_FAILED,
                             )
@@ -286,7 +324,14 @@ class MultiViewViewModel
                 }
         }
 
-        /** Open one tile's stream. The tile is already in the state in [TileStatus.Connecting]. */
+        /**
+         * Open one tile's stream. The tile is already in the state in [TileStatus.Connecting].
+         *
+         * The first PlaybackInfo call does not open a server live stream; it only tells us whether
+         * the channel has a provider URL this device can open. A provider URL becomes the first
+         * candidate and is played straight away. Only when no provider URL exists is the server
+         * live stream opened before the player starts.
+         */
         private fun startTile(game: LiveSportsService.SportsGame) {
             sessions[game.channelId]?.let { existing -> cancelSession(existing) }
             val session = TileSession(game.channelId)
@@ -297,22 +342,11 @@ class MultiViewViewModel
                         val appPreferences = preferences.data.first()
                         val allowTranscoding = appPreferences.playbackPreferences.allowTranscoding
                         val response =
-                            withContext(WholphinDispatchers.IO) {
-                                val profile =
-                                    deviceProfileService.getOrCreateDeviceProfile(
-                                        appPreferences,
-                                        serverRepository.currentServer?.serverVersion,
-                                    )
-                                val request =
-                                    SplitGameStreamPolicy.playbackInfo(profile, allowTranscoding)
-                                api.mediaInfoApi
-                                    .getPostedPlaybackInfo(game.channelId, request)
-                                    .content
-                            }
+                            requestPlaybackInfo(game.channelId, appPreferences, allowTranscoding, openLiveStream = false)
                         if (!isCurrent(session)) {
-                            // The tile was cancelled while PlaybackInfo was in flight. The
-                            // server may already have opened its live stream, so release it with
-                            // the ids the late answer carries.
+                            // The tile was cancelled while PlaybackInfo was in flight. No server
+                            // stream was opened by this request, but release defensively if the
+                            // answer still carries ids from another path.
                             reportStreamStopped(
                                 channelId = game.channelId,
                                 playSessionId = response.playSessionId,
@@ -327,79 +361,33 @@ class MultiViewViewModel
                         }
                         val source = response.mediaSources.firstOrNull()
                         session.liveStreamId = source?.liveStreamId
-                        val kind = SplitGameStreamPolicy.streamKind(source, allowTranscoding)
-                        if (source == null || kind == SplitGameStreamPolicy.StreamKind.UNAVAILABLE) {
-                            val failure =
-                                SplitGameStreamPolicy.failureFor(kind, allowTranscoding, source)
-                            failTile(session, failure.toWallFailure())
-                            return@launch
-                        }
-                        val url =
-                            withContext(WholphinDispatchers.IO) {
-                                when (kind) {
-                                    SplitGameStreamPolicy.StreamKind.DIRECT_PLAY -> {
-                                        // A remote source is fetched from its own address first,
-                                        // the same way the full-screen player does it.
-                                        if (source.isRemote && !source.path.isNullOrBlank()) {
-                                            source.path
-                                        } else {
-                                            api.videosApi.getVideoStreamUrl(
-                                                itemId = game.channelId,
-                                                mediaSourceId = source.id,
-                                                liveStreamId = source.liveStreamId,
-                                                static = true,
-                                                tag = source.eTag,
-                                                playSessionId = response.playSessionId,
-                                            )
-                                        }
-                                    }
-
-                                    SplitGameStreamPolicy.StreamKind.DIRECT_STREAM,
-                                    SplitGameStreamPolicy.StreamKind.TRANSCODE,
-                                    -> {
-                                        source.transcodingUrl
-                                            ?.takeIf { it.isNotBlank() }
-                                            ?.let(api::createUrl)
-                                    }
-
-                                    SplitGameStreamPolicy.StreamKind.UNAVAILABLE -> null
-                                }
-                            }
-                        if (!isCurrent(session)) return@launch
-                        if (url.isNullOrBlank()) {
-                            val failure =
-                                SplitGameStreamPolicy.failureFor(
-                                    SplitGameStreamPolicy.StreamKind.UNAVAILABLE,
-                                    allowTranscoding,
-                                    source,
+                        val providerUrl = SplitGameStreamPolicy.providerDirectUrl(source, api.baseUrl)
+                        if (!providerUrl.isNullOrBlank()) {
+                            val isHls =
+                                providerUrl.contains(".m3u8", ignoreCase = true) ||
+                                    source?.container == Codec.Container.HLS
+                            session.candidates =
+                                listOf(
+                                    StreamCandidate(
+                                        url = providerUrl,
+                                        playMethod = PlayMethod.DIRECT_PLAY,
+                                        isProvider = true,
+                                        isHls = isHls,
+                                    ),
                                 )
-                            failTile(session, failure.toWallFailure())
+                            session.candidateIndex = 0
+                            session.fallbackFailure =
+                                SplitGameStreamPolicy
+                                    .failureFor(
+                                        SplitGameStreamPolicy.StreamKind.UNAVAILABLE,
+                                        allowTranscoding,
+                                        source,
+                                    ).toWallFailure()
+                            Timber.i("Split games tile %s trying provider stream", game.channelId)
+                            attachPlayer(session, game.channelId)
                             return@launch
                         }
-                        session.playMethod = SplitGameStreamPolicy.toPlayMethod(kind)
-                        val builder =
-                            MediaItem
-                                .Builder()
-                                .setMediaId(game.channelId.toString())
-                                .setUri(Uri.parse(url))
-                        if (url.contains(".m3u8", ignoreCase = true) ||
-                            source.container == Codec.Container.HLS
-                        ) {
-                            builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                        }
-                        val mediaItem = builder.build()
-                        withContext(WholphinDispatchers.Main) {
-                            if (!isCurrent(session)) return@withContext
-                            val player = playerFactory.createStandaloneVideoPlayer()
-                            session.player = player
-                            updateTile(game.channelId) { it.copy(player = player) }
-                            player.addListener(session)
-                            player.setMediaItem(mediaItem)
-                            player.volume =
-                                if (_state.value.focusedChannelId == game.channelId) 1f else 0f
-                            player.prepare()
-                            player.play()
-                        }
+                        startServerStream(session, game.channelId, appPreferences, allowTranscoding)
                     } catch (ex: CancellationException) {
                         throw ex
                     } catch (ex: Exception) {
@@ -414,6 +402,365 @@ class MultiViewViewModel
                 }
         }
 
+        /**
+         * Open a server live stream and play it. Used at once when the source has no provider URL,
+         * and as the fallback when a provider URL fails partway.
+         */
+        private suspend fun startServerStream(
+            session: TileSession,
+            channelId: UUID,
+            appPreferences: AppPreferences,
+            allowTranscoding: Boolean,
+        ) {
+            val response =
+                requestPlaybackInfo(channelId, appPreferences, allowTranscoding, openLiveStream = true)
+            if (!isCurrent(session)) {
+                reportStreamStopped(
+                    channelId = channelId,
+                    playSessionId = response.playSessionId,
+                    liveStreamId = response.mediaSources.firstOrNull()?.liveStreamId,
+                )
+                return
+            }
+            session.playSessionId = response.playSessionId
+            val source = response.mediaSources.firstOrNull()
+            session.liveStreamId = source?.liveStreamId
+            if (response.errorCode != null || source == null) {
+                failTile(session, WallFailure.NOT_STREAMING)
+                return
+            }
+            val kind = SplitGameStreamPolicy.streamKind(source, allowTranscoding)
+            val url =
+                if (kind == SplitGameStreamPolicy.StreamKind.UNAVAILABLE) {
+                    null
+                } else {
+                    withContext(WholphinDispatchers.IO) {
+                        buildServerUrl(channelId, source, kind, response.playSessionId)
+                    }
+                }
+            if (!isCurrent(session)) return
+            if (kind == SplitGameStreamPolicy.StreamKind.UNAVAILABLE || url.isNullOrBlank()) {
+                val failure =
+                    SplitGameStreamPolicy.failureFor(
+                        SplitGameStreamPolicy.StreamKind.UNAVAILABLE,
+                        allowTranscoding,
+                        source,
+                    ).toWallFailure()
+                failTile(session, failure)
+                return
+            }
+            val isHls =
+                url.contains(".m3u8", ignoreCase = true) ||
+                    source.container == Codec.Container.HLS
+            val candidate =
+                StreamCandidate(
+                    url = url,
+                    playMethod =
+                        SplitGameStreamPolicy.toPlayMethod(kind) ?: PlayMethod.DIRECT_PLAY,
+                    isProvider = false,
+                    isHls = isHls,
+                )
+            session.candidates = listOf(candidate)
+            session.candidateIndex = 0
+            session.attempts = 0
+            session.liveEdgeRetries = 0
+            session.fallbackFailure = WallFailure.NOT_STREAMING
+            session.playMethod = candidate.playMethod
+            Timber.i(
+                "Split games tile %s trying server stream (%s)",
+                channelId,
+                candidate.playMethod,
+            )
+            if (session.player == null) {
+                attachPlayer(session, channelId)
+            } else {
+                val player = session.player
+                withContext(WholphinDispatchers.Main) {
+                    if (!isCurrent(session)) return@withContext
+                    runCatching {
+                        player?.stop()
+                        playCandidate(session, reset = false)
+                    }.onFailure { ex ->
+                        Timber.w(
+                            "Could not switch split games tile to server: %s",
+                            ex.javaClass.simpleName,
+                        )
+                        failTile(session, WallFailure.NOT_STREAMING)
+                    }
+                }
+            }
+        }
+
+        private suspend fun requestPlaybackInfo(
+            channelId: UUID,
+            appPreferences: AppPreferences,
+            allowTranscoding: Boolean,
+            openLiveStream: Boolean,
+        ): PlaybackInfoResponse =
+            withContext(WholphinDispatchers.IO) {
+                val profile =
+                    deviceProfileService.getOrCreateDeviceProfile(
+                        appPreferences,
+                        serverRepository.currentServer?.serverVersion,
+                    )
+                val request =
+                    SplitGameStreamPolicy.playbackInfo(
+                        profile,
+                        allowTranscoding,
+                        openLiveStream = openLiveStream,
+                    )
+                api.mediaInfoApi
+                    .getPostedPlaybackInfo(channelId, request)
+                    .content
+            }
+
+        private suspend fun buildServerUrl(
+            channelId: UUID,
+            source: MediaSourceInfo,
+            kind: SplitGameStreamPolicy.StreamKind,
+            playSessionId: String?,
+        ): String? =
+            when (kind) {
+                SplitGameStreamPolicy.StreamKind.DIRECT_PLAY -> {
+                    if (source.isRemote && !source.path.isNullOrBlank()) {
+                        PlaybackSourcePolicy.resolveProviderUrl(source.path, api.baseUrl) ?: source.path
+                    } else {
+                        api.videosApi.getVideoStreamUrl(
+                            itemId = channelId,
+                            mediaSourceId = source.id,
+                            liveStreamId = source.liveStreamId,
+                            static = true,
+                            tag = source.eTag,
+                            playSessionId = playSessionId,
+                        )
+                    }
+                }
+
+                SplitGameStreamPolicy.StreamKind.DIRECT_STREAM,
+                SplitGameStreamPolicy.StreamKind.TRANSCODE,
+                -> source.transcodingUrl
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(api::createUrl)
+
+                SplitGameStreamPolicy.StreamKind.UNAVAILABLE -> null
+            }
+
+        private suspend fun attachPlayer(
+            session: TileSession,
+            channelId: UUID,
+        ) {
+            withContext(WholphinDispatchers.Main) {
+                if (!isCurrent(session)) return@withContext
+                val player = playerFactory.createStandaloneVideoPlayer()
+                session.player = player
+                updateTile(channelId) { it.copy(player = player, status = TileStatus.Connecting, retrying = false) }
+                player.addListener(session)
+                playCandidate(session, reset = false)
+            }
+        }
+
+        private fun playCandidate(
+            session: TileSession,
+            reset: Boolean,
+        ) {
+            if (!isCurrent(session)) return
+            val player = session.player ?: return
+            val candidate = session.currentCandidate ?: return
+            session.playMethod = candidate.playMethod
+            val builder =
+                MediaItem
+                    .Builder()
+                    .setMediaId(session.channelId.toString())
+                    .setUri(Uri.parse(candidate.url))
+            if (candidate.isHls) {
+                builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            }
+            runCatching {
+                if (reset) player.stop()
+                player.setMediaItem(builder.build())
+                player.volume = if (_state.value.focusedChannelId == session.channelId) 1f else 0f
+                player.prepare()
+                player.play()
+            }.onFailure { ex ->
+                Timber.w("Could not start split games tile: %s", ex.javaClass.simpleName)
+                failTile(session, WallFailure.NOT_STREAMING)
+            }
+        }
+
+        private fun handlePlayerError(
+            session: TileSession,
+            error: PlaybackException,
+        ) {
+            val code = httpStatusCode(error)
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW &&
+                session.liveEdgeRetries < MAX_LIVE_EDGE_RETRIES
+            ) {
+                session.liveEdgeRetries++
+                Timber.w(
+                    "Split games tile %s fell behind the live window; rejoining at live edge (%s)",
+                    session.channelId,
+                    session.liveEdgeRetries,
+                )
+                updateTile(session.channelId) {
+                    it.copy(status = TileStatus.Connecting, retrying = true)
+                }
+                session.retryJob?.cancel()
+                session.retryJob =
+                    viewModelScope.launch {
+                        delay(LIVE_EDGE_RETRY_DELAY_MS)
+                        withContext(WholphinDispatchers.Main) {
+                            if (!isCurrent(session)) return@withContext
+                            val currentPlayer = session.player
+                            if (currentPlayer == null) {
+                                failTile(session, session.fallbackFailure)
+                                return@withContext
+                            }
+                            runCatching {
+                                currentPlayer.seekToDefaultPosition()
+                                currentPlayer.prepare()
+                                currentPlayer.play()
+                            }.onFailure { ex ->
+                                Timber.w(
+                                    "Split games live-edge rejoin failed: %s",
+                                    ex.javaClass.simpleName,
+                                )
+                                failTile(session, session.fallbackFailure)
+                            }
+                        }
+                    }
+                return
+            }
+            val candidate = session.currentCandidate
+            if (candidate?.isProvider == true) {
+                if (SplitGameStreamPolicy.isProviderGone(code)) {
+                    Timber.w(
+                        "Split games provider stream for %s is not live (HTTP %s)",
+                        session.channelId,
+                        code,
+                    )
+                    failTile(session, WallFailure.NOT_STREAMING)
+                    return
+                }
+                Timber.w(
+                    "Split games provider stream for %s failed (HTTP %s, %s); trying server fallback",
+                    session.channelId,
+                    code,
+                    error.errorCodeName,
+                )
+                retryOnServer(session)
+                return
+            }
+            val badHttpStatus = SplitGameStreamPolicy.isBadHttpStatus(code)
+            val method = session.playMethod
+            if (method != null &&
+                SplitGameStreamPolicy.shouldRetry(badHttpStatus, method, session.attempts)
+            ) {
+                session.attempts++
+                Timber.w(
+                    "Split games tile %s answered HTTP %s while starting, retry %s",
+                    session.channelId,
+                    code,
+                    session.attempts,
+                )
+                updateTile(session.channelId) {
+                    it.copy(status = TileStatus.Connecting, retrying = true)
+                }
+                session.retryJob?.cancel()
+                session.retryJob =
+                    viewModelScope.launch {
+                        delay(LIVE_RETRY_DELAY_MS)
+                        withContext(WholphinDispatchers.Main) {
+                            if (!isCurrent(session)) return@withContext
+                            val currentPlayer = session.player ?: return@withContext
+                            runCatching {
+                                currentPlayer.prepare()
+                                currentPlayer.play()
+                            }.onFailure { ex ->
+                                Timber.w(
+                                    "Split games retry failed: %s",
+                                    ex.javaClass.simpleName,
+                                )
+                            }
+                        }
+                    }
+                return
+            }
+            Timber.w(
+                "Split games tile failed (%s, HTTP %s)",
+                error.javaClass.simpleName,
+                code,
+            )
+            failTile(session, WallFailure.NOT_STREAMING)
+        }
+
+        /** Swap a failing provider link for the server's own live stream, once. */
+        private fun retryOnServer(session: TileSession) {
+            if (!isCurrent(session)) return
+            if (session.retryJob?.isActive == true) return
+            updateTile(session.channelId) {
+                it.copy(status = TileStatus.Connecting, retrying = true)
+            }
+            session.retryJob =
+                viewModelScope.launch {
+                    try {
+                        val appPreferences = preferences.data.first()
+                        val allowTranscoding = appPreferences.playbackPreferences.allowTranscoding
+                        startServerStream(session, session.channelId, appPreferences, allowTranscoding)
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        if (isCurrent(session)) {
+                            Timber.w(
+                                "Split games server fallback failed: %s",
+                                ex.javaClass.simpleName,
+                            )
+                            failTile(session, WallFailure.NOT_STREAMING)
+                        }
+                    }
+                }
+        }
+
+        /**
+         * Keep at most three carousel tiles open: the highlighted one and its neighbours. The
+         * next game is already rolling when the viewer scrolls to it, while tiles farther away
+         * release their players and tuners.
+         */
+        private fun ensureOneToTwoWindow(focusedChannelId: UUID?) {
+            val current = _state.value
+            if (current.mode != WallMode.ONE_TO_TWO) return
+            val tiles = current.tiles
+            if (tiles.isEmpty()) return
+            val focusIndex =
+                tiles.indexOfFirst { it.channelId == focusedChannelId }.let { if (it < 0) 0 else it }
+            val window = (focusIndex - 1..focusIndex + 1).filter { it in tiles.indices }.toSet()
+            tiles.forEachIndexed { index, tile ->
+                if (index !in window) {
+                    val existing = sessions[tile.channelId]
+                    if (existing != null) {
+                        cancelSession(existing)
+                        updateTile(tile.channelId) {
+                            it.copy(status = TileStatus.Idle, player = null, retrying = false)
+                        }
+                    }
+                }
+            }
+            window.forEach { index ->
+                val tileId = tiles[index].channelId
+                val latest = _state.value.tiles.firstOrNull { it.channelId == tileId } ?: return@forEach
+                if (sessions[tileId] == null &&
+                    latest.status !is TileStatus.Failed &&
+                    latest.status !is TileStatus.Playing
+                ) {
+                    val game =
+                        selectedGames.firstOrNull { it.channelId == tileId } ?: return@forEach
+                    updateTile(tileId) {
+                        it.copy(status = TileStatus.Connecting, player = null, retrying = false)
+                    }
+                    startTile(game)
+                }
+            }
+        }
+
         /** Sound follows the highlighted tile; the other tiles stay muted. */
         fun focusTile(channelId: UUID) {
             val current = _state.value
@@ -422,6 +769,9 @@ class MultiViewViewModel
                 _state.update { it.copy(focusedChannelId = channelId) }
             }
             rememberedFocus = channelId
+            if (current.mode == WallMode.ONE_TO_TWO) {
+                ensureOneToTwoWindow(channelId)
+            }
             applyVolumes(channelId)
         }
 
@@ -432,7 +782,12 @@ class MultiViewViewModel
             val game = selectedGames.firstOrNull { it.channelId == channelId } ?: return
             sessions[channelId]?.let { cancelSession(it) }
             updateTile(channelId) {
-                it.copy(status = TileStatus.Connecting, player = null, retrying = false)
+                it.copy(
+                    status = TileStatus.Connecting,
+                    player = null,
+                    retrying = false,
+                    autoPicked = false,
+                )
             }
             startTile(game)
         }
@@ -448,35 +803,101 @@ class MultiViewViewModel
             slotChannelId: UUID,
             newChannelId: UUID,
         ) {
+            replaceTileInternal(slotChannelId, newChannelId, autoPicked = false, focusNew = true)
+        }
+
+        private fun replaceTileInternal(
+            slotChannelId: UUID,
+            newChannelId: UUID,
+            autoPicked: Boolean,
+            focusNew: Boolean,
+        ): Boolean {
             val newGame =
-                availableSportsGames.firstOrNull { it.channelId == newChannelId } ?: return
-            val currentTiles = _state.value.tiles
-            if (currentTiles.none { it.channelId == slotChannelId }) return
+                availableSportsGames.firstOrNull { it.channelId == newChannelId } ?: return false
+            val current = _state.value
+            val currentTiles = current.tiles
+            if (currentTiles.none { it.channelId == slotChannelId }) return false
+            val wasFocused = current.focusedChannelId == slotChannelId
             val updated = SplitGamesPlanner.swap(selectedGames, slotChannelId, newGame)
-            if (updated == selectedGames) return
+            if (updated == selectedGames) return false
             selectedGames = updated
             rememberedSelection = updated.map { it.channelId }
-            rememberedFocus = newChannelId
+            val newFocus =
+                if (focusNew || wasFocused) {
+                    newChannelId
+                } else {
+                    current.focusedChannelId
+                }
+            if (newFocus != null) rememberedFocus = newFocus
 
             val alreadyOnWall = currentTiles.any { it.channelId == newChannelId }
             if (alreadyOnWall) {
                 val byChannel = currentTiles.associateBy { it.channelId }
                 val reordered = updated.mapNotNull { byChannel[it.channelId] }
                 if (reordered.size == currentTiles.size) {
-                    _state.update { it.copy(tiles = reordered, focusedChannelId = newChannelId) }
-                    applyVolumes(newChannelId)
-                    return
+                    _state.update { it.copy(tiles = reordered, focusedChannelId = newFocus) }
+                    if (current.mode == WallMode.ONE_TO_TWO) {
+                        ensureOneToTwoWindow(newFocus)
+                    }
+                    applyVolumes(newFocus)
+                    return true
                 }
             }
 
             val slotIndex = currentTiles.indexOfFirst { it.channelId == slotChannelId }
-            if (slotIndex < 0) return
+            if (slotIndex < 0) return false
             sessions[slotChannelId]?.let { cancelSession(it) }
-            val replacement = newGame.toWallTile()
+            val replacement =
+                newGame.toWallTile(
+                    initialStatus =
+                        if (current.mode == WallMode.ONE_TO_TWO) {
+                            TileStatus.Idle
+                        } else {
+                            TileStatus.Connecting
+                        },
+                    autoPicked = autoPicked,
+                )
             val newTiles = currentTiles.toMutableList().also { it[slotIndex] = replacement }
-            _state.update { it.copy(tiles = newTiles, focusedChannelId = newChannelId) }
-            applyVolumes(newChannelId)
-            startTile(newGame)
+            _state.update { it.copy(tiles = newTiles, focusedChannelId = newFocus) }
+            if (current.mode == WallMode.ONE_TO_TWO) {
+                ensureOneToTwoWindow(newFocus)
+            } else {
+                startTile(newGame)
+            }
+            applyVolumes(newFocus)
+            return true
+        }
+
+        /**
+         * Replace a tile that never started with the next live game that is not on the wall and
+         * has not already failed here. A manually picked game is left alone so a viewer can see
+         * why it did not open and retry it.
+         */
+        private fun autoReplaceTile(slotChannelId: UUID): Boolean {
+            val current = _state.value
+            val onWall = current.tiles.map { it.channelId }.toSet()
+            if (autoReplaceCount >= availableSportsGames.size) return false
+            val replacement =
+                availableSportsGames.firstOrNull {
+                    it.channelId !in onWall && it.channelId !in deadChannels
+                } ?: return false
+            deadChannels += slotChannelId
+            autoReplaceCount++
+            val replaced =
+                replaceTileInternal(
+                    slotChannelId,
+                    replacement.channelId,
+                    autoPicked = true,
+                    focusNew = current.focusedChannelId == slotChannelId,
+                )
+            if (replaced) {
+                Timber.i(
+                    "Split games tile %s is not streaming; replaced with %s",
+                    slotChannelId,
+                    replacement.title,
+                )
+            }
+            return replaced
         }
 
         /**
@@ -489,12 +910,14 @@ class MultiViewViewModel
             loadJob?.cancel()
             loadJob = null
             val available = _state.value.availableGames
+            val mode = _state.value.mode
             releaseAllSessions()
             releaseScreenKeepOn()
             selectedGames = emptyList()
             _state.value =
                 WallState(
                     loading = true,
+                    mode = mode,
                     availableGames = available,
                     focusedChannelId = channelId,
                 )
@@ -509,12 +932,15 @@ class MultiViewViewModel
             loadGeneration++
             loadJob?.cancel()
             loadJob = null
+            val mode = _state.value.mode
             releaseAllSessions()
             releaseScreenKeepOn()
             selectedGames = emptyList()
+            deadChannels.clear()
+            autoReplaceCount = 0
             // Keep the loading state so returning to the wall shows the spinner for the frame
             // before [load] runs, not a false "no live games" empty page.
-            _state.value = WallState(loading = true)
+            _state.value = WallState(loading = true, mode = mode)
         }
 
         override fun onCleared() {
@@ -587,6 +1013,14 @@ class MultiViewViewModel
             session.retryJob = null
             releasePlayer(session)
             reportSessionStopped(session)
+            val tile = _state.value.tiles.firstOrNull { it.channelId == session.channelId }
+            if (tile != null &&
+                tile.autoPicked &&
+                !session.hasPlayed &&
+                autoReplaceTile(session.channelId)
+            ) {
+                return
+            }
             updateTile(session.channelId) {
                 it.copy(
                     status = TileStatus.Failed(reason),
@@ -698,7 +1132,10 @@ class MultiViewViewModel
                 end = end,
             )
 
-        private fun LiveSportsService.SportsGame.toWallTile(): WallTile =
+        private fun LiveSportsService.SportsGame.toWallTile(
+            initialStatus: TileStatus = TileStatus.Connecting,
+            autoPicked: Boolean = true,
+        ): WallTile =
             WallTile(
                 channelId = channelId,
                 title = title,
@@ -706,10 +1143,14 @@ class MultiViewViewModel
                 channelNumber = channelNumber,
                 start = start,
                 end = end,
+                status = initialStatus,
+                autoPicked = autoPicked,
             )
 
         private companion object {
             const val LIVE_RETRY_DELAY_MS = 1_500L
+            const val LIVE_EDGE_RETRY_DELAY_MS = 350L
+            const val MAX_LIVE_EDGE_RETRIES = 4
             const val MAX_CAUSE_DEPTH = 16
         }
     }

@@ -163,6 +163,13 @@ class SplitGamesPlannerTest {
     }
 
     @Test
+    fun `wall modes set how many live games they pick`() {
+        assertEquals(12, SplitGamesPlanner.WallMode.ONE_TO_TWO.capacity)
+        assertEquals(4, SplitGamesPlanner.WallMode.TWO_BY_TWO.capacity)
+        assertEquals(9, SplitGamesPlanner.WallMode.THREE_BY_THREE.capacity)
+    }
+
+    @Test
     fun `layout fits the number of live pictures`() {
         assertEquals(SplitGamesPlanner.WallLayout.SINGLE, SplitGamesPlanner.layoutFor(0))
         assertEquals(SplitGamesPlanner.WallLayout.SINGLE, SplitGamesPlanner.layoutFor(1))

@@ -12,11 +12,12 @@ import org.jellyfin.sdk.model.api.PlaybackInfoDto
  * The playback decisions that make a tile on the split games wall.
  *
  * Kept out of the ViewModel so the stream request and the failure message can be tested without
- * a server or an ExoPlayer. The wall follows the household's rule — transcoding is off unless it
- * is switched on. With transcoding allowed the wall deliberately asks for a small transcode per
- * tile, because four full streams are four times the server's encoder work. With transcoding off
- * the wall uses direct play or remux like the main player, and a channel that would need a
- * conversion gets an honest "turn on transcoding" tile instead of a silent transcode.
+ * a server or an ExoPlayer. A live tile opens the provider's own HTTP(S) playlist first: it starts
+ * without waiting for the server's encoder and costs the server no tuner or transcode. If that
+ * link is missing or fails, the tile falls back to the server while keeping the household's rule —
+ * transcoding is off unless it is switched on. With transcoding allowed the fallback asks for a
+ * small transcode (about 3 Mbps); with it off only direct play or remux is used, and a channel
+ * that needs a conversion gets an honest "turn on transcoding" tile instead of a silent transcode.
  */
 object SplitGameStreamPolicy {
     /** Four pictures share the household's uplink and the server's encoder. */
@@ -28,16 +29,33 @@ object SplitGameStreamPolicy {
     enum class StreamFailure { NOT_STREAMING, NEEDS_TRANSCODING }
 
     /**
+     * The provider's own playlist as this device has to open it, or null when the source has no
+     * HTTP(S) provider link. The server's container hostnames are mapped to the server's address
+     * by [PlaybackSourcePolicy.resolveProviderUrl].
+     */
+    fun providerDirectUrl(
+        source: MediaSourceInfo?,
+        serverUrl: String?,
+    ): String? =
+        PlaybackSourcePolicy.resolveProviderUrl(
+            PlaybackSourcePolicy.directLiveUrl(source),
+            serverUrl,
+        )
+
+    /**
      * The PlaybackInfo request for one wall tile.
      *
-     * With transcoding allowed the request disables direct play and direct stream, so the server
-     * returns a low-bitrate transcode. With it off the flags match the main player's channel tune,
-     * including the unlimited bitrate ceiling, so the server never chooses a conversion the
-     * household disallowed.
+     * The first request leaves the server's live stream closed ([openLiveStream] false): the wall
+     * only needs the provider path, and leaving it closed keeps working tiles off the server's
+     * tuners. If the provider link cannot play, a second request with [openLiveStream] true opens
+     * the server stream for the fallback. Direct play and direct stream stay available either way;
+     * with transcoding allowed the bitrate ceiling asks for a small transcode when no direct path
+     * exists, and with transcoding off it matches the main player's unlimited ceiling.
      */
     fun playbackInfo(
         deviceProfile: DeviceProfile,
         allowTranscoding: Boolean,
+        openLiveStream: Boolean = false,
     ): PlaybackInfoDto =
         PlaybackInfoDto(
             startTimeTicks = null,
@@ -49,12 +67,12 @@ object SplitGameStreamPolicy {
             alwaysBurnInSubtitleWhenTranscoding = false,
             maxStreamingBitrate =
                 if (allowTranscoding) WALL_BITRATE else UNLIMITED_BITRATE,
-            enableDirectPlay = !allowTranscoding,
-            enableDirectStream = !allowTranscoding,
-            allowVideoStreamCopy = !allowTranscoding,
-            allowAudioStreamCopy = !allowTranscoding,
+            enableDirectPlay = true,
+            enableDirectStream = true,
+            allowVideoStreamCopy = true,
+            allowAudioStreamCopy = true,
             enableTranscoding = allowTranscoding,
-            autoOpenLiveStream = true,
+            autoOpenLiveStream = openLiveStream,
         )
 
     /**
@@ -87,6 +105,9 @@ object SplitGameStreamPolicy {
 
     /** The server's encoder has no first segment yet while it starts, and answers 5xx. */
     fun isBadHttpStatus(statusCode: Int?): Boolean = statusCode != null && statusCode in 500..599
+
+    /** A provider answers 404 or 410 when the game is not on the air. */
+    fun isProviderGone(statusCode: Int?): Boolean = statusCode == 404 || statusCode == 410
 
     /**
      * Whether a tile that answered with a bad status is still starting rather than off air.

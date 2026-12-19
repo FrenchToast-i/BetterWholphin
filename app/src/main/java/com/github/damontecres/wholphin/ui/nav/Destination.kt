@@ -13,6 +13,7 @@ import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.ui.components.ViewOptions
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.detail.series.SeasonEpisodeIds
+import com.github.damontecres.wholphin.ui.multiview.SplitGamesPlanner.WallMode
 import com.github.damontecres.wholphin.ui.preferences.PreferenceScreenOption
 import com.github.damontecres.wholphin.ui.util.StringProvider
 import com.github.damontecres.wholphin.util.DiscoverRequestType
@@ -221,13 +222,16 @@ sealed class Destination(
     data object Sports : Destination(false)
 
     /**
-     * The game wall: up to four live channels at once, one of them with sound.
+     * The game wall: several live channels at once, one of them with sound.
      *
-     * It is full screen because it is a picture, not a page: a bar over four games would both
-     * cover one of them and take the frame the wall exists to use.
+     * [mode] picks the carousel, the 2x2 grid or the 3x3 grid from the Sports page. It is full
+     * screen because it is a picture, not a page: a bar over the games would both cover one of
+     * them and take the frame the wall exists to use.
      */
     @Serializable
-    data object MultiView : Destination(true)
+    data class MultiView(
+        val mode: WallMode = WallMode.TWO_BY_TWO,
+    ) : Destination(true)
 
     /**
      * The MCU shelf: every Marvel Studios film in release order, on a timeline.

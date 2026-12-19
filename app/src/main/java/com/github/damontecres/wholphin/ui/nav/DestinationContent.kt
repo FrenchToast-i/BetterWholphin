@@ -389,10 +389,11 @@ fun DestinationContent(
             )
         }
 
-        Destination.MultiView -> {
+        is Destination.MultiView -> {
             LaunchedEffect(Unit) { onClearBackdrop.invoke() }
             MultiViewPage(
                 preferences = preferences,
+                mode = destination.mode,
                 modifier = modifier,
             )
         }

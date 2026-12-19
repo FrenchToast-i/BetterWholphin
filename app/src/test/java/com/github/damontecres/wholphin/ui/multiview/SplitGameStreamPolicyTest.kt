@@ -15,8 +15,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The wall's streaming policy: small transcoded tiles only when the house allows transcoding,
- * direct play or remux when it does not, and an honest reason when neither is possible.
+ * The wall's streaming policy: the provider link first, a server fallback with a small transcode
+ * only when the house allows transcoding, direct play or remux when it does not, and an honest
+ * reason when neither is possible.
  */
 class SplitGameStreamPolicyTest {
     private val profile = mockk<DeviceProfile>()
@@ -39,7 +40,7 @@ class SplitGameStreamPolicyTest {
             )
 
     @Test
-    fun `allowed transcoding asks for a small transcode per tile`() {
+    fun `first request leaves the server live stream closed and keeps direct paths open`() {
         val dto = SplitGameStreamPolicy.playbackInfo(profile, allowTranscoding = true)
         assertSame(profile, dto.deviceProfile)
         assertNull(dto.startTimeTicks)
@@ -47,10 +48,25 @@ class SplitGameStreamPolicyTest {
         assertNull(dto.subtitleStreamIndex)
         assertNull(dto.mediaSourceId)
         assertEquals(false, dto.alwaysBurnInSubtitleWhenTranscoding)
-        assertEquals(false, dto.enableDirectPlay)
-        assertEquals(false, dto.enableDirectStream)
-        assertEquals(false, dto.allowVideoStreamCopy)
-        assertEquals(false, dto.allowAudioStreamCopy)
+        assertEquals(true, dto.enableDirectPlay)
+        assertEquals(true, dto.enableDirectStream)
+        assertEquals(true, dto.allowVideoStreamCopy)
+        assertEquals(true, dto.allowAudioStreamCopy)
+        assertEquals(true, dto.enableTranscoding)
+        assertEquals(false, dto.autoOpenLiveStream)
+        assertEquals(SplitGameStreamPolicy.WALL_BITRATE, dto.maxStreamingBitrate)
+    }
+
+    @Test
+    fun `server fallback opens the live stream and still prefers direct play`() {
+        val dto =
+            SplitGameStreamPolicy.playbackInfo(
+                profile,
+                allowTranscoding = true,
+                openLiveStream = true,
+            )
+        assertEquals(true, dto.enableDirectPlay)
+        assertEquals(true, dto.enableDirectStream)
         assertEquals(true, dto.enableTranscoding)
         assertEquals(true, dto.autoOpenLiveStream)
         assertEquals(SplitGameStreamPolicy.WALL_BITRATE, dto.maxStreamingBitrate)
@@ -66,8 +82,43 @@ class SplitGameStreamPolicyTest {
         assertEquals(true, dto.allowVideoStreamCopy)
         assertEquals(true, dto.allowAudioStreamCopy)
         assertEquals(false, dto.enableTranscoding)
-        assertEquals(true, dto.autoOpenLiveStream)
+        assertEquals(false, dto.autoOpenLiveStream)
         assertEquals(UNLIMITED_BITRATE, dto.maxStreamingBitrate)
+    }
+
+    @Test
+    fun `provider direct url maps the server container host and keeps the provider port`() {
+        val source =
+            source().copy(
+                path = "http://host.containers.internal:8101/stream/ncaa-football.m3u8",
+            )
+        assertEquals(
+            "http://192.168.1.88:8101/stream/ncaa-football.m3u8",
+            SplitGameStreamPolicy.providerDirectUrl(source, "http://192.168.1.88:8096"),
+        )
+        assertEquals(
+            "http://192.168.1.88:8101/stream/ncaa-football.m3u8",
+            SplitGameStreamPolicy.providerDirectUrl(
+                source.copy(path = "http://192.168.1.88:8101/stream/ncaa-football.m3u8"),
+                "http://192.168.1.88:8096",
+            ),
+        )
+        assertNull(
+            SplitGameStreamPolicy.providerDirectUrl(
+                source.copy(path = "/dev/dvb/adapter0/frontend0"),
+                "http://192.168.1.88:8096",
+            ),
+        )
+        assertNull(SplitGameStreamPolicy.providerDirectUrl(null, "http://192.168.1.88:8096"))
+    }
+
+    @Test
+    fun `provider 404 and 410 mean the game is not on the air`() {
+        assertTrue(SplitGameStreamPolicy.isProviderGone(404))
+        assertTrue(SplitGameStreamPolicy.isProviderGone(410))
+        assertFalse(SplitGameStreamPolicy.isProviderGone(403))
+        assertFalse(SplitGameStreamPolicy.isProviderGone(500))
+        assertFalse(SplitGameStreamPolicy.isProviderGone(null))
     }
 
     @Test

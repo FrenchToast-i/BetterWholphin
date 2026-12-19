@@ -12,6 +12,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -20,6 +21,8 @@ import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -54,6 +57,37 @@ import timber.log.Timber
 import java.lang.reflect.Constructor
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/**
+ * Fail an HTTP error response at once; keep the default retries for network errors without a
+ * response.
+ *
+ * A live provider uses 404/410 for a game that is not on the air and can answer 503 while a feed
+ * restarts. The default policy retried those inside ExoPlayer for about 3.5 seconds (up to 30
+ * seconds for a 503 whose body never arrived), so a dead or flaky tile kept reading "Opening…"
+ * long before the wall could replace it or try the server. The tile's own policy already decides
+ * whether to retry a server stream and when to fall back, so ExoPlayer should hand the HTTP
+ * failure over at once.
+ */
+private class WallLoadErrorPolicy : LoadErrorHandlingPolicy {
+    private val delegate = DefaultLoadErrorHandlingPolicy()
+
+    override fun getMinimumLoadableRetryCount(dataType: Int): Int =
+        delegate.getMinimumLoadableRetryCount(dataType)
+
+    override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        if (loadErrorInfo.exception is HttpDataSource.InvalidResponseCodeException) {
+            return C.TIME_UNSET
+        }
+        return delegate.getRetryDelayMsFor(loadErrorInfo)
+    }
+
+    override fun getFallbackSelectionFor(
+        fallbackOptions: LoadErrorHandlingPolicy.FallbackOptions,
+        loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo,
+    ): LoadErrorHandlingPolicy.FallbackSelection? =
+        delegate.getFallbackSelectionFor(fallbackOptions, loadErrorInfo)
+}
 
 /**
  * Constructs a [Player] instance for video playback
@@ -216,7 +250,7 @@ class PlayerFactory
                 DefaultMediaSourceFactory(
                     ProviderHostDataSourceFactory(context) { api.baseUrl },
                     createExtractorsFactory(),
-                )
+                ).setLoadErrorHandlingPolicy(WallLoadErrorPolicy())
             return ExoPlayer
                 .Builder(context)
                 .setMediaSourceFactory(mediaSourceFactory)

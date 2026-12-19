@@ -40,6 +40,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.LiveSportsService
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.multiview.MultiViewLayoutDialog
 import com.github.damontecres.wholphin.ui.multiview.SplitGamesPlanner
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
@@ -72,6 +73,7 @@ fun LiveTvSportsPage(
 
     var filters by remember { mutableStateOf(LiveTvFilters()) }
     var showFilters by remember { mutableStateOf(false) }
+    var showWallChooser by remember { mutableStateOf(false) }
     var programActions by remember { mutableStateOf<TvProgram?>(null) }
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -170,9 +172,9 @@ fun LiveTvSportsPage(
             upcoming = upcoming,
             activeFilterCount = filters.activeCount,
             onFilters = { showFilters = true },
-            onWatchAll =
-                if (liveWallGameCount >= 2) {
-                    { viewModel.navigationManager.navigateTo(Destination.MultiView) }
+            onWatchMultiple =
+                if (liveWallGameCount >= 1) {
+                    { showWallChooser = true }
                 } else {
                     null
                 },
@@ -197,6 +199,16 @@ fun LiveTvSportsPage(
                     .fillMaxWidth()
                     .weight(1f)
                     .padding(horizontal = 16.dp),
+        )
+    }
+
+    if (showWallChooser) {
+        MultiViewLayoutDialog(
+            onDismiss = { showWallChooser = false },
+            onSelect = { mode ->
+                showWallChooser = false
+                viewModel.navigationManager.navigateTo(Destination.MultiView(mode))
+            },
         )
     }
 
@@ -270,7 +282,7 @@ private fun SportsPageHeader(
     upcoming: Int,
     activeFilterCount: Int,
     onFilters: () -> Unit,
-    onWatchAll: (() -> Unit)? = null,
+    onWatchMultiple: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalLiquidGlass.current
@@ -338,11 +350,10 @@ private fun SportsPageHeader(
             )
         }
         Spacer(Modifier.weight(1f))
-        onWatchAll?.let { watchAll ->
-            // Two games on at once is the moment a wall is worth more than a list. The pill is
-            // only drawn when there is something to put in it.
+        onWatchMultiple?.let { watchMultiple ->
+            // The pill opens the view chooser; the chooser picks how many games share the wall.
             Button(
-                onClick = watchAll,
+                onClick = watchMultiple,
                 glassFilled = true,
                 shape =
                     androidx.tv.material3.ClickableSurfaceDefaults.shape(pillShape),

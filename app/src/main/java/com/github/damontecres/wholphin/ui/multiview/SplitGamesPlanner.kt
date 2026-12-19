@@ -15,6 +15,17 @@ import java.util.UUID
  */
 object SplitGamesPlanner {
     /**
+     * The three wall views chosen on the Sports page. [capacity] is how many live games the view
+     * may pick: the carousel keeps the next games ready to scroll through, while the grids cap
+     * their tiles so the screen never runs more players than it can show.
+     */
+    enum class WallMode(val capacity: Int) {
+        ONE_TO_TWO(12),
+        TWO_BY_TWO(4),
+        THREE_BY_THREE(9),
+    }
+
+    /**
      * Every game that is on air now, best candidates first.
      *
      * Real fixtures come before multi-hour filler, and within each group the most recent kickoff
