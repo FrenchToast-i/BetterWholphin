@@ -403,10 +403,9 @@ object GlassTokens {
     val emptyStateTint = Color.Black.copy(alpha = 0.55f)
 
     /**
-     * A setup sheet: the server and user screens, which float over the ambient colour field
-     * rather than over artwork. There is nothing behind them to refract, so the pane is a light
-     * smoke on the theme's own gradient — enough body for white type, thin enough that the field
-     * still shows through.
+     * A setup sheet: the server and user screens, which float over the theme's ambient field
+     * rather than over artwork. The pane keeps enough body for white type while the moving
+     * ribbons and orbs still show through and refract.
      */
     val sheetTint = Color.Black.copy(alpha = 0.16f)
     const val SHEET_SCRIM = 0.34f
@@ -690,60 +689,6 @@ fun Modifier.glassPlayerDeck(
         scrim = GlassTokens.PLAYER_SCRIM,
         elevation = GlassTokens.islandElevation,
     )
-
-/**
- * The backdrop for screens that exist before any artwork does.
- *
- * Setup has no library to draw a backdrop from, and flat black makes every pane of glass look like
- * a grey rectangle. A deep, slowly turning field of the theme's own colours gives the material
- * something to bend, stays quiet enough for white type, and makes the first screen feel like the
- * same app as the library behind it.
- */
-@Composable
-fun GlassAmbientBackground(modifier: Modifier = Modifier) {
-    val palette = getThemeColors(LocalTheme.current).darkScheme
-    Box(
-        modifier =
-            modifier.fillMaxSize().drawBehind {
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to palette.background,
-                        0.55f to palette.surfaceVariant.copy(alpha = 0.7f),
-                        1f to palette.background,
-                    ),
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(palette.primaryContainer.copy(alpha = 0.55f), Color.Transparent),
-                        center = Offset(size.width * 0.22f, size.height * 0.18f),
-                        radius = size.width * 0.62f,
-                    ),
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(palette.tertiary.copy(alpha = 0.30f), Color.Transparent),
-                        center = Offset(size.width * 0.86f, size.height * 0.82f),
-                        radius = size.width * 0.58f,
-                    ),
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(palette.secondary.copy(alpha = 0.22f), Color.Transparent),
-                        center = Offset(size.width * 0.76f, size.height * 0.16f),
-                        radius = size.width * 0.42f,
-                    ),
-                )
-                // A vignette keeps the edges deep, so floating capsules stay the brightest thing.
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.10f),
-                        0.4f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.28f),
-                    ),
-                )
-            },
-    )
-}
 
 /**
  * Paints the focused item's palette over the backdrop.

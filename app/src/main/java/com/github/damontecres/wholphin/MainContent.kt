@@ -38,10 +38,10 @@ import com.github.damontecres.wholphin.ui.components.AppScreensaver
 import com.github.damontecres.wholphin.ui.components.LoadingGlyph
 import com.github.damontecres.wholphin.ui.nav.ApplicationContent
 import com.github.damontecres.wholphin.ui.nav.LocalUserPreferences
-import com.github.damontecres.wholphin.ui.theme.GlassAmbientBackground
 import com.github.damontecres.wholphin.ui.theme.LocalGlassBackdrop
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.WholphinAmbientBackground
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.kashif_e.backdrop.backdrops.layerBackdrop
 import com.kashif_e.backdrop.backdrops.rememberLayerBackdrop
@@ -72,9 +72,9 @@ fun MainContent(
             remember(userPreferences.appPreferences) { InterfaceCustomization(userPreferences.appPreferences) }
         val liquidGlass = userPreferences.liquidGlass
         val expressive = userPreferences.expressiveUi
-        // Setup has no artwork, so glass mode supplies a palette field instead of black; the
-        // panes on the server and user pickers refract that. The main shell later replaces this
-        // with the real backdrop.
+        // Setup has no artwork, so the theme's ambient field fills the screen instead of black;
+        // glass panes on the server and user pickers refract that. The main shell later replaces
+        // this with the real library backdrop.
         val setupBackdrop = if (liquidGlass) rememberLayerBackdrop() else null
         CompositionLocalProvider(
             LocalInterfaceCustomization provides interfaceCustomization,
@@ -86,15 +86,19 @@ fun MainContent(
             LocalGlassBackdrop provides setupBackdrop,
         ) {
             Box(Modifier.fillMaxSize()) {
-                if (setupBackdrop != null) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .layerBackdrop(setupBackdrop),
-                    ) {
-                        GlassAmbientBackground()
-                    }
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (setupBackdrop != null) {
+                                    Modifier.layerBackdrop(setupBackdrop)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                ) {
+                    WholphinAmbientBackground()
                 }
             NavDisplay(
                 backStack = backStack,

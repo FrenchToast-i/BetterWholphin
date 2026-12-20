@@ -902,9 +902,7 @@ actually asked.
   image to debounce colour work again.
 - A focused item with no landscape art (a live channel, a person) **keeps the previous artwork**
   instead of clearing the frame. `submit(itemId, null)` is a no-op.
-- `Backdrop()` falls back to `GlassAmbientBackground` when no artwork is focused: the theme's
-  palette field, so the "nothing selected" background follows the colour theme. `BACKDROP_NONE`
-  still draws nothing.
+- `Backdrop()` falls back to `WholphinAmbientBackground` (`ui/theme/AmbientBackdrop.kt`) when no artwork is focused. Each of the nine themes gets its own scene and palette (NEBULA, TIDES, AURORA, SUNSET, ELECTRIC, PRISM, RUBY, BRONZE, FESTIVE): moving glows, ribbons/curtains/beams, glass orbs, specks and a light sweep on one `Canvas`, with edges and colour changes for clear glass to refract. One `rememberInfiniteTransition` clock read in the draw lambda animates it; reduced motion draws the same scene still. Setup (`MainContent`) shows the same field behind the server and user pickers in every mode, recorded into the setup backdrop only when glass is on. `BACKDROP_NONE` still draws nothing. `AmbientBackdropTest` guards a distinct complete scene per theme; `AmbientBackdropShotTest` writes a 3×3 contact sheet to `/tmp/ambient_themes.png`.
 - The palette guard is `itemId`, so a stale extraction cannot repaint a newer item's colours.
 
 ## Live TV order and search

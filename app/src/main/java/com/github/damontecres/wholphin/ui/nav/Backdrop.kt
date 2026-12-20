@@ -38,7 +38,7 @@ import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.services.BackdropResult
 import com.github.damontecres.wholphin.ui.CrossFadeFactory
-import com.github.damontecres.wholphin.ui.theme.GlassAmbientBackground
+import com.github.damontecres.wholphin.ui.theme.WholphinAmbientBackground
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -167,9 +167,9 @@ fun Backdrop(
     if (backdrop.imageUrl == null) {
         // Nothing is focused, or the focused thing has no landscape art. A television with a
         // flat black field looks broken between pages, and glass has nothing to refract; the
-        // theme's ambient field is quiet enough to sit under every page and still changes with
-        // the palette the viewer chose.
-        GlassAmbientBackground(modifier)
+        // theme's moving ambient scene gives the lens edges to bend and still changes with the
+        // palette the viewer chose.
+        WholphinAmbientBackground(modifier)
         return
     }
     if (backdropStyle != BackdropStyle.BACKDROP_NONE) {
