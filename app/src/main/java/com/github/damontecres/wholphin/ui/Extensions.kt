@@ -32,6 +32,9 @@ import coil3.request.ErrorResult
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.data.RowColumn
 import com.github.damontecres.wholphin.ui.data.RowColumnSaver
+import com.github.damontecres.wholphin.ui.theme.LocalBackdropClock
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
+import com.github.damontecres.wholphin.ui.theme.glassMarquee
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import kotlinx.coroutines.CoroutineScope
@@ -189,20 +192,28 @@ fun RequestOrRestoreFocus(
     }
 }
 
-fun Modifier.enableMarquee(focused: Boolean) =
-    if (focused) {
-        basicMarquee(
-            initialDelayMillis = 250,
-            animationMode = MarqueeAnimationMode.Immediately,
-            velocity = 40.dp,
-        )
-    } else {
-        // Nothing while unfocused. `basicMarquee` measures its child with unbounded width so it
-        // can scroll it, which also removes the ellipsis a `Text` would otherwise draw: every
-        // long caption was hard-clipped mid-letter ("Ant-Man Collectic", "The Avengers Col")
-        // instead of ending in one. Applying it only while scrolling keeps the mark.
-        this
+@Composable
+fun Modifier.enableMarquee(focused: Boolean): Modifier {
+    // Nothing while unfocused. `basicMarquee` measures its child with unbounded width so it
+    // can scroll it, which also removes the ellipsis a `Text` would otherwise draw: every long
+    // caption was hard-clipped mid-letter ("Ant-Man Collectic", "The Avengers Col") instead of
+    // ending in one. Applying it only while scrolling keeps the mark.
+    if (!focused) return this
+    val clock = LocalBackdropClock.current
+    if (clock != null) {
+        // Liquid Glass: a scrolling title sits in the page layer the top bar samples, so a
+        // display-rate marquee kept every glass capsule re-rendering for the whole scroll (three
+        // passes, 15-20 s in all). Ride the shared backdrop clock instead, which freezes the
+        // scroll with the rest of the moving backdrop while the viewer is pressing keys;
+        // reduced motion keeps the label still. Classic and Expressive keep the stock marquee.
+        return if (LocalReduceMotion.current) this else Modifier.glassMarquee(clock)
     }
+    return this.basicMarquee(
+        initialDelayMillis = 250,
+        animationMode = MarqueeAnimationMode.Immediately,
+        velocity = 40.dp,
+    )
+}
 
 @Composable
 fun Modifier.playSoundOnFocus(enabled: Boolean): Modifier {

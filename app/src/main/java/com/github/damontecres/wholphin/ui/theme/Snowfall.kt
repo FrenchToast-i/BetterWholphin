@@ -58,6 +58,22 @@ fun Snowfall(
     front: Float = 1f,
 ) {
     val flakes = rememberFlakes(count, seed)
+    // Liquid Glass: snow is painted inside the page layer the top bar samples, so a private
+    // display-rate animation would keep every glass capsule re-rendering at 60 fps on Home and
+    // Now Playing. Riding the shared backdrop clock keeps it on the clock's slow tick and freezes
+    // it with the rest of the moving backdrop while the viewer is navigating. Reduced motion draws
+    // one still field. Classic and Expressive keep their own loop unchanged.
+    val glassClock = if (LocalLiquidGlass.current) LocalBackdropClock.current else null
+    if (glassClock != null) {
+        val reduced = LocalReduceMotion.current
+        Canvas(modifier = modifier) {
+            val elapsed = glassClock.elapsedNanos
+            val progress = if (reduced) 0.17f else glassLoopProgress(elapsed, frame)
+            val twinkle = if (reduced) 0.5f else glassReverseLoopProgress(elapsed, 4_000)
+            drawSnow(flakes, progress, color.copy(alpha = alpha), glow = glow, twinkle = twinkle, front = front)
+        }
+        return
+    }
     // No windows or lights on the front panel: one loop, one field, and the greeting intact.
     val transition = rememberInfiniteTransition(label = "snow")
     val progress by

@@ -342,11 +342,36 @@ fun WholphinAmbientBackground(
     val orbs = remember(style.scene) { createOrbs(style) }
     val paths = remember { AmbientPaths() }
     val reduced = LocalReduceMotion.current
-    val phase = rememberAmbientPhase(style, reduced)
+    val clock = LocalBackdropClock.current
+    // Only glass provides a shared clock. Gate on the look as well as the local so a non-null
+    // clock left in the chain by an outer host can never freeze the classic/Expressive scene.
+    val externallyClocked = LocalLiquidGlass.current && clock != null && !reduced
+    val phase = rememberAmbientPhase(style, reduced, externallyClocked)
 
     Canvas(modifier.fillMaxSize()) {
-        // Read the clock here, in the draw lambda, so only the canvas redraws each frame.
-        drawAmbient(style, phase.value, specks, orbs, paths)
+        // Read the clock here, in the draw lambda, so only the canvas redraws each frame. When
+        // glass is on, the shell's shared clock drives the scene so the ambient and the wash
+        // invalidate the captured backdrop layer on the same tick instead of forcing every glass
+        // pane to re-render at vsync. That clock also pauses for reduced motion, players and
+        // remote-input bursts, and elapsed time resumes the scene exactly where it stopped.
+        val t =
+            if (externallyClocked) {
+                // Read accumulated clock time, not the absolute frame timestamp: a paused backdrop
+                // (reduced motion, a player, or a burst of remote input) then holds its exact
+                // pose and resumes from it instead of jumping forward by the pause length. The
+                // +0.17 start matches the still frame so the first tick does not snap.
+                val periodNanos = style.durationMillis * 1_000_000L
+                val elapsed = clock!!.elapsedNanos
+                if (elapsed > 0L) {
+                    val start = (elapsed % periodNanos).toFloat() / periodNanos.toFloat() + 0.17f
+                    if (start >= 1f) start - 1f else start
+                } else {
+                    0.17f
+                }
+            } else {
+                phase.value
+            }
+        drawAmbient(style, t, specks, orbs, paths)
     }
 }
 
@@ -354,14 +379,24 @@ fun WholphinAmbientBackground(
  * One loop position from 0 to 1 per [AmbientStyle.durationMillis], updated at about 30 fps.
  *
  * `withFrameNanos` only changes [State.value] when [AMBIENT_FRAME_NANOS] has passed, so a 60 Hz
- * display skips every second frame and the glass backdrop is captured half as often. Reduced
- * motion returns the same still position with no loop at all.
+ * display skips every second frame and the ambient is captured half as often. Reduced motion
+ * returns the same still position with no loop at all. When [externallyClocked] is true (glass
+ * mode), the shared [BackdropFrameClock] drives the scene instead and this effect does not run.
  */
 @Composable
-private fun rememberAmbientPhase(style: AmbientStyle, reduced: Boolean): State<Float> =
-    produceState(initialValue = 0.17f, key1 = style.durationMillis, key2 = reduced) {
-        if (reduced) {
-            value = 0.17f
+private fun rememberAmbientPhase(
+    style: AmbientStyle,
+    reduced: Boolean,
+    externallyClocked: Boolean,
+): State<Float> =
+    produceState(
+        initialValue = 0.17f,
+        key1 = style.durationMillis,
+        key2 = reduced,
+        key3 = externallyClocked,
+    ) {
+        if (reduced || externallyClocked) {
+            if (reduced) value = 0.17f
             return@produceState
         }
         val periodNanos = style.durationMillis * 1_000_000L

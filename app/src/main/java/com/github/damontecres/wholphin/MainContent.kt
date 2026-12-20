@@ -38,12 +38,17 @@ import com.github.damontecres.wholphin.ui.components.AppScreensaver
 import com.github.damontecres.wholphin.ui.components.LoadingGlyph
 import com.github.damontecres.wholphin.ui.nav.ApplicationContent
 import com.github.damontecres.wholphin.ui.nav.LocalUserPreferences
+import com.github.damontecres.wholphin.ui.theme.LocalBackdropClock
 import com.github.damontecres.wholphin.ui.theme.LocalGlassBackdrop
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlassBackdrop
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.WholphinAmbientBackground
+import com.github.damontecres.wholphin.ui.theme.backdropInputGate
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.rememberBackdropFrameClock
+import com.github.damontecres.wholphin.ui.theme.rememberBackdropInteractionGate
 import com.kashif_e.backdrop.backdrops.layerBackdrop
 import com.kashif_e.backdrop.backdrops.rememberLayerBackdrop
 import com.github.damontecres.wholphin.ui.setup.SwitchServerContent
@@ -77,6 +82,24 @@ fun MainContent(
         // glass panes on the server and user pickers refract that. The main shell later replaces
         // this with the real library backdrop.
         val setupBackdrop = if (liquidGlass) rememberLayerBackdrop() else null
+        // Once a profile is signed in, ApplicationContent paints its own backdrop over the whole
+        // screen. The setup ambient stays composed behind it otherwise: a full-screen animated
+        // scene running for the entire session where nobody can see it. Uncompose it while the
+        // app content is on top, and pace it on the shared glass clock like the main ambient.
+        val showingApp = backStack.lastOrNull() is SetupDestination.AppContent
+        // The same input gate as the main shell: the ambient field behind the server and profile
+        // pickers holds still while the viewer moves through the list and resumes when they stop.
+        val setupInputGate = rememberBackdropInteractionGate()
+        val setupReduceMotion = LocalReduceMotion.current
+        val setupClock =
+            rememberBackdropFrameClock(
+                active = {
+                    liquidGlass &&
+                        !setupReduceMotion &&
+                        !showingApp &&
+                        !setupInputGate.recentlyActive
+                },
+            )
         CompositionLocalProvider(
             LocalInterfaceCustomization provides interfaceCustomization,
             // Provided above the host so pages and the navigation bar can read preferences that
@@ -86,76 +109,46 @@ fun MainContent(
             LocalMaterialExpressive provides expressive,
             LocalGlassBackdrop provides setupBackdrop,
             LocalLiquidGlassBackdrop provides setupBackdrop,
+            // Setup pages and the setup ambient share this clock while setup is on screen; the
+            // app shell below provides its own clock once a profile is signed in.
+            LocalBackdropClock provides if (liquidGlass && !showingApp) setupClock else null,
         ) {
-            Box(Modifier.fillMaxSize()) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (setupBackdrop != null) {
-                                    Modifier.layerBackdrop(setupBackdrop)
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                ) {
-                    WholphinAmbientBackground()
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        // Only gate the setup screens; the app shell attaches its own gate.
+                        .then(if (!showingApp) Modifier.backdropInputGate(setupInputGate) else Modifier),
+            ) {
+                if (!showingApp) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (setupBackdrop != null) {
+                                        Modifier.layerBackdrop(setupBackdrop)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                    ) {
+                        WholphinAmbientBackground()
+                    }
                 }
-            NavDisplay(
-                backStack = backStack,
-                onBack = { backStack.removeLastOrNull() },
-                entryDecorators =
-                    listOf(
-                        rememberSaveableStateHolderNavEntryDecorator(),
-                        rememberViewModelStoreNavEntryDecorator(),
-                    ),
-                entryProvider = { key ->
-                    key as SetupDestination
-                    NavEntry(key) {
-                        when (key) {
-                            SetupDestination.Loading -> {
-                                Box(
-                                    modifier = Modifier.size(200.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    LoadingGlyph(Modifier.align(Alignment.Center))
-                                }
-                            }
-
-                            SetupDestination.ServerList -> {
-                                SwitchServerContent(Modifier.fillMaxSize())
-                            }
-
-                            is SetupDestination.UserList -> {
-                                SwitchUserContent(
-                                    server = key.server,
-                                    Modifier.fillMaxSize(),
-                                )
-                            }
-
-                            is SetupDestination.AppContent -> {
-                                LaunchedEffect(Unit) {
-                                    backdropService.clearBackdrop()
-                                }
-                                val current = key.current
-                                var showContent by remember {
-                                    mutableStateOf(true)
-                                }
-                                LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-                                    if (!userPreferences.appPreferences.signInAutomatically) {
-                                        showContent = false
-                                    }
-                                }
-
-                                if (showContent) {
-                                    ApplicationContent(
-                                        user = current.user,
-                                        server = current.server,
-                                        navigationManager = navigationManager,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                } else {
+                NavDisplay(
+                    backStack = backStack,
+                    onBack = { backStack.removeLastOrNull() },
+                    entryDecorators =
+                        listOf(
+                            rememberSaveableStateHolderNavEntryDecorator(),
+                            rememberViewModelStoreNavEntryDecorator(),
+                        ),
+                    entryProvider = { key ->
+                        key as SetupDestination
+                        NavEntry(key) {
+                            when (key) {
+                                SetupDestination.Loading -> {
                                     Box(
                                         modifier = Modifier.size(200.dp),
                                         contentAlignment = Alignment.Center,
@@ -163,15 +156,75 @@ fun MainContent(
                                         LoadingGlyph(Modifier.align(Alignment.Center))
                                     }
                                 }
+
+                                SetupDestination.ServerList -> {
+                                    SwitchServerContent(Modifier.fillMaxSize())
+                                }
+
+                                is SetupDestination.UserList -> {
+                                    SwitchUserContent(
+                                        server = key.server,
+                                        Modifier.fillMaxSize(),
+                                    )
+                                }
+
+                                is SetupDestination.AppContent -> {
+                                    LaunchedEffect(Unit) {
+                                        backdropService.clearBackdrop()
+                                    }
+                                    val current = key.current
+                                    var showContent by remember {
+                                        mutableStateOf(true)
+                                    }
+                                    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+                                        if (!userPreferences.appPreferences.signInAutomatically) {
+                                            showContent = false
+                                        }
+                                    }
+
+                                    if (showContent) {
+                                        ApplicationContent(
+                                            user = current.user,
+                                            server = current.server,
+                                            navigationManager = navigationManager,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier.size(200.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            LoadingGlyph(Modifier.align(Alignment.Center))
+                                        }
+                                    }
+                                }
                             }
                         }
+                    },
+                )
+                val screenSaverState by screensaverService.state.collectAsState()
+                if (screenSaverState.enabled || screenSaverState.enabledTemp) {
+                    AnimatedVisibility(
+                        visible = screenSaverState.show,
+                        enter =
+                            if (expressive) {
+                                fadeIn(animationSpec = expressiveEffectsSpec())
+                            } else {
+                                ScreensaverService.enterAnimation
+                            },
+                        exit =
+                            if (expressive) {
+                                fadeOut(animationSpec = expressiveEffectsSpec())
+                            } else {
+                                ScreensaverService.exitAnimation
+                            },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        AppScreensaver(userPreferences.appPreferences, Modifier.fillMaxSize())
                     }
-                },
-            )
-            val screenSaverState by screensaverService.state.collectAsState()
-            if (screenSaverState.enabled || screenSaverState.enabledTemp) {
+                }
                 AnimatedVisibility(
-                    visible = screenSaverState.show,
+                    visible = screenSaverState.showDim || (screenSaverState.dimEnabled && screenSaverState.show),
                     enter =
                         if (expressive) {
                             fadeIn(animationSpec = expressiveEffectsSpec())
@@ -186,33 +239,14 @@ fun MainContent(
                         },
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    AppScreensaver(userPreferences.appPreferences, Modifier.fillMaxSize())
+                    val alpha =
+                        userPreferences.appPreferences.interfacePreferences.screensaverPreference.dimPercent / 100f
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = alpha)),
+                    )
                 }
-            }
-            AnimatedVisibility(
-                visible = screenSaverState.showDim || (screenSaverState.dimEnabled && screenSaverState.show),
-                enter =
-                    if (expressive) {
-                        fadeIn(animationSpec = expressiveEffectsSpec())
-                    } else {
-                        ScreensaverService.enterAnimation
-                    },
-                exit =
-                    if (expressive) {
-                        fadeOut(animationSpec = expressiveEffectsSpec())
-                    } else {
-                        ScreensaverService.exitAnimation
-                    },
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                val alpha =
-                    userPreferences.appPreferences.interfacePreferences.screensaverPreference.dimPercent / 100f
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = alpha)),
-                )
-            }
             }
         }
     }

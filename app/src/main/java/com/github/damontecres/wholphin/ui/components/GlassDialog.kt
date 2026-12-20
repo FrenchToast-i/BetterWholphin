@@ -149,3 +149,36 @@ fun Modifier.glassDialogSurface(
         scrim = 0.35f,
     )
 }
+
+/**
+ * An action button for a dialog that builds its own action row.
+ *
+ * Glass dialogs use the same smoked capsule as their other actions (`glassFilled`); classic and
+ * Expressive keep the TV Material button and its disabled state.
+ */
+@Composable
+fun DialogActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (LocalLiquidGlass.current) {
+        Button(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            glassFilled = true,
+        ) {
+            androidx.tv.material3.Text(text = text)
+        }
+    } else {
+        androidx.tv.material3.Button(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+        ) {
+            androidx.tv.material3.Text(text = text)
+        }
+    }
+}

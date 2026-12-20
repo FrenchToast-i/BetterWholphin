@@ -1,22 +1,16 @@
 package com.github.damontecres.wholphin.ui.theme
 
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme as M3MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -30,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -451,46 +446,62 @@ fun Modifier.glassSurface(
         // opaque enough to hold labels without any artwork behind it. Clipped to the shape, since
         // a rectangular fill behind a 30dp corner is the one thing that gives a fallback away.
         val fill = surfaceTint.copy(alpha = (surfaceTint.alpha + 0.34f).coerceAtMost(0.72f))
-        return this
-            .shadow(elevation = elevation, shape = shape, clip = false)
-            .clip(shape)
-            .drawWithContent {
-                drawGlassFill(fill, frost, scrim)
-                drawContent()
+        val fallback =
+            remember(shape, elevation, fill, frost, scrim) {
+                Modifier
+                    .shadow(elevation = elevation, shape = shape, clip = false)
+                    .clip(shape)
+                    .drawWithContent {
+                        drawGlassFill(fill, frost, scrim)
+                        drawContent()
+                    }
             }
+        return then(fallback)
     }
 
-    return drawBackdrop(
-        backdrop = backdrop,
-        shape = { shape },
-        effects = {
-            // Order matters. Vibrancy before the blur: applied after it just over-saturates
-            // the smear instead of the colours it came from.
-            vibrancy()
-            // One small blur for the whole app, the same 2dp (panelBlur) the capsules use, so
-            // the artwork stays crisp enough for the lens to visibly bend it.
-            blur(GlassTokens.panelBlur.toPx())
-            // The same lens the bar and the selection pill use (clearLens): size-aware, with
-            // depth pull and chromatic dispersion.
-            clearLens(GlassTokens.refractionHeight.toPx(), GlassTokens.refractionAmount.toPx())
-        },
-        highlight = { specular.copy(alpha = GlassTokens.SPECULAR_ALPHA) },
-        shadow = {
-            Shadow(
-                radius = elevation,
-                offset = DpOffset(0.dp, elevation / 5),
-                color = Color.Black.copy(alpha = 0.26f),
-            )
-        },
-        onDrawSurface = {},
-    ).drawWithContent {
-        // This lives in drawWithContent rather than in `drawBackdrop`'s onDrawSurface because that
-        // callback is not composited above a layer backdrop in 0.0.1-alpha02: the surface kept its
-        // rim, its lens and its blur while every tint, frost and scrim it was given silently went
-        // missing, which is exactly why panes looked like clear windows over pale artwork.
-        drawGlassFill(surfaceTint, frost, scrim)
-        drawContent()
-    }
+    // The draw node records its own layer with the optical chain, and callers recompose often
+    // (focus, luminance, selection state). Rebuild the modifier only when an optical input
+    // actually changes; fresh lambdas on every recomposition would re-record every pane.
+    val sampled =
+        remember(backdrop, shape, surfaceTint, frost, scrim, elevation, specular) {
+            Modifier
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { shape },
+                    effects = {
+                        // Order matters. Vibrancy before the blur: applied after it just
+                        // over-saturates the smear instead of the colours it came from.
+                        vibrancy()
+                        // One small blur for the whole app, the same 2dp (panelBlur) the capsules
+                        // use, so the artwork stays crisp enough for the lens to visibly bend it.
+                        blur(GlassTokens.panelBlur.toPx())
+                        // The same lens the bar and the selection pill use (clearLens): size-aware,
+                        // with depth pull and chromatic dispersion.
+                        clearLens(
+                            GlassTokens.refractionHeight.toPx(),
+                            GlassTokens.refractionAmount.toPx(),
+                        )
+                    },
+                    highlight = { specular.copy(alpha = GlassTokens.SPECULAR_ALPHA) },
+                    shadow = {
+                        Shadow(
+                            radius = elevation,
+                            offset = DpOffset(0.dp, elevation / 5),
+                            color = Color.Black.copy(alpha = 0.26f),
+                        )
+                    },
+                    onDrawSurface = {},
+                ).drawWithContent {
+                    // This lives in drawWithContent rather than in `drawBackdrop`'s onDrawSurface
+                    // because that callback is not composited above a layer backdrop in
+                    // 0.0.1-alpha02: the surface kept its rim, its lens and its blur while every
+                    // tint, frost and scrim it was given silently went missing, which is exactly
+                    // why panes looked like clear windows over pale artwork.
+                    drawGlassFill(surfaceTint, frost, scrim)
+                    drawContent()
+                }
+        }
+    return then(sampled)
 }
 
 /**
@@ -648,6 +659,77 @@ fun Modifier.glassPlayerDeck(
     )
 
 /**
+ * The wash palette's crossfade, sampled from the shared clock instead of a per-frame
+ * `animateColorAsState`.
+ *
+ * A focus change retargets three colours; each is interpolated over 1250ms with
+ * [FastOutSlowInEasing]. Because the transition is evaluated inside the wash's draw lambda from
+ * [BackdropFrameClock.elapsedNanos], palette changes advance at the same ~24fps tick as the drift
+ * instead of re-recording the backdrop layer at display rate for 1.25s after every D-pad move.
+ * Retargeting mid-flight starts from the colour that is currently displayed, so nothing snaps.
+ */
+private class GlassWashPalette {
+    private var fromPrimary = Color.Transparent
+    private var fromSecondary = Color.Transparent
+    private var fromTertiary = Color.Transparent
+    private var targetPrimary = Color.Transparent
+    private var targetSecondary = Color.Transparent
+    private var targetTertiary = Color.Transparent
+    private var startedAtMs = 0.0
+    private var hasPalette = false
+
+    var currentPrimary = Color.Transparent
+        private set
+    var currentSecondary = Color.Transparent
+        private set
+    var currentTertiary = Color.Transparent
+        private set
+
+    fun update(
+        elapsedMs: Double,
+        reduced: Boolean,
+        primary: Color,
+        secondary: Color,
+        tertiary: Color,
+    ) {
+        if (!hasPalette) {
+            hasPalette = true
+            fromPrimary = primary
+            fromSecondary = secondary
+            fromTertiary = tertiary
+            targetPrimary = primary
+            targetSecondary = secondary
+            targetTertiary = tertiary
+            currentPrimary = primary
+            currentSecondary = secondary
+            currentTertiary = tertiary
+            startedAtMs = elapsedMs
+            return
+        }
+        if (targetPrimary != primary || targetSecondary != secondary || targetTertiary != tertiary) {
+            fromPrimary = currentPrimary
+            fromSecondary = currentSecondary
+            fromTertiary = currentTertiary
+            targetPrimary = primary
+            targetSecondary = secondary
+            targetTertiary = tertiary
+            startedAtMs = elapsedMs
+        }
+        if (reduced) {
+            currentPrimary = targetPrimary
+            currentSecondary = targetSecondary
+            currentTertiary = targetTertiary
+            return
+        }
+        val progress = ((elapsedMs - startedAtMs) / 1250.0).coerceIn(0.0, 1.0).toFloat()
+        val eased = FastOutSlowInEasing.transform(progress)
+        currentPrimary = lerp(fromPrimary, targetPrimary, eased)
+        currentSecondary = lerp(fromSecondary, targetSecondary, eased)
+        currentTertiary = lerp(fromTertiary, targetTertiary, eased)
+    }
+}
+
+/**
  * Paints the focused item's palette over the backdrop.
  *
  * Glass needs something to refract. Stock Wholphin keeps the artwork in the top-right corner and
@@ -663,34 +745,30 @@ fun GlassBackdropWash(
     tertiary: Color,
     modifier: Modifier = Modifier,
 ) {
-    val animatedPrimary by animateColorAsState(primary, animationSpec = tween(1250), label = "glass_wash_primary")
-    val animatedSecondary by animateColorAsState(secondary, animationSpec = tween(1250), label = "glass_wash_secondary")
-    val animatedTertiary by animateColorAsState(tertiary, animationSpec = tween(1250), label = "glass_wash_tertiary")
     val reduced = LocalReduceMotion.current
-    val drift = rememberGlassWanderDrift(active = !reduced)
-    val phaseB: State<Float>?
-    if (!reduced) {
-        val transition = rememberInfiniteTransition(label = "glassBackdropWash")
-        phaseB =
-            transition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec =
-                    infiniteRepeatable(
-                        animation = tween(durationMillis = 15000, easing = FastOutSlowInEasing),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                label = "washB",
-            )
-    } else {
-        phaseB = null
-    }
+    // The shell provides one paced clock that the ambient scene shares. Outside the shell (or in
+    // a preview) the wash keeps its own clock; reduced motion holds the field at rest instead.
+    val providedClock = LocalBackdropClock.current
+    val fallbackClock = rememberBackdropFrameClock(active = providedClock == null && !reduced)
+    val clock = if (reduced) null else providedClock ?: fallbackClock
+    val drift = remember { GlassWanderDrift() }
+    val palette = remember { GlassWashPalette() }
     Box(
         modifier =
             modifier.fillMaxSize().drawBehind {
-                val dx = drift.x
-                val dy = drift.y
-                val b = phaseB?.value ?: 0.5f
+                // Sampling inside the draw lambda keeps the wash off the composition and the
+                // clock state read is what invalidates this draw, once per paced tick. Elapsed
+                // time comes from the clock's accumulated nanoseconds (relative to when it became
+                // active), not wall-clock uptime, so precision does not decay over long sessions.
+                val elapsedMs = if (reduced) 0.0 else (clock?.elapsedNanos ?: 0L) / 1_000_000.0
+                palette.update(elapsedMs, reduced, primary, secondary, tertiary)
+                val primaryColor = palette.currentPrimary
+                val secondaryColor = palette.currentSecondary
+                val tertiaryColor = palette.currentTertiary
+                val sample = if (reduced) GlassDriftSample.Zero else drift.sample(elapsedMs)
+                val dx = sample.x
+                val dy = sample.y
+                val b = if (reduced) 0.5f else glassWashSweep(elapsedMs)
                 // The colour pools wander the whole frame on ArchiveTune's BlurWanderDrift
                 // pattern (random target, raised-cosine glide, random rotation), so the glass
                 // always has fresh moving light to bend even when the focused artwork is still.
@@ -701,7 +779,7 @@ fun GlassBackdropWash(
                     )
                 drawRect(
                     Brush.radialGradient(
-                        colors = listOf(animatedSecondary.copy(alpha = 0.24f), Color.Transparent),
+                        colors = listOf(secondaryColor.copy(alpha = 0.24f), Color.Transparent),
                         center = secondaryCenter,
                         radius = size.width * 0.82f,
                     ),
@@ -713,7 +791,7 @@ fun GlassBackdropWash(
                     )
                 drawRect(
                     Brush.radialGradient(
-                        colors = listOf(animatedPrimary.copy(alpha = 0.22f), Color.Transparent),
+                        colors = listOf(primaryColor.copy(alpha = 0.22f), Color.Transparent),
                         center = primaryCenter,
                         radius = size.width * 0.84f,
                     ),
@@ -725,14 +803,14 @@ fun GlassBackdropWash(
                     )
                 drawRect(
                     Brush.radialGradient(
-                        colors = listOf(animatedTertiary.copy(alpha = 0.17f), Color.Transparent),
+                        colors = listOf(tertiaryColor.copy(alpha = 0.17f), Color.Transparent),
                         center = tertiaryCenter,
                         radius = size.width * 0.64f,
                     ),
                 )
                 // Two soft specular bands cross the frame: one follows the slow sweep phase,
                 // the other turns with the drift rotation so the highlight never repeats.
-                rotate(degrees = -18f + 0.35f * drift.rotation) {
+                rotate(degrees = -18f + 0.35f * sample.rotation) {
                     val bandWidth = size.width * 0.28f
                     val x = -size.width * 0.35f + b * size.width * 1.6f
                     drawRect(
@@ -749,7 +827,7 @@ fun GlassBackdropWash(
                         blendMode = BlendMode.Plus,
                     )
                 }
-                rotate(degrees = 140f - 0.3f * drift.rotation) {
+                rotate(degrees = 140f - 0.3f * sample.rotation) {
                     val bandWidth = size.width * 0.22f
                     val x = size.width * 0.2f + (0.5f - 0.5f * dy) * size.width * 1.2f
                     drawRect(

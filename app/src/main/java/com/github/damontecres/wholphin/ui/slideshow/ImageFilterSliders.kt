@@ -34,7 +34,10 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.VideoFilter
 import com.github.damontecres.wholphin.ui.components.SliderBar
 import com.github.damontecres.wholphin.ui.components.SliderColors
+import com.github.damontecres.wholphin.ui.components.glassDialogSurface
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
@@ -172,24 +175,21 @@ fun ImageFilterSliders(
                     modifier = Modifier,
                 ) {
                     if (showSaveButton) {
-                        Button(
+                        FilterDialogButton(
+                            text = stringResource(R.string.save),
                             onClick = onClickSave,
-                        ) {
-                            Text(text = stringResource(R.string.save))
-                        }
+                        )
                     }
                     if (showSaveGalleryButton) {
-                        Button(
+                        FilterDialogButton(
+                            text = stringResource(R.string.save_for_album),
                             onClick = onClickSaveGallery,
-                        ) {
-                            Text(text = stringResource(R.string.save_for_album))
-                        }
+                        )
                     }
-                    Button(
+                    FilterDialogButton(
+                        text = stringResource(R.string.reset),
                         onClick = { onChange(VideoFilter()) },
-                    ) {
-                        Text(text = stringResource(R.string.reset))
-                    }
+                    )
                 }
             }
         }
@@ -240,6 +240,29 @@ fun SliderBarRow(
     }
 }
 
+/**
+ * The filter dialog's action. On glass it is the same smoked capsule every other glass dialog
+ * uses; classic and Expressive keep the TV Material button.
+ */
+@Composable
+private fun FilterDialogButton(
+    text: String,
+    onClick: () -> Unit,
+) {
+    if (LocalLiquidGlass.current) {
+        com.github.damontecres.wholphin.ui.components.Button(
+            onClick = onClick,
+            glassFilled = true,
+        ) {
+            Text(text = text)
+        }
+    } else {
+        Button(onClick = onClick) {
+            Text(text = text)
+        }
+    }
+}
+
 @Composable
 fun ImageFilterDialog(
     filter: VideoFilter,
@@ -261,17 +284,34 @@ fun ImageFilterDialog(
             window.setDimAmount(0f)
         }
 
-        val expressive = LocalMaterialExpressive.current
-        val panelShape = if (expressive) ExpressiveTokens.panelShape else RectangleShape
+        val glass = LocalLiquidGlass.current
+        val expressive = LocalMaterialExpressive.current && !glass
+        val panelShape =
+            when {
+                glass -> GlassTokens.panelShape
+                expressive -> ExpressiveTokens.panelShape
+                else -> RectangleShape
+            }
         Box(
             modifier =
                 modifier
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
                     .wrapContentSize()
                     .padding(8.dp)
-                    .clip(panelShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .4f), panelShape)
-                    .fillMaxWidth(.4f),
+                    .then(
+                        if (glass) {
+                            // A dialog window over the slideshow: smoked fallback glass, the same
+                            // pane as every other popup in the app.
+                            Modifier.glassDialogSurface(shape = panelShape)
+                        } else {
+                            Modifier
+                                .clip(panelShape)
+                                .background(
+                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .4f),
+                                    panelShape,
+                                )
+                        },
+                    ).fillMaxWidth(.4f),
         ) {
             ImageFilterSliders(
                 filter = filter,

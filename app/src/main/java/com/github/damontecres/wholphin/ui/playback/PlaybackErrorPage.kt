@@ -30,8 +30,13 @@ import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.ErrorViewModel
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+import com.github.damontecres.wholphin.ui.theme.glassEnter
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
 
@@ -53,8 +58,14 @@ fun PlaybackErrorPage(
 ) {
     val transcodingHint = stringResource(R.string.transcoding_disabled_error)
     val canTranscode = onPlayWithTranscoding != null && error.message == transcodingHint
-    val expressive = LocalMaterialExpressive.current
-    val panelShape = if (expressive) ExpressiveTokens.panelShape else RectangleShape
+    val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current && !glass
+    val panelShape =
+        when {
+            glass -> GlassTokens.panelShape
+            expressive -> ExpressiveTokens.panelShape
+            else -> RectangleShape
+        }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(canTranscode) {
         focusRequester.tryRequestFocus()
@@ -71,28 +82,45 @@ fun PlaybackErrorPage(
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier =
                 Modifier
-                    .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
-                    .widthIn(max = 760.dp)
+                    .then(
+                        when {
+                            glass -> Modifier.glassEnter(fromScale = 0.94f)
+                            expressive -> Modifier.expressiveEnter(fromScale = 0.92f)
+                            else -> Modifier
+                        },
+                    ).widthIn(max = 760.dp)
                     .fillMaxWidth(0.74f)
                     .then(
-                        if (expressive) {
-                            Modifier
-                                .clip(panelShape)
-                                .background(Color.Black.copy(alpha = 0.42f), panelShape)
-                        } else {
-                            Modifier
+                        when {
+                            // Over the player there is no Compose backdrop to sample, so the
+                            // error card is the same smoked fallback a dialog uses — rounded, lit
+                            // by the shared rim and lifted like every other pane over video.
+                            glass ->
+                                Modifier.glassSurface(
+                                    shape = panelShape,
+                                    backdrop = null,
+                                    tint = GlassTokens.dialogTint,
+                                    frost = GlassTokens.DIALOG_FROST,
+                                    elevation = GlassTokens.dialogElevation,
+                                    scrim = 0.35f,
+                                )
+                            expressive ->
+                                Modifier
+                                    .clip(panelShape)
+                                    .background(Color.Black.copy(alpha = 0.42f), panelShape)
+                            else -> Modifier
                         },
                     ).padding(horizontal = 32.dp, vertical = 28.dp),
         ) {
             Text(
                 text = stringResource(R.string.playback_error_title),
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (glass) GlassType.pageTitle else MaterialTheme.typography.headlineMedium,
                 color = Color.White,
             )
             error.message?.let { message ->
                 Text(
                     text = message,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (glass) GlassType.subtitle else MaterialTheme.typography.titleLarge,
                     color = Color.White.copy(alpha = 0.92f),
                 )
             }
@@ -118,7 +146,7 @@ fun PlaybackErrorPage(
             }
             Text(
                 text = stringResource(R.string.playback_error_back_hint),
-                style = MaterialTheme.typography.bodyMedium,
+                style = if (glass) GlassType.meta else MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.62f),
             )
         }

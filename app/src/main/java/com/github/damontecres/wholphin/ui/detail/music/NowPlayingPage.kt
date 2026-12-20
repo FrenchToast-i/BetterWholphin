@@ -58,6 +58,7 @@ import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.preferences.BackdropStyle
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.BasicDialog
+import com.github.damontecres.wholphin.ui.components.Button as WholphinButton
 import com.github.damontecres.wholphin.ui.components.ContextMenu
 import com.github.damontecres.wholphin.ui.components.ContextMenuDialog
 import com.github.damontecres.wholphin.ui.components.LoadingPage
@@ -71,6 +72,7 @@ import com.github.damontecres.wholphin.ui.playback.overlay.BottomDialogItem
 import com.github.damontecres.wholphin.ui.theme.ChristmasLights
 import com.github.damontecres.wholphin.ui.theme.ChristmasMode
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.ui.theme.Snowfall
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -473,10 +475,19 @@ private fun NowPlayingBody(
 /** The one key that opens the queue: a capsule, so it reads as a door and not as a control. */
 @Composable
 private fun DeckKey(onClick: () -> Unit) {
-    androidx.tv.material3.Button(
-        onClick = onClick,
-    ) {
-        Text(text = stringResource(R.string.queue))
+    if (LocalLiquidGlass.current) {
+        WholphinButton(
+            onClick = onClick,
+            glassFilled = true,
+        ) {
+            Text(text = stringResource(R.string.queue))
+        }
+    } else {
+        Button(
+            onClick = onClick,
+        ) {
+            Text(text = stringResource(R.string.queue))
+        }
     }
 }
 
@@ -532,13 +543,23 @@ private fun RecordAudioRationaleDialog(
                 text = stringResource(R.string.visualizer_rationale),
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Button(
-                onClick = onClick,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
-                Text(
-                    text = stringResource(R.string.continue_string),
-                )
+            if (LocalLiquidGlass.current) {
+                WholphinButton(
+                    onClick = onClick,
+                    glassFilled = true,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Text(text = stringResource(R.string.continue_string))
+                }
+            } else {
+                Button(
+                    onClick = onClick,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Text(
+                        text = stringResource(R.string.continue_string),
+                    )
+                }
             }
         }
     }

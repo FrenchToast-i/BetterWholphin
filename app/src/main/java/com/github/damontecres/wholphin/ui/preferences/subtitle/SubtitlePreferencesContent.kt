@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -48,9 +50,14 @@ import com.github.damontecres.wholphin.ui.preferences.ComposablePreference
 import com.github.damontecres.wholphin.ui.preferences.PreferenceGroup
 import com.github.damontecres.wholphin.ui.preferences.PreferenceValidation
 import com.github.damontecres.wholphin.ui.preferences.PreferencesViewModel
+import com.github.damontecres.wholphin.ui.preferences.glassPreferenceRow
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.launch
@@ -79,7 +86,8 @@ fun SubtitlePreferencesContent(
         visible = true
     }
 
-    val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current && !glass
     AnimatedVisibility(
         visible = visible,
         enter =
@@ -102,51 +110,77 @@ fun SubtitlePreferencesContent(
             focusRequester.tryRequestFocus()
         }
         Column(
-            modifier = Modifier.background(MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)),
+            modifier =
+                if (glass) {
+                    // The subtitle style page keeps the glass shell, so its settings column is a
+                    // panel of the same material as the settings sheet instead of an opaque slab.
+                    Modifier.glassSurface(
+                        shape = RoundedCornerShape(GlassTokens.panelRadius),
+                        scrim = 1f,
+                    )
+                } else {
+                    Modifier.background(MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp))
+                },
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = if (expressive) TextAlign.Start else TextAlign.Center,
+                style =
+                    when {
+                        glass -> GlassType.sectionTitle
+                        else -> MaterialTheme.typography.headlineSmall
+                    },
+                color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
+                textAlign = if (glass || expressive) TextAlign.Start else TextAlign.Center,
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .padding(
-                            start = if (expressive) 16.dp else 0.dp,
-                            top = if (expressive) 14.dp else 8.dp,
-                            bottom = if (expressive) 8.dp else 8.dp,
+                            start = if (glass) GlassTokens.rowInset else if (expressive) 16.dp else 0.dp,
+                            top = if (glass) 22.dp else if (expressive) 14.dp else 8.dp,
+                            bottom = if (glass) 10.dp else 8.dp,
                         ),
             )
             LazyColumn(
                 state = state,
                 horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(0.dp),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding =
+                    PaddingValues(
+                        start = if (glass) 8.dp else 16.dp,
+                        end = if (glass) 8.dp else 16.dp,
+                        top = if (glass) 4.dp else 16.dp,
+                        bottom = 16.dp,
+                    ),
             ) {
                 prefList.forEachIndexed { groupIndex, group ->
                     item {
                         Text(
-                            text = stringResource(group.title),
-                            style =
-                                if (expressive) {
-                                    MaterialTheme.typography.titleLarge
+                            text =
+                                if (glass) {
+                                    stringResource(group.title).uppercase()
                                 } else {
-                                    MaterialTheme.typography.titleMedium
+                                    stringResource(group.title)
+                                },
+                            style =
+                                when {
+                                    glass -> GlassType.sectionLabel
+                                    expressive -> MaterialTheme.typography.titleLarge
+                                    else -> MaterialTheme.typography.titleMedium
                                 },
                             color =
-                                if (expressive) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
+                                when {
+                                    glass -> Color.White.copy(alpha = 0.72f)
+                                    expressive -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurface
                                 },
                             textAlign = TextAlign.Start,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(
-                                        top = if (expressive) 20.dp else 8.dp,
-                                        bottom = if (expressive) 8.dp else 4.dp,
+                                        start = if (glass) GlassTokens.rowInset else 0.dp,
+                                        top = if (glass) 22.dp else if (expressive) 20.dp else 8.dp,
+                                        bottom = if (glass) 6.dp else if (expressive) 8.dp else 4.dp,
                                     ),
                         )
                     }
@@ -178,6 +212,7 @@ fun SubtitlePreferencesContent(
                             }
                             val focusModifier =
                                 Modifier
+                                    .glassPreferenceRow(first = isFirst, last = isLast)
                                     .ifElse(
                                         groupIndex == focusedIndex.first && prefIndex == focusedIndex.second,
                                         Modifier.focusRequester(focusRequester),

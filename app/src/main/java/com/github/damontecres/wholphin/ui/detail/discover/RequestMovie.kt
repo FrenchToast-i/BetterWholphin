@@ -21,7 +21,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -29,6 +28,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.MovieDetails
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.BasicDialog
+import com.github.damontecres.wholphin.ui.components.DialogActionButton
 import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
 import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
 import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
@@ -205,15 +205,12 @@ private fun RequestMovieWithOptions(
                             onClick = { is4k = !is4k },
                         )
                     }
-                    Button(
+                    DialogActionButton(
+                        text = stringResource(R.string.submit),
                         onClick = {
                             onSubmit.invoke(MovieRequest(data, movie.id, is4k, profile?.id, folder?.path))
                         },
-                    ) {
-                        Text(
-                            text = stringResource(R.string.submit),
-                        )
-                    }
+                    )
                 }
             }
 

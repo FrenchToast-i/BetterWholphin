@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
@@ -45,6 +44,7 @@ import com.github.damontecres.wholphin.ui.cards.AvailableIndicator
 import com.github.damontecres.wholphin.ui.cards.PartiallyAvailableIndicator
 import com.github.damontecres.wholphin.ui.cards.PendingIndicator
 import com.github.damontecres.wholphin.ui.components.BasicDialog
+import com.github.damontecres.wholphin.ui.components.DialogActionButton
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
@@ -176,14 +176,11 @@ fun RequestSeasons(
                             onClick = { is4k = !is4k },
                         )
                     }
-                    Button(
+                    DialogActionButton(
+                        text = stringResource(R.string.submit),
                         onClick = ::submit,
                         enabled = selectedSeasons.isNotEmpty(),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.submit),
-                        )
-                    }
+                    )
                 }
             }
             if (profiles.isNotEmpty()) {
@@ -257,14 +254,11 @@ fun RequestSeasons(
                                 .fillMaxWidth()
                                 .padding(vertical = 8.dp),
                     ) {
-                        Button(
+                        DialogActionButton(
+                            text = stringResource(R.string.submit),
                             onClick = ::submit,
                             enabled = selectedSeasons.isNotEmpty(),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.submit),
-                            )
-                        }
+                        )
                     }
                 }
             }

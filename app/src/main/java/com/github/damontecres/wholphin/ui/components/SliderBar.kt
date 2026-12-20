@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.ui.handleDPadKeyEvents
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
@@ -163,6 +164,8 @@ data class SliderColors(
  */
 @Composable
 fun sliderActiveColor(focused: Boolean): Color {
+    // Glass is monochrome: the filled track is the same white the seek bar and progress rules use.
+    if (LocalLiquidGlass.current) return Color.White
     val theme = LocalTheme.current
     return when (theme) {
         AppThemeColors.UNRECOGNIZED,
@@ -200,6 +203,10 @@ fun sliderActiveColor(focused: Boolean): Color {
  */
 @Composable
 fun sliderInactiveColor(focused: Boolean): Color {
+    // An unfilled glass track is a quiet white rule, not a lavender container from the old theme.
+    if (LocalLiquidGlass.current) {
+        return Color.White.copy(alpha = if (focused) 0.30f else 0.22f)
+    }
     val theme = LocalTheme.current
     return when (theme) {
         AppThemeColors.UNRECOGNIZED,

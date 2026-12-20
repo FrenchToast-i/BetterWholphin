@@ -49,12 +49,17 @@ import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlassBackdrop
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.GlassSprings
 import com.github.damontecres.wholphin.ui.theme.GlassTiming
+import com.github.damontecres.wholphin.ui.theme.LocalBackdropClock
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
+import com.github.damontecres.wholphin.ui.theme.backdropInputGate
+import com.github.damontecres.wholphin.ui.theme.rememberBackdropFrameClock
+import com.github.damontecres.wholphin.ui.theme.rememberBackdropInteractionGate
 import com.kashif_e.backdrop.backdrops.layerBackdrop
 import com.kashif_e.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The preferences of the current user, provided above the navigation host.
@@ -116,11 +121,29 @@ fun ApplicationContent(
     val reduceMotion = LocalReduceMotion.current
     // A single captured layer that every glass surface samples from
     val glassBackdrop = if (liquidGlass) rememberLayerBackdrop() else null
+    // The moving field behind glass (ambient scene, artwork wash and backdrop crossfade) forces
+    // every glass pane to re-run its blur and lens on each tick of the captured layer. One shared
+    // clock paces it while the shell is visible, and stops it when motion is reduced, while a
+    // full-screen title plays (the player never samples the app backdrop), and during a burst of
+    // remote input (the live wallpaper steps aside until the viewer has been quiet for a moment,
+    // so its slow light never competes with the frame the viewer is waiting for).
+    val topDestination = navigationManager.backStack.lastOrNull()
+    val inputGate = rememberBackdropInteractionGate()
+    val backdropClock =
+        rememberBackdropFrameClock(
+            active = {
+                liquidGlass &&
+                    !reduceMotion &&
+                    !inputGate.recentlyActive &&
+                    topDestination !is Destination.Playback &&
+                    topDestination !is Destination.Slideshow
+            },
+        )
     // The palette drives both the wash over the artwork and how much smoke a copy pane needs:
     // a pale frame cannot hold white labels through clear glass.
     val backdrop by viewModel.backdropService.backdropFlow.collectAsStateWithLifecycle()
     Box(
-        modifier = modifier,
+        modifier = modifier.backdropInputGate(inputGate),
     ) {
         // The backdrop is left exactly as the user configured it, including the dynamic colour
         // wash derived from the focused item's artwork. Glass mode changes the material over the
@@ -138,23 +161,29 @@ fun ApplicationContent(
                         },
                     ),
         ) {
-            Backdrop(
-                drawerIsOpen = !liquidGlass && drawerState.isOpen,
-                backdropStyle = backdropStyle,
-                enableTopScrim = enableTopScrim,
-                viewModel = viewModel,
-                // The artwork still follows the focused item, but glass mode bleeds it across the
-                // frame so every pane has something to refract.
-                fullBleed = liquidGlass,
-            )
-            if (liquidGlass) {
-                // The stock dynamic-colour backdrop, layered on top of the artwork: the frame
-                // keeps taking its palette from whatever is focused.
-                GlassBackdropWash(
-                    primary = backdrop.primaryColor.orEmpty(),
-                    secondary = backdrop.secondaryColor.orEmpty(),
-                    tertiary = backdrop.tertiaryColor.orEmpty(),
+            CompositionLocalProvider(LocalBackdropClock provides if (liquidGlass) backdropClock else null) {
+                Backdrop(
+                    drawerIsOpen = !liquidGlass && drawerState.isOpen,
+                    backdropStyle = backdropStyle,
+                    enableTopScrim = enableTopScrim,
+                    viewModel = viewModel,
+                    // The artwork still follows the focused item, but glass mode bleeds it across
+                    // the frame so every pane has something to refract.
+                    fullBleed = liquidGlass,
+                    // A shorter dissolve in glass mode: each crossfade frame re-records the
+                    // sampled backdrop layer, so a long fade keeps every pane busy while the
+                    // viewer moves across a shelf.
+                    crossfadeDuration = if (liquidGlass) 400.milliseconds else 800.milliseconds,
                 )
+                if (liquidGlass) {
+                    // The stock dynamic-colour backdrop, layered on top of the artwork: the frame
+                    // keeps taking its palette from whatever is focused.
+                    GlassBackdropWash(
+                        primary = backdrop.primaryColor.orEmpty(),
+                        secondary = backdrop.secondaryColor.orEmpty(),
+                        tertiary = backdrop.tertiaryColor.orEmpty(),
+                    )
+                }
             }
         }
         val navDrawerListState = rememberLazyListState()
@@ -164,6 +193,7 @@ fun ApplicationContent(
             LocalLiquidGlassBackdrop provides glassBackdrop,
             LocalBackdropLight provides backdrop.isPale,
             LocalBackdropLuminance provides backdrop.luminance,
+            LocalBackdropClock provides if (liquidGlass) backdropClock else null,
         ) {
             NavDisplay(
                 backStack = navigationManager.backStack,
@@ -205,7 +235,7 @@ fun ApplicationContent(
                         // their shell so navigation stays one press away from every page.
                         // Expressive also keeps the Spine on the settings subpages Settings links to.
                         val keepRail =
-                            (glass && key is Destination.Settings) ||
+                            (glass && (key is Destination.Settings || key is Destination.SubtitleSettings)) ||
                                 (
                                     expressive &&
                                         (

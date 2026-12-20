@@ -33,6 +33,10 @@ a setting it never opens.
 
 ## Liquid Glass mode
 
+- **The full design-language manifest is [`docs/liquid-glass.md`](docs/liquid-glass.md).** Read it
+  before adding or changing any glass surface, component, motion, backdrop effect, or
+  performance behaviour; it is the primary reference for future agents. The bullets below are the
+  condensed operating notes.
 - Preference is `InterfacePreferences.liquid_glass` (proto field 16), surfaced as
   `AppPreference.LiquidGlass` in the Interface group and read anywhere via `LocalLiquidGlass`.
 - The material library is KMPLiquidGlass, published as `io.github.kashif-mehmood-km:backdrop`
@@ -310,10 +314,15 @@ a setting it never opens.
   on `LocalLiquidGlass`; hand-rolled `Dialog`s (the view-options popups, the programme card, the
   playlist picker) call `Modifier.glassDialogSurface(...)` and wrap their content in the same
   provider rather than painting their own elevation background.
-- The Live TV guide is one pane of glass behind the whole grid (`TvGuideGridContent`), not a pane
-  per cell: a schedule is dense, and 200 glass tiles would both cost a blur pass each and look
-  like confetti. Cells thin to white-alpha fills, the channel column loses its opaque backdrop,
-  and the timeline keeps its gaps as part of the sheet.
+- The Live TV listing is a **contrast-first carve-out**, not a glass pane: the page is black and
+  full-bleed with a compact 38dp glass bar (`miniBar`, `compactTop = 56dp`), `GuideInfoHeader` is a
+  plain-black masthead, and the dense `TvGuideGrid(dense = true)` resolves to the flat `GuideEpg`
+  EPG branch even in glass. The non-dense guide's material is `GuideSlate` (`GuideBoard.kt`): a
+  near-opaque cool-black board with an opaque header band and channel column, white-alpha cells,
+  and a white-fill/black-ink focused cell. A schedule is a spreadsheet of small white type, so
+  contrast is the feature; 200 glass tiles would both cost a blur pass each and look like
+  confetti. The glass stays on the bar, tab strip, and every guide dialog/menu. See
+  `docs/liquid-glass.md` §19.1.
 - Per-account discovery: `AccountPreferences` carries `tmdbApiKey` and `seerrEnabled` as well as
   `liquidGlass`. Seerr's *credentials* were already per Jellyfin user (`SeerrUser.jellyfinUserRowId`,
   restored by `UserSwitchListener`); `seerrEnabled` is the separate question of whether that
@@ -332,6 +341,25 @@ a setting it never opens.
   sheet's own title stays at the top, which is the orientation the list actually needs.
 - On the TV emulator the home backdrop artwork can take ~20s to appear after a cold start; glass
   looks art-less and washed out until Coil/Jellyfin deliver it. Not a layout bug.
+- **Performance (full contract in `docs/liquid-glass.md` §14):** continuous motion behind glass
+  or in the sampled page samples the shared ~24fps `BackdropFrameClock` (`LocalBackdropClock`,
+  `rememberBackdropFrameClock`, whose only state is accumulated `elapsedNanos`) in draw lambdas —
+  ambient, wash, `LivePulseDot`, `Snowfall`, `ChristmasLights` (glass branches only) and the
+  focused-label scroll (`glassMarquee`, selected by `enableMarquee`, which draws the primary and
+  wrapped copies like stock; stock `basicMarquee` runs three display-rate passes, about 15–20s of
+  60fps page-layer and bar re-rendering per long-title focus move). Rare state changes and
+  non-glass paths are not on this clock. Do not add `rememberInfiniteTransition`, `basicMarquee`
+  or vsync loops in glass; classic and Expressive keep their own.
+- The shell and setup attach `BackdropInteractionGate` (`Modifier.backdropInputGate`, 900ms hold
+  after the last key-down); while hot the clock stops, so the live wallpaper, live effects and
+  marquee hold still during navigation. Pass the clock's active condition as a lambda: it is
+  sampled with `snapshotFlow`/`rememberUpdatedState`/`collectLatest`, so pausing does not
+  recompose the shell. Ambient and live effects sample accumulated `clock.elapsedNanos`, so a
+  pause resumes the same pose instead of jumping.
+- Emulator baseline (Dec 2026, debug build, `-gpu host`): Home idle went from ~60fps / 40.4ms p50
+  to ~20fps / 18.0ms p50 once the live dot rode the clock; the long-title marquee went from
+  ~15–20s of 60fps to ~20–22fps at 18.0ms; the setup ambient paused during a 3-key burst (11
+  frames). The TV itself was not measured; method and numbers are in §14.4.
 
 ## Session continuity
 
@@ -947,7 +975,7 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
   image to debounce colour work again.
 - A focused item with no landscape art (a live channel, a person) **keeps the previous artwork**
   instead of clearing the frame. `submit(itemId, null)` is a no-op.
-- `Backdrop()` falls back to `WholphinAmbientBackground` (`ui/theme/AmbientBackdrop.kt`) when no artwork is focused. Each of the nine themes gets its own scene and palette (NEBULA, TIDES, AURORA, SUNSET, ELECTRIC, PRISM, RUBY, BRONZE, FESTIVE): moving glows, ribbons/curtains/beams, glass orbs, specks and a light sweep on one `Canvas`, with edges and colour changes for clear glass to refract. One `rememberInfiniteTransition` clock read in the draw lambda animates it; reduced motion draws the same scene still. Setup (`MainContent`) shows the same field behind the server and user pickers in every mode, recorded into the setup backdrop only when glass is on. `BACKDROP_NONE` still draws nothing. `AmbientBackdropTest` guards a distinct complete scene per theme; `AmbientBackdropShotTest` writes a 3×3 contact sheet to `/tmp/ambient_themes.png`.
+- `Backdrop()` falls back to `WholphinAmbientBackground` (`ui/theme/AmbientBackdrop.kt`) when no artwork is focused. Each of the nine themes gets its own scene and palette (NEBULA, TIDES, AURORA, SUNSET, ELECTRIC, PRISM, RUBY, BRONZE, FESTIVE): moving glows, ribbons/curtains/beams, glass orbs, specks and a light sweep on one `Canvas`, with edges and colour changes for clear glass to refract. In glass it is driven by the shared `LocalBackdropClock` and samples accumulated `elapsedNanos` (so an input pause holds the pose and resumes without a jump); with glass off it keeps its own `rememberInfiniteTransition`/fallback clock read in the draw lambda; setup (`MainContent`) shows the same field behind server and user pickers, recorded into the setup backdrop only when glass is on. Reduced motion draws the same scene still. `BACKDROP_NONE` still draws nothing. `AmbientBackdropTest` guards a distinct complete scene per theme; `AmbientBackdropShotTest` writes a 3×3 contact sheet to `/tmp/ambient_themes.png`.
 - The palette guard is `itemId`, so a stale extraction cannot repaint a newer item's colours.
 
 ## Live TV order and search

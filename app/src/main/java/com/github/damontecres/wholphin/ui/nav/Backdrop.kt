@@ -85,8 +85,15 @@ fun Backdrop(
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val baseBackgroundColor = MaterialTheme.colorScheme.background
+    // The dynamic colour wash is a full-screen animated gradient. When a full-bleed image or the
+    // ambient scene is about to paint an opaque frame over it, the wash is completely hidden, so
+    // do not compose it or animate its colours. It still shows behind the corner-artwork layout
+    // and under BACKDROP_NONE (where nothing covers it).
+    val coveredByArtwork =
+        backdropStyle != BackdropStyle.BACKDROP_NONE && (fullBleed || backdrop.imageUrl == null)
     if (backdrop.hasColors &&
-        (backdropStyle == BackdropStyle.BACKDROP_DYNAMIC_COLOR || backdropStyle == BackdropStyle.UNRECOGNIZED)
+        (backdropStyle == BackdropStyle.BACKDROP_DYNAMIC_COLOR || backdropStyle == BackdropStyle.UNRECOGNIZED) &&
+        !coveredByArtwork
     ) {
         val expressive = LocalMaterialExpressive.current
         val washSpec =
@@ -198,8 +205,17 @@ fun Backdrop(
                                     .fillMaxHeight(.7f)
                                     .fillMaxWidth(.7f)
                             },
-                        ).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                        .drawWithContent {
+                        ).then(
+                            if (fullBleed) {
+                                // Full-bleed artwork draws plain scrims over the image; it does
+                                // not blend with DstIn, so no offscreen buffer is needed.
+                                Modifier
+                            } else {
+                                // The corner-artwork layout fades its edges with BlendMode.DstIn,
+                                // which needs its own layer.
+                                Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                            },
+                        ).drawWithContent {
                             if (fullBleed) {
                                 // Full-frame artwork: glass can only refract what is actually
                                 // behind it, and a corner thumbnail leaves most panes sampling

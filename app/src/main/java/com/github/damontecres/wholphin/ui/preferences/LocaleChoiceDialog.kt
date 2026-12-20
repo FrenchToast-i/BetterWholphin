@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.preferences
 import android.content.Context
 import android.content.res.XmlResourceParser
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -22,10 +24,16 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogPopupContent
+import com.github.damontecres.wholphin.ui.components.glassDialogSurface
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.SelectedLeadingContent
 import com.github.damontecres.wholphin.ui.launchDefault
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -181,12 +189,30 @@ fun LocaleChoiceDialog(
                             )
                         }
                     }
+                val glass = LocalLiquidGlass.current
+                val expressive = LocalMaterialExpressive.current && !glass
                 DialogPopupContent(
                     title = stringResource(R.string.user_interface_language),
                     dialogItems = dialogItems,
                     waiting = false,
                     onDismissRequest = onDismissRequest,
-                    modifier = Modifier.focusRequester(focusRequester),
+                    modifier =
+                        Modifier
+                            .focusRequester(focusRequester)
+                            .then(
+                                when {
+                                    glass ->
+                                        Modifier
+                                            .glassDialogSurface(shape = GlassTokens.panelShape)
+                                            .padding(20.dp)
+                                    expressive ->
+                                        Modifier
+                                            .expressiveEnter(fromScale = 0.92f)
+                                            .glassDialogSurface(shape = ExpressiveTokens.panelShape, classicElevation = 1.dp)
+                                            .padding(24.dp)
+                                    else -> Modifier
+                                },
+                            ),
                 )
             }
         }

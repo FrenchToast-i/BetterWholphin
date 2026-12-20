@@ -19,6 +19,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -70,6 +71,9 @@ import com.github.damontecres.wholphin.ui.CrossFadeFactory
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.playback.isDirectionalDpad
 import com.github.damontecres.wholphin.ui.playback.isDpad
 import com.github.damontecres.wholphin.ui.playback.isEnterKey
@@ -469,6 +473,7 @@ fun SlideshowPage(
                     }
                 }
                 val expressiveSlide = LocalMaterialExpressive.current
+                val glassSlide = LocalLiquidGlass.current
                 AnimatedVisibility(
                     visible = showOverlay,
                     enter =
@@ -498,7 +503,27 @@ fun SlideshowPage(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .background(AppColors.TransparentBlack50),
+                                        .then(
+                                            if (glassSlide) {
+                                                // The photo is a full-screen surface, so there is no
+                                                // Compose backdrop to sample: the metadata sheet is
+                                                // the same smoked fallback as the player deck, with
+                                                // rounded top corners so it reads as a floating pane.
+                                                Modifier.glassSurface(
+                                                    shape =
+                                                        RoundedCornerShape(
+                                                            topStart = GlassTokens.panelRadius,
+                                                            topEnd = GlassTokens.panelRadius,
+                                                        ),
+                                                    backdrop = null,
+                                                    tint = GlassTokens.playerTint,
+                                                    scrim = GlassTokens.PLAYER_SCRIM,
+                                                    elevation = GlassTokens.islandElevation,
+                                                )
+                                            } else {
+                                                Modifier.background(AppColors.TransparentBlack50)
+                                            },
+                                        ),
                                 onDismiss = { showOverlay = false },
                                 player = player,
                                 slideshowControls = slideshowControls,

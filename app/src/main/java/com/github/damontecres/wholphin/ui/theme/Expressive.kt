@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -498,41 +499,65 @@ fun LivePulseDot(
     color: Color = Color(0xFFE5484D),
 ) {
     val reduced = LocalReduceMotion.current
+    val glass = LocalLiquidGlass.current
+    val clock = LocalBackdropClock.current
     Box(modifier = modifier.size(12.dp)) {
-        if (reduced) {
-            // No infinite transition is created when the viewer asked for reduced motion.
-            Canvas(Modifier.matchParentSize()) {
-                val radius = size.minDimension / 2f
-                drawCircle(color = color, radius = radius * 0.55f)
+        when {
+            reduced -> {
+                // No infinite transition is created when the viewer asked for reduced motion.
+                Canvas(Modifier.matchParentSize()) {
+                    val radius = size.minDimension / 2f
+                    drawCircle(color = color, radius = radius * 0.55f)
+                }
             }
-        } else {
-            val transition = rememberInfiniteTransition(label = "livePulse")
-            val pulse by
-                transition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    animationSpec =
-                        infiniteRepeatable(
-                            animation =
-                                tween(
-                                    durationMillis = 1600,
-                                    easing = LinearEasing,
-                                ),
-                            repeatMode = RepeatMode.Restart,
-                        ),
-                    label = "pulse",
-                )
-            Canvas(Modifier.matchParentSize()) {
-                val radius = size.minDimension / 2f
-                val p = pulse
-                drawCircle(
-                    color = color.copy(alpha = 0.42f * (1f - p)),
-                    radius = radius * (0.55f + 0.45f * p),
-                )
-                drawCircle(color = color, radius = radius * 0.55f)
+
+            glass && clock != null -> {
+                // Liquid Glass: the pulse rides the shared backdrop clock in the draw phase. An
+                // infinite transition here runs at display rate, and on Home this dot lives inside
+                // the page layer the top bar samples, so it re-recorded that layer and re-rendered
+                // every glass capsule at 60 fps even when nothing else moved. Sharing the clock
+                // keeps it on the same slow tick as the wash and lets it freeze with the backdrop
+                // while the viewer is pressing keys.
+                Canvas(Modifier.matchParentSize()) {
+                    drawLivePulseDot(color, glassLoopProgress(clock.elapsedNanos, 1600))
+                }
+            }
+
+            else -> {
+                val transition = rememberInfiniteTransition(label = "livePulse")
+                val pulse by
+                    transition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec =
+                            infiniteRepeatable(
+                                animation =
+                                    tween(
+                                        durationMillis = 1600,
+                                        easing = LinearEasing,
+                                    ),
+                                repeatMode = RepeatMode.Restart,
+                            ),
+                        label = "pulse",
+                    )
+                Canvas(Modifier.matchParentSize()) {
+                    drawLivePulseDot(color, pulse)
+                }
             }
         }
     }
+}
+
+private fun DrawScope.drawLivePulseDot(
+    color: Color,
+    progress: Float,
+) {
+    val radius = size.minDimension / 2f
+    drawCircle(
+        color = color.copy(alpha = 0.42f * (1f - progress)),
+        radius = radius * (0.55f + 0.45f * progress),
+    )
+    drawCircle(color = color, radius = radius * 0.55f)
 }
 
 /**

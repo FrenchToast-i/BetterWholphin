@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -24,6 +25,8 @@ import com.github.damontecres.wholphin.ui.components.OverviewText
 import com.github.damontecres.wholphin.ui.components.QuickDetails
 import com.github.damontecres.wholphin.ui.components.StreamLabel
 import com.github.damontecres.wholphin.ui.components.VideoStreamDetails
+import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import org.jellyfin.sdk.model.api.MediaType
 
 @OptIn(UnstableApi::class)
@@ -44,6 +47,7 @@ fun ImageDetailsHeader(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val glass = LocalLiquidGlass.current
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
 
@@ -56,8 +60,13 @@ fun ImageDetailsHeader(
         image.image.title?.let {
             Text(
                 text = it,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onBackground,
+                style =
+                    if (glass) {
+                        GlassType.pageTitle
+                    } else {
+                        MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold)
+                    },
+                color = if (glass) Color.White else MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(.75f),

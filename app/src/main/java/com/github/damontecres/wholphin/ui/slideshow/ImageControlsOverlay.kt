@@ -23,10 +23,12 @@ import androidx.media3.common.util.UnstableApi
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
+import com.github.damontecres.wholphin.ui.components.Button as GlassButton
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.components.ExpandableFaButton
 import com.github.damontecres.wholphin.ui.components.ExpandablePlayButton
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -99,36 +101,51 @@ fun ImageControlsOverlay(
         }
         if (isImageClip) {
             item {
-                val expressive = LocalMaterialExpressive.current
-                Button(
-                    onClick = playPauseOnClick,
-                    modifier =
-                        Modifier
-                            .onFocusChanged(onFocused),
-                    shape =
-                        ButtonDefaults.shape(
-                            if (expressive) ExpressiveTokens.pillShape else androidx.compose.foundation.shape.CircleShape,
-                        ),
-                    colors =
-                        if (expressive) {
-                            ButtonDefaults.colors(
-                                containerColor = androidx.tv.material3.MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = androidx.tv.material3.MaterialTheme.colorScheme.onSecondaryContainer,
-                                focusedContainerColor = androidx.tv.material3.MaterialTheme.colorScheme.secondary,
-                                focusedContentColor = androidx.tv.material3.MaterialTheme.colorScheme.onSecondary,
-                            )
-                        } else {
-                            ButtonDefaults.colors()
-                        },
-                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                ) {
-                    Icon(
-                        painter =
-                            painterResource(
-                                if (isPlaying) R.drawable.baseline_play_arrow_24 else R.drawable.baseline_pause_24,
+                val expressive = LocalMaterialExpressive.current && !LocalLiquidGlass.current
+                val playIcon =
+                    @Composable {
+                        Icon(
+                            painter =
+                                painterResource(
+                                    if (isPlaying) R.drawable.baseline_play_arrow_24 else R.drawable.baseline_pause_24,
+                                ),
+                            contentDescription = null,
+                        )
+                    }
+                if (LocalLiquidGlass.current) {
+                    // The same smoked capsule the other slideshow tools use in glass mode.
+                    GlassButton(
+                        onClick = playPauseOnClick,
+                        glassFilled = true,
+                        modifier = Modifier.onFocusChanged(onFocused),
+                    ) {
+                        playIcon()
+                    }
+                } else {
+                    Button(
+                        onClick = playPauseOnClick,
+                        modifier =
+                            Modifier
+                                .onFocusChanged(onFocused),
+                        shape =
+                            ButtonDefaults.shape(
+                                if (expressive) ExpressiveTokens.pillShape else androidx.compose.foundation.shape.CircleShape,
                             ),
-                        contentDescription = null,
-                    )
+                        colors =
+                            if (expressive) {
+                                ButtonDefaults.colors(
+                                    containerColor = androidx.tv.material3.MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = androidx.tv.material3.MaterialTheme.colorScheme.onSecondaryContainer,
+                                    focusedContainerColor = androidx.tv.material3.MaterialTheme.colorScheme.secondary,
+                                    focusedContentColor = androidx.tv.material3.MaterialTheme.colorScheme.onSecondary,
+                                )
+                            } else {
+                                ButtonDefaults.colors()
+                            },
+                        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    ) {
+                        playIcon()
+                    }
                 }
             }
         } else {

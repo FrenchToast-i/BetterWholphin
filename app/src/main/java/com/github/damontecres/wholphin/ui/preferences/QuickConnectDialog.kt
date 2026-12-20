@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -31,7 +32,11 @@ import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.components.EditTextBox
 import com.github.damontecres.wholphin.ui.components.TextButton
+import com.github.damontecres.wholphin.ui.components.glassDialogSurface
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 
@@ -58,8 +63,14 @@ fun QuickConnectDialog(
         }
     }
 
-    val expressive = LocalMaterialExpressive.current
-    val panelShape = if (expressive) ExpressiveTokens.panelShape else RoundedCornerShape(8.dp)
+    val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current && !glass
+    val panelShape =
+        when {
+            glass -> GlassTokens.panelShape
+            expressive -> ExpressiveTokens.panelShape
+            else -> RoundedCornerShape(8.dp)
+        }
     Dialog(
         properties =
             DialogProperties(
@@ -74,10 +85,17 @@ fun QuickConnectDialog(
                     .padding(16.dp)
                     .width(360.dp)
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
-                    .clip(panelShape)
-                    .background(
-                        color = MaterialTheme.colorScheme.surfaceColorAtElevation(elevation),
-                        shape = panelShape,
+                    .then(
+                        if (glass) {
+                            Modifier.glassDialogSurface(shape = panelShape)
+                        } else {
+                            Modifier
+                                .clip(panelShape)
+                                .background(
+                                    color = MaterialTheme.colorScheme.surfaceColorAtElevation(elevation),
+                                    shape = panelShape,
+                                )
+                        },
                     ),
         ) {
             Column(
@@ -88,8 +106,8 @@ fun QuickConnectDialog(
             ) {
                 Text(
                     text = stringResource(R.string.quick_connect_code),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    style = if (glass) GlassType.sectionTitle else MaterialTheme.typography.titleMedium,
+                    color = if (glass) Color.White else MaterialTheme.colorScheme.onSecondaryContainer,
                 )
 
                 EditTextBox(
@@ -112,6 +130,7 @@ fun QuickConnectDialog(
                     isInputValid = { value ->
                         !showError || isValidCode(value)
                     },
+                    glass = glass,
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -127,6 +146,7 @@ fun QuickConnectDialog(
                 TextButton(
                     stringRes = R.string.submit,
                     onClick = onSubmitCode,
+                    glassFilled = glass,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
             }

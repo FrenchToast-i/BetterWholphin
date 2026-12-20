@@ -33,6 +33,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -50,11 +52,13 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.AudioItem
 import com.github.damontecres.wholphin.services.rememberQueue
+import com.github.damontecres.wholphin.ui.components.Button as WholphinButton
 import com.github.damontecres.wholphin.ui.main.settings.MoveDirection
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.preferences.MoveButton
 import com.github.damontecres.wholphin.ui.roundSeconds
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -247,9 +251,41 @@ private fun DeckQueueHeading(
                 color = Color.White.copy(alpha = 0.55f),
             )
         }
+        MoreGlyphButton(
+            onClick = onClickMore,
+            size = 34.dp,
+            fontSize = 14.sp,
+        )
+    }
+}
+
+/**
+ * The "more" disc on the deck headings and queue rows. Glass uses the shared smoked capsule
+ * button (`glassFilled`); classic and Expressive keep the TV Material disc.
+ */
+@Composable
+private fun MoreGlyphButton(
+    onClick: () -> Unit,
+    size: Dp,
+    fontSize: TextUnit,
+) {
+    if (LocalLiquidGlass.current) {
+        WholphinButton(
+            onClick = onClick,
+            glassFilled = true,
+            contentPadding = PaddingValues(0.dp),
+            contentHeight = size,
+            modifier = Modifier.size(size),
+        ) {
+            TransportGlyph(
+                glyph = stringResource(R.string.fa_ellipsis),
+                fontSize = fontSize,
+            )
+        }
+    } else {
         val expressive = LocalMaterialExpressive.current
         androidx.tv.material3.Button(
-            onClick = onClickMore,
+            onClick = onClick,
             shape = ButtonDefaults.shape(RoundedCornerShape(percent = 50)),
             colors =
                 ButtonDefaults.colors(
@@ -261,11 +297,11 @@ private fun DeckQueueHeading(
                         },
                 ),
             contentPadding = PaddingValues(0.dp),
-            modifier = Modifier.size(34.dp),
+            modifier = Modifier.size(size),
         ) {
             TransportGlyph(
                 glyph = stringResource(R.string.fa_ellipsis),
-                fontSize = 14.sp,
+                fontSize = fontSize,
             )
         }
     }
@@ -402,26 +438,11 @@ private fun QueueRow(
                             scope.launch { bringIntoViewRequester.bringIntoView() }
                         },
                     )
-                    androidx.tv.material3.Button(
+                    MoreGlyphButton(
                         onClick = onClickMore,
-                        shape = ButtonDefaults.shape(RoundedCornerShape(percent = 50)),
-                        colors =
-                            ButtonDefaults.colors(
-                                containerColor =
-                                    if (expressive) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)
-                                    } else {
-                                        Color.White.copy(alpha = 0.10f)
-                                    },
-                            ),
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        TransportGlyph(
-                            glyph = stringResource(R.string.fa_ellipsis),
-                            fontSize = 13.sp,
-                        )
-                    }
+                        size = 32.dp,
+                        fontSize = 13.sp,
+                    )
                 }
             }
         }

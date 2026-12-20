@@ -1,5 +1,8 @@
 package com.github.damontecres.wholphin.ui.components
 
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import androidx.annotation.StringRes
@@ -21,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -180,23 +184,44 @@ fun StreamLabel(
     count: Int = 0,
     disabled: Boolean = false,
 ) {
+    val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current && !glass
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         modifier =
             modifier
                 .background(
-                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .5f),
-//                    MaterialTheme.colorScheme.surfaceVariant,
-                    shape = if (LocalMaterialExpressive.current) ExpressiveTokens.pillShape else RoundedCornerShape(4.dp),
-                ).padding(vertical = 4.dp, horizontal = 6.dp),
+                    // On glass the tonal container is a lavender widget from the theme the
+                    // viewer turned off: the label becomes a small glass chip in the same
+                    // white-alpha and rounded-square language as the bar's pills.
+                    color =
+                        if (glass) {
+                            Color.White.copy(alpha = 0.16f)
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .5f)
+                        },
+                    shape =
+                        when {
+                            glass -> GlassTokens.barItemShape
+                            expressive -> ExpressiveTokens.pillShape
+                            else -> RoundedCornerShape(4.dp)
+                        },
+                ).padding(
+                    horizontal = if (glass) 8.dp else 6.dp,
+                    vertical = 4.dp,
+                ),
     ) {
         ProvideTextStyle(
-            TextStyle(
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
+            if (glass) {
+                GlassType.posterBadge.copy(color = Color.White.copy(alpha = 0.94f))
+            } else {
+                TextStyle(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
         ) {
             if (icon != null) {
                 Text(

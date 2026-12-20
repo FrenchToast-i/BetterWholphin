@@ -1,8 +1,12 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+import com.github.damontecres.wholphin.ui.components.glassDialogSurface
+import com.github.damontecres.wholphin.ui.components.glassMenuRowColors
+import com.github.damontecres.wholphin.ui.components.glassMenuRowShape
 import android.view.Gravity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -73,7 +77,11 @@ enum class PlaybackDialogType {
 
 @Composable
 private fun expressiveDialogItemColors() =
-    if (LocalMaterialExpressive.current) {
+    if (LocalLiquidGlass.current) {
+        // The same row treatment as every other glass menu: transparent at rest, a dark wash
+        // on focus, and the current choice as a light slab with dark ink.
+        glassMenuRowColors()
+    } else if (LocalMaterialExpressive.current) {
         ListItemDefaults.colors(
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -90,7 +98,9 @@ private fun expressiveDialogItemColors() =
 
 @Composable
 private fun expressiveDialogItemShape() =
-    if (LocalMaterialExpressive.current) {
+    if (LocalLiquidGlass.current) {
+        glassMenuRowShape()
+    } else if (LocalMaterialExpressive.current) {
         ListItemDefaults.shape(
             shape = ExpressiveTokens.cardShape,
             focusedShape = ExpressiveTokens.cardShape,
@@ -104,6 +114,24 @@ private fun expressiveDialogItemShape() =
     } else {
         ListItemDefaults.shape()
     }
+
+/**
+ * The pane behind a playback submenu. These popups are their own windows over the player, so in
+ * glass mode they take the same smoked fallback as every other dialog instead of a stock grey
+ * elevation slab. Expressive keeps its spring entrance and large radius; classic keeps its slab.
+ */
+@Composable
+private fun Modifier.playbackPopupSurface(): Modifier {
+    val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current && !glass
+    if (glass) return this.glassDialogSurface()
+    return this
+        .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
+        .background(
+            MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
+            shape = if (expressive) ExpressiveTokens.panelShape else RoundedCornerShape(8.dp),
+        )
+}
 
 data class PlaybackSettings(
     val showDebugInfo: Boolean,
@@ -332,14 +360,22 @@ fun PlaybackDialog(
                     modifier =
                         Modifier
                             .wrapContentSize()
-                            .background(
-                                AppColors.TransparentBlack50,
-                                shape =
-                                    if (LocalMaterialExpressive.current) {
-                                        ExpressiveTokens.panelShape
-                                    } else {
-                                        RoundedCornerShape(16.dp)
-                                    },
+                            .then(
+                                if (LocalLiquidGlass.current) {
+                                    // Own window over the player: the same smoked glass fallback as
+                                    // every other dialog.
+                                    Modifier.playbackPopupSurface()
+                                } else {
+                                    Modifier.background(
+                                        AppColors.TransparentBlack50,
+                                        shape =
+                                            if (LocalMaterialExpressive.current) {
+                                                ExpressiveTokens.panelShape
+                                            } else {
+                                                RoundedCornerShape(16.dp)
+                                            },
+                                    )
+                                },
                             ),
                 ) {
                     SubtitleDelay(
@@ -450,11 +486,7 @@ fun SubtitleChoiceBottomDialog(
                 Modifier
                     .wrapContentSize()
                     .padding(8.dp)
-                    .then(if (LocalMaterialExpressive.current) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
-                    .background(
-                        MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
-                        shape = if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(8.dp),
-                    ),
+                    .playbackPopupSurface(),
         ) {
             LazyColumn(
                 state = listState,
@@ -617,11 +649,7 @@ fun StreamChoiceBottomDialog(
                 Modifier
                     .wrapContentSize()
                     .padding(8.dp)
-                    .then(if (LocalMaterialExpressive.current) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
-                    .background(
-                        MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
-                        shape = if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(8.dp),
-                    ),
+                    .playbackPopupSurface(),
         ) {
             LazyColumn(
                 modifier =
