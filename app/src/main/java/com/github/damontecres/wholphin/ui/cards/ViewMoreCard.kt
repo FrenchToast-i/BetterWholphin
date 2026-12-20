@@ -82,6 +82,7 @@ fun ViewMoreCard(
             size.height.takeIf { it.isSpecified } ?: (size.height * (1f / aspectRatio.ratio))
         }
     val expressive = LocalMaterialExpressive.current
+    val liquidGlass = LocalLiquidGlass.current
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier,
@@ -92,14 +93,15 @@ fun ViewMoreCard(
                     .size(width, height)
                     .aspectRatio(aspectRatio.ratio)
                     .then(
-                        if (expressive) {
-                            Modifier.expressiveScale(
-                                interactionSource = interactionSource,
-                                focusedScale = ExpressiveTokens.cardFocusScale,
-                                pressedScale = ExpressiveTokens.pressScale,
-                            )
-                        } else {
-                            Modifier
+                        when {
+                            expressive ->
+                                Modifier.expressiveScale(
+                                    interactionSource = interactionSource,
+                                    focusedScale = ExpressiveTokens.cardFocusScale,
+                                    pressedScale = ExpressiveTokens.pressScale,
+                                )
+                            liquidGlass -> Modifier.glassCardMotion(interactionSource)
+                            else -> Modifier
                         },
                     ),
             onClick = onClick,
@@ -109,7 +111,7 @@ fun ViewMoreCard(
             border = glassCardBorder(),
             glow = glassCardGlow(),
             scale =
-                if (expressive) {
+                if (expressive || liquidGlass) {
                     CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
                 } else {
                     glassCardScale()

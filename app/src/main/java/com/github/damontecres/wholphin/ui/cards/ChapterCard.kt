@@ -34,6 +34,7 @@ import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.roundSeconds
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import org.jellyfin.sdk.model.api.ImageType
@@ -64,6 +65,7 @@ fun ChapterCard(
         }
     var width by remember { mutableStateOf(AspectRatios.WIDE * cardHeight) }
     val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     val source = interactionSource ?: remember { MutableInteractionSource() }
     Card(
         modifier =
@@ -77,17 +79,17 @@ fun ChapterCard(
                             pressedScale = ExpressiveTokens.pressScale,
                         )
                     } else {
-                        Modifier
+                        Modifier.glassCardMotion(source)
                     },
                 ),
         onClick = onClick,
         onLongClick = onLongClick,
         interactionSource = source,
-        shape = if (expressive) glassCardShape() else CardDefaults.shape(),
-        border = if (expressive) glassCardBorder() else CardDefaults.border(),
-        glow = if (expressive) glassCardGlow() else CardDefaults.glow(),
+        shape = if (expressive || glass) glassCardShape() else CardDefaults.shape(),
+        border = if (expressive || glass) glassCardBorder() else CardDefaults.border(),
+        glow = if (expressive || glass) glassCardGlow() else CardDefaults.glow(),
         scale =
-            if (expressive) {
+            if (expressive || glass) {
                 CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
             } else {
                 CardDefaults.scale()

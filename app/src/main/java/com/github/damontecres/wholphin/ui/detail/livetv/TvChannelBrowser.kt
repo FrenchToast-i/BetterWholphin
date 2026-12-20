@@ -65,6 +65,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.cards.glassCardBorder
 import com.github.damontecres.wholphin.ui.cards.glassCardGlow
+import com.github.damontecres.wholphin.ui.cards.glassCardMotion
 import com.github.damontecres.wholphin.ui.cards.glassCardScale
 import com.github.damontecres.wholphin.ui.cards.glassCardShape
 import com.github.damontecres.wholphin.ui.components.ExpandableFaButton
@@ -606,10 +607,12 @@ private fun TvChannelCard(
     val expressive = LocalMaterialExpressive.current
     val scheme = MaterialTheme.colorScheme
     val live = current != null
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
-        modifier = modifier.aspectRatio(16f / 9f),
+        modifier = modifier.aspectRatio(16f / 9f).glassCardMotion(interactionSource),
         onLongClick = onLongClick,
+        interactionSource = interactionSource,
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),

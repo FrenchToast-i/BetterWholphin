@@ -49,7 +49,8 @@ internal data class HomeLibraryRow(
  * Watching and Next Up. This model gives the page a stable editorial spine while leaving every
  * source row real:
  *
- * 1. one lead (live now, then resume, then new, then the first library item),
+ * 1. one lead (live now when the programme has artwork, then resume, then new, then the first
+ *    library item),
  * 2. actual live programmes from the tuner,
  * 3. one Keep Going card per series,
  * 4. one New shelf aggregated from the recently-added rows,
@@ -121,12 +122,17 @@ internal fun buildHomeFeed(
             .filter { source -> source.items().isNotEmpty() }
             .map { HomeLibraryRow(it.index, it.state as HomeRowLoadingState.Success) }
 
+    // A live programme is only the face of the page when it has landscape artwork of its own.
+    // XMLTV tuners list programmes with no backdrop (at most a square team-logo primary), so a
+    // live lead used to fill the top of Home with a black slab and hide the viewer's own art;
+    // those games stay in the live rail one row down, where their primary art is the card image.
     val leadLive =
-        HomeLiveLeadPolicy.pick(
-            live,
-            start = { it.item.data.startDate },
-            end = { it.item.data.endDate },
-        )
+        HomeLiveLeadPolicy
+            .pick(
+                live,
+                start = { it.item.data.startDate },
+                end = { it.item.data.endDate },
+            )?.takeIf { it.item.hasLeadArtwork() }
     val leadKeep = watching.firstOrNull()
     val leadNew = new.firstOrNull()
     val leadLibrary = library.firstOrNull()?.firstItem()
@@ -212,6 +218,17 @@ private fun BaseItem.isProgramType(): Boolean =
  */
 private fun BaseItem.isLeadPlayable(): Boolean =
     playable && type != BaseItemKind.TV_CHANNEL
+
+/**
+ * Whether the item can carry a full-width hero on its own.
+ *
+ * The lead paints its image across a wide card, so a square primary (the team-logo tile a live
+ * programme carries) is not enough: the item needs an override image or a backdrop.
+ */
+private fun BaseItem.hasLeadArtwork(): Boolean =
+    imageUrlOverride != null ||
+        !data.backdropImageTags.isNullOrEmpty() ||
+        !data.parentBackdropImageTags.isNullOrEmpty()
 
 /**
  * The guide's airing flag is the primary source of truth; the dates are a second check where the

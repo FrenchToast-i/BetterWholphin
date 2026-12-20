@@ -6,6 +6,7 @@ import com.github.damontecres.wholphin.ui.util.StringStringProvider
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -55,6 +56,7 @@ class HomeFeedTest {
         channelId: UUID? = id(9_000 + value),
         start: LocalDateTime? = now.minusMinutes(20),
         end: LocalDateTime? = now.plusMinutes(40),
+        hasArt: Boolean = true,
     ): BaseItem =
         BaseItem(
             BaseItemDto(
@@ -64,6 +66,8 @@ class HomeFeedTest {
                 channelId = channelId,
                 startDate = start,
                 endDate = end,
+                imageTags = mapOf(ImageType.PRIMARY to "primary"),
+                backdropImageTags = if (hasArt) listOf("backdrop") else emptyList(),
             ),
         )
 
@@ -117,6 +121,24 @@ class HomeFeedTest {
         assertEquals(listOf(continueWatching.id), result.keepGoing.map { it.item.id })
         assertEquals(listOf(newlyAdded.id), result.newItems.map { it.item.id })
         assertEquals(listOf(3), result.library.map { it.index })
+    }
+
+    @Test
+    fun `a live programme with only a square primary image stays in the rail and does not lead`() {
+        val live = program(1, hasArt = false)
+        val resume = episode(2, series = 50)
+        val liveConfig = HomeRowConfig.TvPrograms()
+        val watchConfig = HomeRowConfig.ContinueWatchingCombined()
+
+        val result =
+            feed(
+                listOf(success(liveConfig, listOf(live)), success(watchConfig, listOf(resume))),
+                listOf(liveConfig, watchConfig),
+            )
+
+        assertEquals(HomeLeadKind.CONTINUE, result.leadKind)
+        assertEquals(resume.id, result.lead?.item?.id)
+        assertEquals(listOf(live.id), result.live.map { it.item.id })
     }
 
     @Test
@@ -281,7 +303,7 @@ class HomeFeedTest {
         val liveConfig = HomeRowConfig.TvPrograms()
         val watchConfig = HomeRowConfig.ContinueWatchingCombined()
         val newConfig = HomeRowConfig.RecentlyAdded(id(100))
-        val live = (1..8).map { program(it) }
+        val live = (1..8).map { program(it, hasArt = false) }
         val watch = (20..31).map { episode(it, series = 1_000 + it) }
         val new = (40..49).map { movie(it) }
 

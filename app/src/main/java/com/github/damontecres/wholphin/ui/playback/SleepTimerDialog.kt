@@ -26,19 +26,11 @@ data class SleepTimerState(
 )
 
 /**
- * The picker for the sleep timer: off, a few lengths, and — when it is near enough — the viewer's
- * own bedtime.
- *
- * The bedtime entry is the bridge between this and [com.github.damontecres.wholphin.ui.main.TonightPage]:
- * the page plans an evening that finishes before bed, and this makes the television keep that
- * promise when the viewer starts something with eleven minutes to spare. It is listed with its
- * length ("At bedtime · 11m") because a clock time is a worse answer than the number of minutes the
- * viewer actually has.
+ * The picker for the sleep timer: off, or one of the fixed lengths.
  */
 @Composable
 fun SleepTimerDialog(
     currentMinutes: Int?,
-    bedtimeMinutes: Int?,
     onDismissRequest: () -> Unit,
     onSelect: (Int?) -> Unit,
 ) {
@@ -48,7 +40,6 @@ fun SleepTimerDialog(
     val gravity = if (isLtr) Gravity.END else Gravity.START
     val off = stringResource(R.string.sleep_timer_off)
     val inLabel = stringResource(R.string.sleep_timer_in)
-    val bedtimeLabel = stringResource(R.string.sleep_timer_at_bedtime)
     val choices =
         buildList<BottomDialogItem<Int?>> {
             add(BottomDialogItem<Int?>(data = null, headline = off, supporting = null))
@@ -57,19 +48,6 @@ fun SleepTimerDialog(
                     BottomDialogItem<Int?>(
                         data = minutes,
                         headline = inLabel.format(resources.formatDuration(minutes.minutes)),
-                        supporting = null,
-                    ),
-                )
-            }
-            // When the bedtime happens to be exactly one of the fixed lengths, the two rows
-            // would start the same timer with two different labels.
-            bedtimeMinutes?.takeIf { it !in SleepTimerPlan.OPTIONS }?.let { minutes ->
-                add(
-                    BottomDialogItem<Int?>(
-                        data = minutes,
-                        // A bedtime eleven minutes away is a different thing from a bedtime five
-                        // hours away; the countdown is the useful half of the label.
-                        headline = bedtimeLabel.format(resources.formatDuration(minutes.minutes)),
                         supporting = null,
                     ),
                 )

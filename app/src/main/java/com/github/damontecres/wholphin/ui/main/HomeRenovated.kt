@@ -1,11 +1,10 @@
 package com.github.damontecres.wholphin.ui.main
 
-import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import android.text.format.DateFormat
+import androidx.compose.animation.core.Animatable
 import com.github.damontecres.wholphin.preferences.AppThemeColors
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,11 +21,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +69,7 @@ import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.glassCardBorder
 import com.github.damontecres.wholphin.ui.cards.glassCardGlow
+import com.github.damontecres.wholphin.ui.cards.glassCardMotion
 import com.github.damontecres.wholphin.ui.cards.glassCardScale
 import com.github.damontecres.wholphin.ui.cards.glassCardShape
 import com.github.damontecres.wholphin.ui.data.RowColumn
@@ -79,21 +79,27 @@ import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
 import com.github.damontecres.wholphin.ui.playback.playable
 import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.theme.ChristmasMode
+import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.ExpressiveType
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LiveMaterialShape
+import com.github.damontecres.wholphin.ui.theme.LivePulseDot
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.theme.glassAnimateItem
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.ChristmasScene
 import com.github.damontecres.wholphin.ui.theme.Snowfall
 import com.github.damontecres.wholphin.ui.util.ProgramTime
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.ImageType
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -135,9 +141,12 @@ internal fun RenovatedHomeContent(
      * set of things to watch and not a set of suggestions.
      */
     forYouEnabled: Boolean = true,
+    /** Optional My List shelf, drawn below New and hidden by the shelf itself when empty. */
+    myListShelf: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
     val now = rememberTickingNow()
     val feed = remember(homeRows, rowConfigs, now) { buildHomeFeed(homeRows, rowConfigs, now) }
     val listState = rememberLazyListState()
@@ -166,6 +175,10 @@ internal fun RenovatedHomeContent(
         // The page opens on the action, not on a poster. A viewer sitting down should be able to
         // press Select once and start the thing the page is recommending.
         if (!initialFocusTaken) {
+            // A page restored after a round trip can carry the previous scroll offset. Reset it
+            // before asking for focus: in glass mode the lead is a pane whose headline sits at
+            // its top edge, so a leftover offset would tuck the title under the floating bar.
+            listState.scrollToItem(0)
             repeat(12) {
                 if (runCatching { leadFocus.requestFocus() }.isSuccess) {
                     initialFocusTaken = true
@@ -178,6 +191,9 @@ internal fun RenovatedHomeContent(
                 }
                 delay(50)
             }
+            // Focus never landed (restoration took it elsewhere); still do not leave the list
+            // wherever the previous visit left it.
+            listState.scrollToItem(0)
         }
     }
 
@@ -217,10 +233,10 @@ internal fun RenovatedHomeContent(
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (expressive) 20.dp else 18.dp),
             contentPadding =
                 PaddingValues(
-                    top = if (glass) GlassTokens.contentTop else 8.dp,
+                    top = if (glass) GlassTokens.contentTop else if (expressive) 0.dp else 8.dp,
                     bottom = Cards.height2x3,
                 ),
             modifier = Modifier.fillMaxSize(),
@@ -275,16 +291,7 @@ internal fun RenovatedHomeContent(
                         onFocusPosition = onFocusPosition,
                         onClick = onClickItem,
                         onUpdateBackdrop = onUpdateBackdrop,
-                        modifier =
-                            if (LocalMaterialExpressive.current) {
-                                Modifier.animateItem(
-                                    fadeInSpec = expressiveEffectsSpec(),
-                                    placementSpec = expressiveSpatialSpec(),
-                                    fadeOutSpec = expressiveEffectsSpec(),
-                                )
-                            } else {
-                                Modifier
-                            },
+                        modifier = homeItemMotion(),
                     )
                 }
             }
@@ -298,20 +305,7 @@ internal fun RenovatedHomeContent(
                         onClickItem = onOpenItem,
                         onPlayItem = onPlayItem,
                         onFocusItem = { item -> item?.let(onUpdateBackdrop) },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (LocalMaterialExpressive.current) {
-                                        Modifier.animateItem(
-                                            fadeInSpec = expressiveEffectsSpec(),
-                                            placementSpec = expressiveSpatialSpec(),
-                                            fadeOutSpec = expressiveEffectsSpec(),
-                                        )
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
+                        modifier = Modifier.fillMaxWidth().then(homeItemMotion()),
                     )
                 }
             }
@@ -325,16 +319,7 @@ internal fun RenovatedHomeContent(
                         onLongClick = onLongClickItem,
                         onPlay = onPlayItem,
                         onUpdateBackdrop = onUpdateBackdrop,
-                        modifier =
-                            if (LocalMaterialExpressive.current) {
-                                Modifier.animateItem(
-                                    fadeInSpec = expressiveEffectsSpec(),
-                                    placementSpec = expressiveSpatialSpec(),
-                                    fadeOutSpec = expressiveEffectsSpec(),
-                                )
-                            } else {
-                                Modifier
-                            },
+                        modifier = homeItemMotion(),
                     )
                 }
             }
@@ -348,17 +333,14 @@ internal fun RenovatedHomeContent(
                         onLongClick = onLongClickItem,
                         onPlay = onPlayItem,
                         onUpdateBackdrop = onUpdateBackdrop,
-                        modifier =
-                            if (LocalMaterialExpressive.current) {
-                                Modifier.animateItem(
-                                    fadeInSpec = expressiveEffectsSpec(),
-                                    placementSpec = expressiveSpatialSpec(),
-                                    fadeOutSpec = expressiveEffectsSpec(),
-                                )
-                            } else {
-                                Modifier
-                            },
+                        modifier = homeItemMotion(),
                     )
+                }
+            }
+
+            if (myListShelf != null) {
+                item(key = "my_list") {
+                    Box(modifier = Modifier.fillMaxWidth().then(homeItemMotion())) { myListShelf() }
                 }
             }
 
@@ -374,20 +356,7 @@ internal fun RenovatedHomeContent(
                         onClickItem = onOpenItem,
                         onPlayItem = onPlayItem,
                         onFocusItem = { item -> item?.let(onUpdateBackdrop) },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (LocalMaterialExpressive.current) {
-                                        Modifier.animateItem(
-                                            fadeInSpec = expressiveEffectsSpec(),
-                                            placementSpec = expressiveSpatialSpec(),
-                                            fadeOutSpec = expressiveEffectsSpec(),
-                                        )
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
+                        modifier = Modifier.fillMaxWidth().then(homeItemMotion()),
                     )
                 }
             }
@@ -413,16 +382,7 @@ internal fun RenovatedHomeContent(
                         onFocusPosition = onFocusPosition,
                         onUpdateBackdrop = onUpdateBackdrop,
                         onClickViewMore = onClickViewMore,
-                        modifier =
-                            if (LocalMaterialExpressive.current) {
-                                Modifier.animateItem(
-                                    fadeInSpec = expressiveEffectsSpec(),
-                                    placementSpec = expressiveSpatialSpec(),
-                                    fadeOutSpec = expressiveEffectsSpec(),
-                                )
-                            } else {
-                                Modifier
-                            },
+                        modifier = homeItemMotion(),
                     )
                 }
             }
@@ -430,11 +390,30 @@ internal fun RenovatedHomeContent(
             item(key = "bottom") { Spacer(Modifier.height(24.dp)) }
         }
 
-        if (glass) {
-            HomeChromeBand(listState)
-        }
     }
 }
+
+/**
+ * List item motion for the home shelves.
+ *
+ * Expressive keeps its own Material item springs. Glass shelves arrive one by one as their
+ * requests finish, so each one fades and slides in on [glassAnimateItem]'s slightly under-damped
+ * spring instead of appearing between two frames; a row that reorders settles on the same spring.
+ * Classic and reduced motion leave the list still.
+ */
+@Composable
+private fun LazyItemScope.homeItemMotion(): Modifier =
+    when {
+        LocalReduceMotion.current -> Modifier
+        LocalMaterialExpressive.current ->
+            Modifier.animateItem(
+                fadeInSpec = expressiveEffectsSpec(),
+                placementSpec = expressiveSpatialSpec(),
+                fadeOutSpec = expressiveEffectsSpec(),
+            )
+        LocalLiquidGlass.current -> glassAnimateItem()
+        else -> Modifier
+    }
 
 /**
  * The lead when nothing is mid-watch: one button per show that has an episode waiting.
@@ -455,6 +434,26 @@ private fun WaitingForYouLead(
     modifier: Modifier = Modifier,
 ) {
     val first = shows.firstOrNull() ?: return
+    val expressive = LocalMaterialExpressive.current
+    val heading =
+        if (shows.size == 1) {
+            stringResource(R.string.waiting_for_you_one)
+        } else {
+            stringResource(R.string.waiting_for_you_many, shows.size)
+        }
+    if (LocalLiquidGlass.current) {
+        // Glass: the same clear pane as the home lead, over the page backdrop, so the lead is the
+        // shared material instead of a painted gradient banner of its own.
+        GlassWaitingLeadPane(
+            heading = heading,
+            shows = shows,
+            focusRequester = focusRequester,
+            onPlay = onPlay,
+            onDetails = onDetails,
+            onUpdateBackdrop = onUpdateBackdrop,
+        )
+        return
+    }
     val imageService = LocalImageUrlService.current
     val backgroundUrl =
         remember(first.seriesId) {
@@ -465,19 +464,15 @@ private fun WaitingForYouLead(
                 useSeriesForPrimary = true,
             )
         }
-    val heading =
-        if (shows.size == 1) {
-            stringResource(R.string.waiting_for_you_one)
-        } else {
-            stringResource(R.string.waiting_for_you_many, shows.size)
-        }
+    val stageEnter = rememberStageEnterModifier()
 
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(204.dp)
-                .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(24.dp))
+                .height(if (expressive) 240.dp else 204.dp)
+                .then(stageEnter)
+                .clip(if (expressive) RoundedCornerShape(32.dp) else RoundedCornerShape(24.dp))
                 .background(Color.Black.copy(alpha = 0.55f)),
     ) {
         if (backgroundUrl != null) {
@@ -530,34 +525,38 @@ private fun WaitingForYouLead(
         ) {
             Text(
                 text = stringResource(R.string.waiting_for_you_kicker).uppercase(),
-                style = homeSectionLabelStyle(),
+                style = if (expressive) ExpressiveType.kicker else homeSectionLabelStyle(),
                 color = Color.White.copy(alpha = 0.72f),
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.1.sp,
+                fontWeight = if (expressive) FontWeight.Bold else FontWeight.SemiBold,
+                letterSpacing = if (expressive) 1.2.sp else 1.1.sp,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(if (expressive) 4.dp else 2.dp))
             Text(
                 text = heading,
                 style =
-                    homeHeroStyle().copy(
-                        fontSize = 32.sp,
-                        lineHeight = 36.sp,
-                        letterSpacing = (-0.7).sp,
-                    ),
+                    if (expressive) {
+                        ExpressiveType.stageTitle
+                    } else {
+                        homeHeroStyle().copy(
+                            fontSize = 32.sp,
+                            lineHeight = 36.sp,
+                            letterSpacing = (-0.7).sp,
+                        )
+                    },
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = stringResource(R.string.waiting_for_you_subtitle),
-                style = homeMetaStyle(),
-                color = Color.White.copy(alpha = 0.80f),
+                style = if (expressive) ExpressiveType.stageMeta else homeMetaStyle(),
+                color = Color.White.copy(alpha = if (expressive) 0.76f else 0.80f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(if (expressive) 14.dp else 10.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (expressive) 12.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 shows.forEachIndexed { index, show ->
@@ -568,6 +567,7 @@ private fun WaitingForYouLead(
                             primary = index == 0,
                             onClick = { onPlay(show.item) },
                             modifier = if (index == 0) Modifier.focusRequester(focusRequester) else Modifier,
+                            contentHeight = if (expressive) (if (index == 0) 52.dp else 44.dp) else 40.dp,
                         )
                     }
                 }
@@ -577,9 +577,206 @@ private fun WaitingForYouLead(
                         icon = Icons.Default.Info,
                         primary = false,
                         onClick = { onDetails(first.item) },
+                        contentHeight = if (expressive) 52.dp else 40.dp,
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * The glass home lead: one clear pane over the page backdrop, the same material as the detail and
+ * library headers.
+ *
+ * The painted full-width banner it replaces carried a second copy of the artwork under a black
+ * gradient, so on the home page — where the backdrop is already that same title — the pane had no
+ * edge, no rim and nothing to refract: it read as a dimmed strip of the background. As a clear
+ * pane the art stays sharp outside the frame and is bent, dispersed and lit along the rim inside
+ * it, and the page's first surface is the same glass as every other page. Copy keeps the frame's
+ * left-aligned rhythm: kicker (with a breathing live dot), the two-line title, one meta line, the
+ * resume rule and the two actions.
+ */
+@Composable
+private fun GlassHomeLeadPane(
+    kicker: String,
+    live: Boolean,
+    title: String,
+    meta: String,
+    progress: Float,
+    playLabel: String,
+    detailsLabel: String?,
+    focusRequester: FocusRequester,
+    onPlay: () -> Unit,
+    onDetails: (() -> Unit)?,
+    onFocusItem: () -> Unit,
+) {
+    GlassLeadPaneFrame(
+        kicker = kicker,
+        live = live,
+        title = title,
+        meta = meta,
+        progress = progress,
+        modifier =
+            Modifier
+                .fillMaxWidth(0.62f)
+                .height(196.dp)
+                .onFocusChanged { if (it.hasFocus) onFocusItem() },
+    ) {
+        GlassActionButton(
+            text = playLabel,
+            icon = Icons.Default.PlayArrow,
+            primary = true,
+            onClick = onPlay,
+            modifier = Modifier.focusRequester(focusRequester),
+            contentHeight = 40.dp,
+        )
+        if (detailsLabel != null && onDetails != null) {
+            GlassActionButton(
+                text = detailsLabel,
+                icon = Icons.Default.Info,
+                primary = false,
+                onClick = onDetails,
+                contentHeight = 40.dp,
+            )
+        }
+    }
+}
+
+/**
+ * Frame shared by the glass home lead panes: a clear [GlassPanel] holding the kicker, title,
+ * meta line, optional progress rule and one action row, so the waiting pane cannot drift away
+ * from the regular lead.
+ */
+@Composable
+private fun GlassLeadPaneFrame(
+    kicker: String,
+    live: Boolean,
+    title: String,
+    meta: String,
+    progress: Float,
+    modifier: Modifier,
+    titleMaxLines: Int = 2,
+    actionsModifier: Modifier = Modifier,
+    actions: @Composable () -> Unit,
+) {
+    GlassPanel(
+        modifier = modifier,
+        scrim = 1f,
+    ) {
+        Column(
+            verticalArrangement = Arrangement.Center,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (live) {
+                    LivePulseDot(modifier = Modifier.size(8.dp), color = LiveRed)
+                }
+                Text(
+                    text = kicker,
+                    style = GlassType.sectionLabel,
+                    color = Color.White.copy(alpha = 0.78f),
+                    letterSpacing = 1.1.sp,
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = title,
+                style = GlassType.hero.copy(fontSize = 32.sp, lineHeight = 34.sp, letterSpacing = (-0.7).sp),
+                color = Color.White,
+                maxLines = titleMaxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (meta.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = meta,
+                    style = GlassType.meta,
+                    color = Color.White.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (progress > 0f && progress < 1f) {
+                Spacer(Modifier.height(7.dp))
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth(0.36f)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.White.copy(alpha = 0.22f)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .background(Color.White.copy(alpha = 0.92f)),
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = actionsModifier,
+            ) {
+                actions()
+            }
+        }
+    }
+}
+
+/** The glass waiting-lead pane: the same frame as [GlassHomeLeadPane], with one action per show. */
+@Composable
+private fun GlassWaitingLeadPane(
+    heading: String,
+    shows: List<WaitingForYouPlanner.WaitingShow>,
+    focusRequester: FocusRequester,
+    onPlay: (BaseItem) -> Unit,
+    onDetails: (BaseItem) -> Unit,
+    onUpdateBackdrop: (BaseItem) -> Unit,
+) {
+    val first = shows.firstOrNull() ?: return
+    GlassLeadPaneFrame(
+        kicker = stringResource(R.string.waiting_for_you_kicker).uppercase(),
+        live = false,
+        title = heading,
+        meta = stringResource(R.string.waiting_for_you_subtitle),
+        progress = 0f,
+        titleMaxLines = 1,
+        modifier =
+            Modifier
+                .fillMaxWidth(0.62f)
+                .height(196.dp),
+        actionsModifier = Modifier.horizontalScroll(rememberScrollState()),
+    ) {
+        shows.forEachIndexed { index, show ->
+            Box(modifier = Modifier.onFocusChanged { if (it.hasFocus) onUpdateBackdrop(show.item) }) {
+                GlassActionButton(
+                    text = show.title,
+                    icon = Icons.Default.PlayArrow,
+                    primary = index == 0,
+                    onClick = { onPlay(show.item) },
+                    modifier = if (index == 0) Modifier.focusRequester(focusRequester) else Modifier,
+                    contentHeight = 40.dp,
+                )
+            }
+        }
+        Box(modifier = Modifier.onFocusChanged { if (it.hasFocus) onUpdateBackdrop(first.item) }) {
+            GlassActionButton(
+                text = stringResource(R.string.waiting_for_you_details),
+                icon = Icons.Default.Info,
+                primary = false,
+                onClick = { onDetails(first.item) },
+                contentHeight = 40.dp,
+            )
         }
     }
 }
@@ -595,28 +792,9 @@ private fun HomeLead(
     onUpdateBackdrop: (BaseItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val expressive = LocalMaterialExpressive.current
     val item = feedItem.item
-    val imageService = LocalImageUrlService.current
     val isLive = kind == HomeLeadKind.LIVE
-    val backgroundUrl =
-        remember(item.id, isLive) {
-            item.imageUrlOverride
-                ?: imageService.getItemImageUrl(
-                    item = item,
-                    imageType = ImageType.BACKDROP,
-                    fillWidth = 1280,
-                    useSeriesForPrimary = true,
-                )
-        }
-    val tileUrl =
-        remember(item.id, isLive) {
-            imageService.getItemImageUrl(
-                item = item,
-                imageType = ImageType.PRIMARY,
-                fillHeight = if (isLive) 176 else 276,
-                useSeriesForPrimary = true,
-            )
-        }
     val title = item.title.orEmpty()
     val subtitle =
         item.name
@@ -662,12 +840,61 @@ private fun HomeLead(
             HomeLeadKind.START -> stringResource(R.string.home_start_something)
         }.uppercase()
 
+    if (LocalLiquidGlass.current) {
+        val metaLine =
+            listOfNotNull(subtitle, meta.takeIf { it.isNotBlank() }).joinToString(" · ")
+        GlassHomeLeadPane(
+            kicker = kicker,
+            live = isLive,
+            title = title,
+            meta = metaLine,
+            progress = progress,
+            playLabel =
+                stringResource(
+                    when {
+                        isLive -> R.string.watch_live
+                        kind == HomeLeadKind.CONTINUE -> R.string.liquid_glass_resume
+                        else -> R.string.liquid_glass_play
+                    },
+                ),
+            detailsLabel = if (isLive) null else stringResource(R.string.liquid_glass_details),
+            focusRequester = focusRequester,
+            onPlay = { onPlay(item) },
+            onDetails = if (isLive) null else { { onDetails(item) } },
+            onFocusItem = { onUpdateBackdrop(item) },
+        )
+        return
+    }
+
+    val stageEnter = rememberStageEnterModifier()
+    val imageService = LocalImageUrlService.current
+    val backgroundUrl =
+        remember(item.id, isLive) {
+            item.imageUrlOverride
+                ?: imageService.getItemImageUrl(
+                    item = item,
+                    imageType = ImageType.BACKDROP,
+                    fillWidth = 1280,
+                    useSeriesForPrimary = true,
+                )
+        }
+    val tileUrl =
+        remember(item.id, isLive) {
+            imageService.getItemImageUrl(
+                item = item,
+                imageType = ImageType.PRIMARY,
+                fillHeight = if (isLive) 176 else 276,
+                useSeriesForPrimary = true,
+            )
+        }
+
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(204.dp)
-                .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(24.dp))
+                .height(if (expressive) 240.dp else 204.dp)
+                .then(stageEnter)
+                .clip(if (expressive) RoundedCornerShape(32.dp) else RoundedCornerShape(24.dp))
                 .background(Color.Black.copy(alpha = 0.55f)),
     ) {
         if (backgroundUrl != null) {
@@ -721,22 +948,24 @@ private fun HomeLead(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 22.dp),
+                    .padding(horizontal = 24.dp, vertical = if (expressive) 20.dp else 22.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (isLive) {
-                LiveLeadTile(channel = channel, modifier = Modifier.size(92.dp))
-            } else if (tileUrl != null) {
-                AsyncImage(
-                    model = tileUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier =
-                        Modifier
-                            .width(92.dp)
-                            .height(138.dp)
-                            .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(14.dp)),
-                )
+            if (!expressive) {
+                if (isLive) {
+                    LiveLeadTile(channel = channel, modifier = Modifier.size(92.dp))
+                } else if (tileUrl != null) {
+                    AsyncImage(
+                        model = tileUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier =
+                            Modifier
+                                .width(92.dp)
+                                .height(138.dp)
+                                .clip(RoundedCornerShape(14.dp)),
+                    )
+                }
             }
 
             Column(
@@ -744,7 +973,7 @@ private fun HomeLead(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .padding(start = if (isLive || tileUrl != null) 18.dp else 0.dp),
+                        .padding(start = if (!expressive && (isLive || tileUrl != null)) 18.dp else 0.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -759,20 +988,24 @@ private fun HomeLead(
                     }
                     Text(
                         text = kicker,
-                        style = homeSectionLabelStyle(),
+                        style = if (expressive) ExpressiveType.kicker else homeSectionLabelStyle(),
                         color = Color.White.copy(alpha = 0.72f),
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.1.sp,
+                        fontWeight = if (expressive) FontWeight.Bold else FontWeight.SemiBold,
+                        letterSpacing = if (expressive) 1.2.sp else 1.1.sp,
                     )
                 }
                 Text(
                     text = title,
                     style =
-                        homeHeroStyle().copy(
-                            fontSize = 32.sp,
-                            lineHeight = 36.sp,
-                            letterSpacing = (-0.7).sp,
-                        ),
+                        if (expressive) {
+                            ExpressiveType.stageTitle
+                        } else {
+                            homeHeroStyle().copy(
+                                fontSize = 32.sp,
+                                lineHeight = 36.sp,
+                                letterSpacing = (-0.7).sp,
+                            )
+                        },
                     color = Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -780,7 +1013,7 @@ private fun HomeLead(
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
-                        style = homeSubtitleStyle(),
+                        style = if (expressive) ExpressiveType.cardTitle else homeSubtitleStyle(),
                         color = Color.White.copy(alpha = 0.88f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -789,8 +1022,8 @@ private fun HomeLead(
                 if (meta.isNotBlank()) {
                     Text(
                         text = meta,
-                        style = homeMetaStyle(),
-                        color = Color.White.copy(alpha = 0.80f),
+                        style = if (expressive) ExpressiveType.stageMeta else homeMetaStyle(),
+                        color = Color.White.copy(alpha = if (expressive) 0.76f else 0.80f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -819,6 +1052,7 @@ private fun HomeLead(
                             primary = true,
                             onClick = { onPlay(item) },
                             modifier = Modifier.focusRequester(focusRequester),
+                            contentHeight = if (expressive) 52.dp else 40.dp,
                         )
                         if (!isLive) {
                             GlassActionButton(
@@ -826,9 +1060,27 @@ private fun HomeLead(
                                 icon = Icons.Default.Info,
                                 primary = false,
                                 onClick = { onDetails(item) },
+                                contentHeight = if (expressive) 52.dp else 40.dp,
                             )
                         }
                     }
+                }
+            }
+            if (expressive) {
+                Spacer(Modifier.width(18.dp))
+                if (isLive) {
+                    LiveLeadTile(channel = channel, modifier = Modifier.size(88.dp))
+                } else if (tileUrl != null) {
+                    AsyncImage(
+                        model = tileUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier =
+                            Modifier
+                                .width(88.dp)
+                                .height(132.dp)
+                                .clip(ExpressiveTokens.cardShape),
+                    )
                 }
             }
         }
@@ -838,15 +1090,21 @@ private fun HomeLead(
                 modifier =
                     Modifier
                         .align(Alignment.BottomStart)
-                        .fillMaxWidth(0.58f)
-                        .height(3.dp)
+                        .fillMaxWidth(if (expressive) 1f else 0.58f)
+                        .height(if (expressive) 4.dp else 3.dp)
                         .background(Color.White.copy(alpha = 0.22f)),
             ) {
                 Box(
                     Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(progress.coerceIn(0f, 1f))
-                        .background(if (isLive) LiveRed else Color.White.copy(alpha = 0.92f)),
+                        .background(
+                            if (expressive) {
+                                if (isLive) LiveRed else MaterialTheme.colorScheme.primary
+                            } else {
+                                if (isLive) LiveRed else Color.White.copy(alpha = 0.92f)
+                            },
+                        ),
                 )
             }
         }
@@ -910,10 +1168,10 @@ private fun LiveNowSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (LocalMaterialExpressive.current) {
-                LiveMaterialShape(Modifier)
-            } else {
-                Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
+            when {
+                LocalMaterialExpressive.current -> LiveMaterialShape(Modifier)
+                LocalLiquidGlass.current -> LivePulseDot(modifier = Modifier.size(8.dp), color = LiveRed)
+                else -> Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
             }
             Text(
                 text = stringResource(R.string.live_tv_sports_on_now).uppercase(),
@@ -925,7 +1183,7 @@ private fun LiveNowSection(
             Text(
                 text = stringResource(R.string.home_live_count, items.size),
                 style = homeMetaStyle(),
-                color = Color.White.copy(alpha = 0.56f),
+                color = Color.White.copy(alpha = 0.68f),
             )
         }
         LazyRow(
@@ -953,6 +1211,8 @@ private fun LiveNowCard(
     onClick: (RowColumn, BaseItem) -> Unit,
     onUpdateBackdrop: (BaseItem) -> Unit,
 ) {
+    val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     val item = feedItem.item
     val timeRange = rememberLocalTimeRange(item.data.startDate, item.data.endDate)
     val title = item.name ?: item.title.orEmpty()
@@ -963,17 +1223,17 @@ private fun LiveNowCard(
         interactionSource = interactionSource,
         modifier =
             Modifier
-                .width(296.dp)
-                .height(76.dp)
+                .width(if (expressive) 220.dp else 280.dp)
+                .height(if (expressive) 124.dp else 158.dp)
                 .then(
-                    if (LocalMaterialExpressive.current) {
+                    if (expressive) {
                         Modifier.expressiveScale(
                             interactionSource = interactionSource,
                             focusedScale = ExpressiveTokens.cardFocusScale,
                             pressedScale = ExpressiveTokens.pressScale,
                         )
                     } else {
-                        Modifier
+                        Modifier.glassCardMotion(interactionSource)
                     },
                 ).onFocusChanged {
                     if (it.isFocused) {
@@ -993,68 +1253,256 @@ private fun LiveNowCard(
         border = glassCardBorder(),
         glow = glassCardGlow(),
         scale =
-            if (LocalMaterialExpressive.current) {
+            if (expressive || glass) {
                 CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
             } else {
                 glassCardScale()
             },
-        colors = CardDefaults.colors(containerColor = Color.Black.copy(alpha = 0.34f)),
+        colors = CardDefaults.colors(containerColor = Color.Black.copy(alpha = if (expressive) 0.42f else 0.34f)),
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-        ) {
-            Box(
-                modifier =
+        if (expressive) {
+            val imageUrl = rememberItemImage(item, ImageType.THUMB, fillWidth = 440, wideFallback = true)
+            val progress =
+                remember(item.data.startDate, item.data.endDate, now) {
+                    val start = item.data.startDate
+                    val end = item.data.endDate
+                    if (start != null && end != null) {
+                        val total = java.time.Duration.between(start, end).toMillis().coerceAtLeast(1L)
+                        val elapsed = java.time.Duration.between(start, now).toMillis().coerceIn(0L, total)
+                        elapsed.toFloat() / total
+                    } else {
+                        0f
+                    }
+                }
+            Box(Modifier.fillMaxSize()) {
+                if (imageUrl != null) {
+                    AsyncImage(
+                        model = imageUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Brush.linearGradient(listOf(Color(0xFF292532), Color(0xFF121116)))),
+                    )
+                }
+                Box(
                     Modifier
-                        .width(3.dp)
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(LiveRed),
-            )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-                modifier = Modifier.weight(1f),
-            ) {
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.10f),
+                                    Color.Black.copy(alpha = 0.30f),
+                                    Color.Black.copy(alpha = 0.88f),
+                                ),
+                            ),
+                        ),
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
                 ) {
+                    Box(Modifier.size(8.dp).background(LiveRed, CircleShape))
                     Text(
                         text = stringResource(R.string.sports_live).uppercase(),
-                        style = homePosterBadgeStyle(),
-                        color = LiveRed,
+                        style = ExpressiveType.cardMeta,
+                        color = Color.White,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp,
                     )
                     item.data.channelName?.let {
                         Text(
                             text = it,
-                            style = homePosterBadgeStyle(),
-                            color = Color.White.copy(alpha = 0.60f),
+                            style = ExpressiveType.cardMeta,
+                            color = Color.White.copy(alpha = 0.72f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Text(
-                    text = title,
-                    style = homeTabStyle().copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = ExpressiveType.cardTitle,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = listOfNotNull(timeRange, remainingLiveLabel(item, now)).joinToString(" · "),
+                        style = ExpressiveType.cardMeta,
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (progress > 0f) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .background(Color.White.copy(alpha = 0.20f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                .background(LiveRed),
+                        )
+                    }
+                }
+            }
+        } else {
+            // The same 16:9 card rhythm as Keep Going and New. A guide programme's only art is
+            // its square primary (the team-logo tile the tuner publishes), so ask for that
+            // directly; a thumb URL without a tag is a 404. The live-tinted bed and the scrim
+            // keep the title readable over it. The old 76dp text-only strip read as three black
+            // bricks across the top of the page.
+            val imageUrl =
+                if (item.type == org.jellyfin.sdk.model.api.BaseItemKind.PROGRAM ||
+                    item.type == org.jellyfin.sdk.model.api.BaseItemKind.TV_PROGRAM
+                ) {
+                    val imageService = LocalImageUrlService.current
+                    remember(item.id) {
+                        imageService.getItemImageUrl(
+                            item = item,
+                            imageType = ImageType.PRIMARY,
+                            fillWidth = 560,
+                        )
+                    }
+                } else {
+                    rememberItemImage(item, ImageType.THUMB, fillWidth = 560, wideFallback = true)
+                }
+            val progress =
+                remember(item.data.startDate, item.data.endDate, now) {
+                    val start = item.data.startDate
+                    val end = item.data.endDate
+                    if (start != null && end != null) {
+                        val total = java.time.Duration.between(start, end).toMillis().coerceAtLeast(1L)
+                        val elapsed = java.time.Duration.between(start, now).toMillis().coerceIn(0L, total)
+                        elapsed.toFloat() / total
+                    } else {
+                        0f
+                    }
+                }
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF35202B), Color(0xFF17121C)),
+                            ),
+                        ),
                 )
-                Text(
-                    text = listOfNotNull(timeRange, remainingLiveLabel(item, now)).joinToString(" · "),
-                    style = homePosterBadgeStyle(),
-                    color = Color.White.copy(alpha = 0.66f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                if (imageUrl != null) {
+                    AsyncImage(
+                        model = imageUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.78f,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0.10f),
+                                0.45f to Color.Black.copy(alpha = 0.34f),
+                                1f to Color.Black.copy(alpha = 0.92f),
+                            ),
+                        ),
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(12.dp)
+                            .background(Color.Black.copy(alpha = 0.52f), RoundedCornerShape(percent = 50))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    // One pulse per page is enough (the ON NOW heading and the bar's live pill);
+                    // six pulsing badges in a row would read as noise, so card badges stay still.
+                    Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
+                    Text(
+                        text = stringResource(R.string.sports_live).uppercase(),
+                        style = homePosterBadgeStyle(),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                    )
+                }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(
+                                start = 14.dp,
+                                end = 14.dp,
+                                bottom = 12.dp,
+                                top = if (progress > 0f) 16.dp else 12.dp,
+                            ),
+                ) {
+                    item.data.channelName?.let {
+                        Text(
+                            text = it.uppercase(),
+                            style = homePosterBadgeStyle(),
+                            color = Color.White.copy(alpha = 0.68f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = title,
+                        style = homeTabStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = listOfNotNull(timeRange, remainingLiveLabel(item, now)).joinToString(" · "),
+                        style = homePosterBadgeStyle(),
+                        color = Color.White.copy(alpha = 0.74f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (progress > 0f) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .background(Color.White.copy(alpha = 0.20f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                .background(LiveRed),
+                        )
+                    }
+                }
             }
         }
     }
@@ -1076,7 +1524,7 @@ private fun KeepGoingSection(
             subtitle = stringResource(R.string.home_pick_up),
         )
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (LocalMaterialExpressive.current) 16.dp else 14.dp),
             contentPadding = PaddingValues(end = 16.dp, top = 4.dp, bottom = 4.dp),
         ) {
             items(items, key = { it.item.data.seriesId ?: it.item.id }) { feedItem ->
@@ -1104,6 +1552,8 @@ private fun KeepGoingCard(
 ) {
     val item = feedItem.item
     val imageUrl = rememberItemImage(item, ImageType.THUMB, fillWidth = 560, wideFallback = true)
+    val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     val series = item.title.orEmpty()
     val episode = item.name?.takeIf { it != series }
     val corner = item.ui.episodeCornerText
@@ -1116,8 +1566,8 @@ private fun KeepGoingCard(
         interactionSource = interactionSource,
         modifier =
             Modifier
-                .width(280.dp)
-                .height(158.dp)
+                .width(if (expressive) 220.dp else 280.dp)
+                .height(if (expressive) 124.dp else 158.dp)
                 .then(
                     if (LocalMaterialExpressive.current) {
                         Modifier.expressiveScale(
@@ -1126,7 +1576,7 @@ private fun KeepGoingCard(
                             pressedScale = ExpressiveTokens.pressScale,
                         )
                     } else {
-                        Modifier
+                        Modifier.glassCardMotion(interactionSource)
                     },
                 ).onFocusChanged {
                     if (it.isFocused) {
@@ -1146,7 +1596,7 @@ private fun KeepGoingCard(
         border = glassCardBorder(),
         glow = glassCardGlow(),
         scale =
-            if (LocalMaterialExpressive.current) {
+            if (expressive || glass) {
                 CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
             } else {
                 glassCardScale()
@@ -1204,18 +1654,18 @@ private fun KeepGoingCard(
                     Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                        .padding(start = 12.dp, end = 12.dp, bottom = if (expressive) 12.dp else 10.dp),
             ) {
                 Text(
                     text = series,
-                    style = homeTabStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                    style = if (expressive) ExpressiveType.cardTitle else homeTabStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = listOfNotNull(episode, timeLeft).joinToString(" · "),
-                    style = homePosterBadgeStyle(),
+                    style = if (expressive) ExpressiveType.cardMeta else homePosterBadgeStyle(),
                     color = Color.White.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1227,14 +1677,14 @@ private fun KeepGoingCard(
                         Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .height(3.dp)
+                            .height(if (expressive) 4.dp else 3.dp)
                             .background(Color.White.copy(alpha = 0.20f)),
                 ) {
                     Box(
                         Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .background(Color.White.copy(alpha = 0.92f)),
+                            .background(if (expressive) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.92f)),
                     )
                 }
             }
@@ -1258,7 +1708,7 @@ private fun NewSection(
             subtitle = stringResource(R.string.home_new_subtitle),
         )
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (LocalMaterialExpressive.current) 16.dp else 12.dp),
             contentPadding = PaddingValues(end = 16.dp, top = 4.dp, bottom = 4.dp),
         ) {
             itemsIndexed(items, key = { _, item -> item.item.id }) { index, feedItem ->
@@ -1291,6 +1741,8 @@ private fun NewCard(
     val imageUrl = rememberItemImage(item, imageType, fillWidth = if (featured) 600 else 220, wideFallback = featured)
     val title = item.title.orEmpty()
     val meta = item.subtitleLong ?: item.subtitle
+    val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = { onClick(feedItem.position, item) },
@@ -1298,17 +1750,17 @@ private fun NewCard(
         interactionSource = interactionSource,
         modifier =
             Modifier
-                .width(if (featured) 300.dp else 100.dp)
-                .height(169.dp)
+                .width(if (featured) (if (expressive) 260.dp else 300.dp) else (if (expressive) 112.dp else 100.dp))
+                .height(if (featured) (if (expressive) 146.dp else 169.dp) else (if (expressive) 168.dp else 169.dp))
                 .then(
-                    if (LocalMaterialExpressive.current) {
+                    if (expressive) {
                         Modifier.expressiveScale(
                             interactionSource = interactionSource,
                             focusedScale = ExpressiveTokens.cardFocusScale,
                             pressedScale = ExpressiveTokens.pressScale,
                         )
                     } else {
-                        Modifier
+                        Modifier.glassCardMotion(interactionSource)
                     },
                 ).onFocusChanged {
                     if (it.isFocused) {
@@ -1328,7 +1780,7 @@ private fun NewCard(
         border = glassCardBorder(),
         glow = glassCardGlow(),
         scale =
-            if (LocalMaterialExpressive.current) {
+            if (expressive || glass) {
                 CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
             } else {
                 glassCardScale()
@@ -1380,38 +1832,46 @@ private fun NewCard(
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(
-                            start = if (featured) 14.dp else 8.dp,
-                            end = if (featured) 14.dp else 8.dp,
-                            bottom = 10.dp,
-                        ),
-            ) {
-                Text(
-                    text = title,
-                    style =
-                        if (featured) {
-                            homeTabStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                        } else {
-                            homePosterBadgeStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        },
-                    color = Color.White,
-                    maxLines = if (featured) 2 else 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (featured && meta != null) {
+            // On glass the smaller posters are wordless like the For You shelf: the printed title
+            // is already the caption, and a second overlaid title read as clutter.
+            if (featured || (!expressive && !glass)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(
+                                start = if (featured) 14.dp else 8.dp,
+                                end = if (featured) 14.dp else 8.dp,
+                                bottom = if (expressive) 12.dp else 10.dp,
+                            ),
+                ) {
                     Text(
-                        text = meta,
-                        style = homePosterBadgeStyle(),
-                        color = Color.White.copy(alpha = 0.72f),
-                        maxLines = 1,
+                        text = title,
+                        style =
+                            if (featured) {
+                                if (expressive) {
+                                    ExpressiveType.cardTitle
+                                } else {
+                                    homeTabStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                                }
+                            } else {
+                                homePosterBadgeStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            },
+                        color = Color.White,
+                        maxLines = if (featured) 2 else 3,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (featured && meta != null) {
+                        Text(
+                            text = meta,
+                            style = if (expressive) ExpressiveType.cardMeta else homePosterBadgeStyle(),
+                            color = Color.White.copy(alpha = if (expressive) 0.78f else 0.72f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -1507,57 +1967,54 @@ private fun HomeSectionHeader(
         if (subtitle != null) {
             Text(
                 text = subtitle,
-                style = homeChipStyle().copy(fontSize = 13.sp),
-                color = homeInk(0.58f),
+                style =
+                    if (LocalMaterialExpressive.current) {
+                        MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
+                    } else {
+                        homeChipStyle().copy(fontSize = 13.sp)
+                    },
+                color = homeInk(if (LocalMaterialExpressive.current) 0.72f else 0.58f),
             )
         }
     }
 }
 
 @Composable
-private fun HomeChromeBand(listState: LazyListState) {
-    val scrolled by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 10
-        }
-    }
-    val alpha by animateFloatAsState(
-        targetValue = if (scrolled) 1f else 0f,
-        animationSpec =
-            if (LocalMaterialExpressive.current) {
-                expressiveEffectsSpec()
-            } else {
-                tween(160)
-            },
-        label = "home_chrome_band",
-    )
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(GlassTokens.contentTop + 44.dp)
-                .graphicsLayer { this.alpha = alpha }
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.56f),
-                            Color.Black.copy(alpha = 0.28f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-    )
-}
-
-@Composable
 private fun HomeLeadSkeleton() {
+    val expressive = LocalMaterialExpressive.current
+    if (LocalLiquidGlass.current) {
+        GlassPanel(
+            modifier =
+                Modifier
+                    .fillMaxWidth(0.62f)
+                    .height(196.dp),
+            scrim = 1f,
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.align(Alignment.CenterStart).padding(24.dp),
+            ) {
+                Box(Modifier.width(72.dp).height(10.dp).background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(50)))
+                Box(Modifier.width(280.dp).height(28.dp).background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(6.dp)))
+                Box(Modifier.width(210.dp).height(12.dp).background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(50)))
+                Box(Modifier.width(130.dp).height(38.dp).background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(percent = 50)))
+            }
+        }
+        return
+    }
     Box(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .height(204.dp)
-                .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(24.dp))
-                .background(Color.White.copy(alpha = 0.06f)),
+                .height(if (expressive) 240.dp else 204.dp)
+                .clip(if (expressive) RoundedCornerShape(32.dp) else RoundedCornerShape(24.dp))
+                .background(
+                    if (expressive) {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    } else {
+                        Color.White.copy(alpha = 0.06f)
+                    },
+                ),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1601,14 +2058,14 @@ private fun HomeEmptyState() {
     }
     if (glass) {
         GlassPanel(
-            modifier = Modifier.fillMaxWidth().height(132.dp),
+            modifier = Modifier.fillMaxWidth().height(if (LocalMaterialExpressive.current) 160.dp else 132.dp),
             scrim = 1f,
         ) { content() }
     } else {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(132.dp)
+                .height(if (LocalMaterialExpressive.current) 160.dp else 132.dp)
                 .background(
                     if (LocalMaterialExpressive.current) {
                         MaterialTheme.colorScheme.surfaceVariant
@@ -1667,23 +2124,23 @@ internal fun christmasSubtitle(season: ChristmasMode.Season): String {
 
 @Composable
 private fun homeSectionLabelStyle() =
-    if (LocalMaterialExpressive.current) MaterialTheme.typography.labelMedium else GlassType.sectionLabel
+    if (LocalMaterialExpressive.current) ExpressiveType.kicker else GlassType.sectionLabel
 
 @Composable
 private fun homeHeroStyle() =
-    if (LocalMaterialExpressive.current) MaterialTheme.typography.displaySmall else GlassType.hero
+    if (LocalMaterialExpressive.current) ExpressiveType.stageTitle else GlassType.hero
 
 @Composable
 private fun homeMetaStyle() =
-    if (LocalMaterialExpressive.current) MaterialTheme.typography.labelSmall else GlassType.meta
+    if (LocalMaterialExpressive.current) ExpressiveType.stageMeta else GlassType.meta
 
 @Composable
 private fun homeSubtitleStyle() =
-    if (LocalMaterialExpressive.current) MaterialTheme.typography.bodyMedium else GlassType.subtitle
+    if (LocalMaterialExpressive.current) ExpressiveType.cardTitle else GlassType.subtitle
 
 @Composable
 private fun homeRowTitleStyle() =
-    if (LocalMaterialExpressive.current) MaterialTheme.typography.titleLarge else GlassType.rowTitle
+    if (LocalMaterialExpressive.current) ExpressiveType.shelfTitle else GlassType.rowTitle
 
 @Composable
 private fun homeChipStyle() =
@@ -1691,18 +2148,40 @@ private fun homeChipStyle() =
 
 @Composable
 private fun homeTabStyle() =
-    if (LocalMaterialExpressive.current) MaterialTheme.typography.titleMedium else GlassType.tab
+    if (LocalMaterialExpressive.current) ExpressiveType.cardTitle else GlassType.tab
 
 @Composable
 private fun homePosterBadgeStyle() =
-    if (LocalMaterialExpressive.current) MaterialTheme.typography.labelSmall else GlassType.posterBadge
+    if (LocalMaterialExpressive.current) ExpressiveType.cardMeta else GlassType.posterBadge
+
+/**
+ * The Stage enters once, slightly scaled down and faded up, on the Expressive paths. With reduced
+ * motion the modifier is empty and the Stage is already at rest.
+ */
+@Composable
+private fun rememberStageEnterModifier(): Modifier {
+    if (LocalReduceMotion.current) return Modifier
+    val effectsSpec = expressiveEffectsSpec<Float>()
+    val spatialSpec = expressiveSpatialSpec<Float>()
+    val alphaAnim = remember { Animatable(0f) }
+    val scaleAnim = remember { Animatable(0.97f) }
+    LaunchedEffect(Unit) {
+        launch { alphaAnim.animateTo(1f, effectsSpec) }
+        scaleAnim.animateTo(1f, spatialSpec)
+    }
+    return Modifier.graphicsLayer {
+        alpha = alphaAnim.value
+        scaleX = scaleAnim.value
+        scaleY = scaleAnim.value
+    }
+}
 
 @Composable
 private fun homeInk(alpha: Float): Color =
     if (LocalLiquidGlass.current) Color.White.copy(alpha = alpha) else MaterialTheme.colorScheme.onBackground.copy(alpha = alpha)
 
 @Composable
-private fun rememberTickingNow(): LocalDateTime {
+internal fun rememberTickingNow(): LocalDateTime {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -1714,7 +2193,7 @@ private fun rememberTickingNow(): LocalDateTime {
 }
 
 @Composable
-private fun rememberLocalTimeRange(
+internal fun rememberLocalTimeRange(
     start: LocalDateTime?,
     end: LocalDateTime?,
 ): String? {
@@ -1738,7 +2217,7 @@ private fun rememberLocalTimeRange(
 }
 
 @Composable
-private fun rememberTimeLeft(duration: Duration?): String? {
+internal fun rememberTimeLeft(duration: Duration?): String? {
     val resources = LocalContext.current.resources
     return remember(duration) {
         duration
@@ -1749,7 +2228,7 @@ private fun rememberTimeLeft(duration: Duration?): String? {
 }
 
 @Composable
-private fun remainingLiveLabel(
+internal fun remainingLiveLabel(
     item: BaseItem,
     now: LocalDateTime,
 ): String? {
@@ -1764,7 +2243,7 @@ private fun remainingLiveLabel(
 }
 
 @Composable
-private fun rememberItemImage(
+internal fun rememberItemImage(
     item: BaseItem,
     imageType: ImageType,
     fillWidth: Int,

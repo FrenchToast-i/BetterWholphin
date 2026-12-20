@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="live_game_bar_starts">Starts %1$s</string>
     <string name="live_game_bar_watch">Watch %1$s</string>
     <string name="live_game_bar_next">Next: %1$s</string>
     <string name="live_game_wall_open">Watch multiple</string>
@@ -28,8 +27,6 @@
     <string name="live_game_wall_loading">Opening live games…</string>
     <string name="live_game_wall_sound">Sound</string>
     <string name="live_game_wall_badge_live">LIVE</string>
-    <string name="live_game_drawer_live">Live game</string>
-    <string name="live_game_drawer_next">Next game</string>
     <string name="live_sport_row">Live sport</string>
     <string name="live_sport_row_description">%1$s · %2$s</string>
     <string name="live_game_score_final">Final</string>

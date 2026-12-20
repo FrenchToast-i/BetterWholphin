@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -141,7 +140,7 @@ private fun RecentSearchChip(
             modifier
                 .height(GlassTokens.chipHeight)
                 .glassCapsule(
-                    rim = if (focused) GlassTokens.focusHighlight else GlassTokens.pillHighlight,
+                    highlight = { if (focused) GlassTokens.focusHighlight else null },
                 ),
         contentAlignment = Alignment.Center,
     ) {
@@ -251,4 +250,4 @@ private fun RecentSearchChip(
     }
 }
 
-private val chipShape = RoundedCornerShape(percent = 50)
+private val chipShape = GlassTokens.barShape

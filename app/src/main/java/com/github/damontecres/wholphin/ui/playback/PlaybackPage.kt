@@ -972,7 +972,6 @@ fun PlaybackPageContent(
     if (sleepTimerDialog) {
         SleepTimerDialog(
             currentMinutes = sleepTimer?.minutes,
-            bedtimeMinutes = viewModel.minutesUntilBedtime(),
             onDismissRequest = {
                 sleepTimerDialog = false
                 if (controllerViewState.controlsVisible) {

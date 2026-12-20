@@ -43,9 +43,8 @@ fun QuickDetails(
     /**
      * Whether the line may claim when the title finishes.
      *
-     * Tonight passes false: its card carries a deadline rule that computes the finish time from
-     * its own window, and a line derived a second later printed a second "Ends at" a minute apart
-     * from the rule right below it.
+     * A card that shows its own finish time passes false so that time is not printed twice, a
+     * second apart.
      */
     showEndsAt: Boolean = true,
     /**

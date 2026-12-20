@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import coil3.request.crossfade
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.cards.glassCardBorder
 import com.github.damontecres.wholphin.ui.cards.glassCardGlow
+import com.github.damontecres.wholphin.ui.cards.glassCardMotion
 import com.github.damontecres.wholphin.ui.cards.glassCardScale
 import com.github.damontecres.wholphin.ui.cards.glassCardShape
 import com.github.damontecres.wholphin.ui.detail.livetv.LiveBadge
@@ -190,10 +192,12 @@ private fun GameCard(
             startLabel,
             ProgramTime.shortMinutes(game.minutesLeftAt(now)),
         )
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
-        modifier = modifier.width(GAME_CARD_WIDTH).aspectRatio(16f / 9f),
+        modifier = modifier.width(GAME_CARD_WIDTH).aspectRatio(16f / 9f).glassCardMotion(interactionSource),
         onLongClick = {},
+        interactionSource = interactionSource,
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),

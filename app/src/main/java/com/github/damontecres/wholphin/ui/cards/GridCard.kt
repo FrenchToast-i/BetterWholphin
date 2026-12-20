@@ -34,6 +34,7 @@ import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.components.ViewOptionImageType
 import com.github.damontecres.wholphin.ui.enableMarquee
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
@@ -76,6 +77,7 @@ fun GridCard(
     }
 
     val expressive = LocalMaterialExpressive.current
+    val liquidGlass = LocalLiquidGlass.current
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier,
@@ -85,14 +87,15 @@ fun GridCard(
                 Modifier
                     .fillMaxWidth()
                     .then(
-                        if (expressive) {
-                            Modifier.expressiveScale(
-                                interactionSource = interactionSource,
-                                focusedScale = ExpressiveTokens.cardFocusScale,
-                                pressedScale = ExpressiveTokens.pressScale,
-                            )
-                        } else {
-                            Modifier
+                        when {
+                            expressive ->
+                                Modifier.expressiveScale(
+                                    interactionSource = interactionSource,
+                                    focusedScale = ExpressiveTokens.cardFocusScale,
+                                    pressedScale = ExpressiveTokens.pressScale,
+                                )
+                            liquidGlass -> Modifier.glassCardMotion(interactionSource)
+                            else -> Modifier
                         },
                     ),
             onClick = onClick,
@@ -102,7 +105,7 @@ fun GridCard(
             border = glassCardBorder(),
             glow = glassCardGlow(),
             scale =
-                if (expressive) {
+                if (expressive || liquidGlass) {
                     CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
                 } else {
                     glassCardScale()

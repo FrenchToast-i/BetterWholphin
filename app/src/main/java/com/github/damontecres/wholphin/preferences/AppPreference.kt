@@ -615,6 +615,24 @@ sealed interface AppPreference<Pref, T> {
             )
 
         /**
+         * The single three-way Look selector. Handled specially on the settings page because
+         * it is a pill selector with a live preview, not a switch; this entry supplies its
+         * title, summary and group position.
+         */
+        val Look =
+            AppClickablePreference<AppPreferences>(
+                title = R.string.look,
+                summary = R.string.look_summary,
+            )
+
+        /** Contrast level for the Expressive look, handled specially as inline pills. */
+        val Contrast =
+            AppClickablePreference<AppPreferences>(
+                title = R.string.contrast_level,
+                summary = R.string.contrast_summary,
+            )
+
+        /**
          * Strip the app to the things the household actually watches.
          *
          * A device switch rather than a profile one: it says what the television is for, not
@@ -648,27 +666,6 @@ sealed interface AppPreference<Pref, T> {
                 getter = { true },
                 setter = { prefs, _ -> prefs },
                 summary = R.string.seerr_enabled_summary,
-            )
-
-        /**
-         * When the evening ends, for the Tonight page.
-         *
-         * The page's whole promise is "something you can finish", and finishing depends on the
-         * clock. A stored zero means "never set" rather than midnight, because a preference added
-         * after the fact must not silently become the most extreme option.
-         */
-        val Bedtime =
-            AppChoicePreference<AppPreferences, Int>(
-                title = R.string.bedtime,
-                defaultValue = DEFAULT_BEDTIME_MINUTES,
-                getter = { it.interfacePreferences.bedtimeMinutes.takeIf { minutes -> minutes > 0 } ?: DEFAULT_BEDTIME_MINUTES },
-                setter = { prefs, value ->
-                    prefs.updateInterfacePreferences { bedtimeMinutes = value }
-                },
-                displayValues = R.array.bedtimes,
-                indexToValue = { index -> BEDTIME_OPTIONS[index.coerceIn(BEDTIME_OPTIONS.indices)] },
-                valueToIndex = { value -> BEDTIME_OPTIONS.indexOf(value).takeIf { it >= 0 } ?: BEDTIME_OPTIONS.indexOf(DEFAULT_BEDTIME_MINUTES) },
-                summary = R.string.bedtime_summary,
             )
 
         /**
@@ -729,13 +726,6 @@ sealed interface AppPreference<Pref, T> {
                 R.string.top_bar_profile,
                 { it.hideProfile },
                 { hideProfile = it },
-            )
-
-        val TopBarPlaySomething =
-            topBarToggle(
-                R.string.top_bar_play_something,
-                { it.hideShuffle },
-                { hideShuffle = it },
             )
 
         val ShowLogos =
@@ -1387,15 +1377,6 @@ sealed interface AppPreference<Pref, T> {
                 destination = Destination.Settings(PreferenceScreenOption.SCREENSAVER),
             )
 
-        /** 23:30 — an ordinary weeknight, and late enough to be the end of an evening. */
-        const val DEFAULT_BEDTIME_MINUTES = 1410
-
-        /**
-         * 21:00 through 01:00 in half hours. Values past 1440 are after midnight, which keeps the
-         * window arithmetic simple: it is still "tonight" until 01:00.
-         */
-        val BEDTIME_OPTIONS =
-            listOf(1260, 1290, 1320, 1350, 1380, 1410, 1440, 1470, 1500)
     }
 }
 
@@ -1422,9 +1403,8 @@ val basicPreferences =
             description = R.string.settings_group_interface,
             preferences =
                 listOf(
+                    AppPreference.Look,
                     AppPreference.ThemeColors,
-                    AppPreference.MaterialExpressive,
-                    AppPreference.LiquidGlass,
                     // What the television is for, beside how it looks: a viewer who wants a calmer
                     // app is already in this group changing the theme.
                     AppPreference.LivingRoom,
@@ -1444,7 +1424,6 @@ val basicPreferences =
                                 AppPreference.TopBarHome,
                                 AppPreference.TopBarNowPlaying,
                                 AppPreference.TopBarSearch,
-                                AppPreference.TopBarPlaySomething,
                                 AppPreference.TopBarSettings,
                                 AppPreference.TopBarProfile,
                             ),
@@ -1462,6 +1441,7 @@ val basicPreferences =
                     AppPreference.PlayThemeMusic,
                     AppPreference.AllowTranscoding,
                     AppPreference.SubtitleStyle,
+                    AppPreference.ScreensaverSettings,
                 ),
         ),
         PreferenceGroup(
@@ -1473,17 +1453,6 @@ val basicPreferences =
                     AppPreference.AutoPlayNextUp,
                     AppPreference.AutoPlayNextDelay,
                     AppPreference.PassOutProtection,
-                ),
-        ),
-        PreferenceGroup(
-            // The evening's shape is its own section: bedtime and the idle screensaver are one
-            // idea (what happens when nobody is watching), and neither is a playback setting.
-            title = R.string.evening,
-            description = R.string.settings_group_evening,
-            preferences =
-                listOf(
-                    AppPreference.Bedtime,
-                    AppPreference.ScreensaverSettings,
                 ),
         ),
         // Discovery is in the name: Seerr and TMDB are the only rows that reach outside the
@@ -1514,6 +1483,104 @@ val basicPreferences =
             description = R.string.settings_group_more,
             preferences =
                 listOf(
+                    AppPreference.BugReports,
+                    AppPreference.AdvancedSettings,
+                ),
+        ),
+    )
+
+val expressiveBasicPreferences =
+    listOf(
+        PreferenceGroup(
+            title = R.string.settings_watch,
+            description = R.string.settings_group_watch,
+            preferences =
+                listOf(
+                    AppPreference.SkipForward,
+                    AppPreference.SkipBack,
+                    AppPreference.SkipBackOnResume,
+                    AppPreference.PlayThemeMusic,
+                    AppPreference.AllowTranscoding,
+                    AppPreference.SubtitleStyle,
+                    AppPreference.ScreensaverSettings,
+                    AppPreference.ShowNextUpTiming,
+                    AppPreference.AutoPlayNextUp,
+                    AppPreference.AutoPlayNextDelay,
+                    AppPreference.PassOutProtection,
+                ),
+        ),
+        PreferenceGroup(
+            title = R.string.settings_live_tv,
+            description = R.string.settings_group_live_tv,
+            preferences =
+                listOf(
+                    AppPreference.LiveTvShowHeader,
+                    AppPreference.LiveTvFavoriteChannelsBeginning,
+                    AppPreference.LiveTvChannelSortByWatched,
+                    AppPreference.LiveTvColorCodePrograms,
+                ),
+        ),
+        PreferenceGroup(
+            title = R.string.settings_look_feel,
+            description = R.string.settings_group_look_feel,
+            preferences =
+                listOf(
+                    AppPreference.Look,
+                    AppPreference.Contrast,
+                    AppPreference.ThemeColors,
+                    AppPreference.LivingRoom,
+                    AppPreference.ShowLogos,
+                    AppPreference.BackdropStylePref,
+                    AppPreference.DisplayTogglesPref,
+                    AppPreference.RememberSelectedTab,
+                ),
+            conditionalPreferences =
+                listOf(
+                    ConditionalPreferences(
+                        condition = { it.interfacePreferences.liquidGlass },
+                        preferences =
+                            listOf(
+                                AppPreference.TopBarHome,
+                                AppPreference.TopBarNowPlaying,
+                                AppPreference.TopBarSearch,
+                                AppPreference.TopBarSettings,
+                                AppPreference.TopBarProfile,
+                            ),
+                    ),
+                ),
+        ),
+        PreferenceGroup(
+            title = R.string.settings_household,
+            description = R.string.settings_group_household,
+            preferences =
+                listOf(
+                    AppPreference.UserProfileSettings,
+                    AppPreference.ProtectProfilePreference,
+                    AppPreference.SignInAuto,
+                    AppPreference.UserInterfaceLanguage,
+                    AppPreference.CustomizeHome,
+                    AppPreference.UserPinnedNavDrawerItems,
+                ),
+        ),
+        PreferenceGroup(
+            title = R.string.discovery,
+            description = R.string.settings_group_discovery,
+            preferences =
+                buildList {
+                    if (BuildConfig.DISCOVER_ENABLED) {
+                        add(AppPreference.SeerrEnabled)
+                        add(AppPreference.SeerrIntegration)
+                    }
+                    add(AppPreference.TmdbApiKey)
+                    add(AppPreference.StreamServerUrl)
+                },
+        ),
+        PreferenceGroup(
+            title = R.string.settings_system,
+            description = R.string.settings_group_system,
+            preferences =
+                listOf(
+                    AppPreference.InstalledVersion,
                     AppPreference.BugReports,
                     AppPreference.AdvancedSettings,
                 ),

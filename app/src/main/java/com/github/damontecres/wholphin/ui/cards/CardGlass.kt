@@ -1,8 +1,10 @@
 package com.github.damontecres.wholphin.ui.cards
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -15,9 +17,11 @@ import androidx.tv.material3.CardShape
 import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassSprings
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.glassInteractive
 
 /**
  * Card styling shared by the poster, banner and episode cards.
@@ -65,11 +69,13 @@ fun glassCardBorder(radius: Dp = GlassTokens.cardRadius): CardBorder =
  *
  * Callers that want the full Material 3 Expressive spring disable this built-in tween scale and
  * apply [com.github.damontecres.wholphin.ui.theme.expressiveScale] to the same interaction source.
+ * Glass cards do the same with [glassCardMotion], so in glass mode this returns a neutral scale;
+ * classic keeps the TV Material tween.
  */
 @Composable
 fun glassCardScale(): CardScale =
     if (LocalLiquidGlass.current) {
-        CardDefaults.scale(focusedScale = 1.06f, pressedScale = 0.99f)
+        CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
     } else if (LocalMaterialExpressive.current) {
         CardDefaults.scale(
             focusedScale = ExpressiveTokens.cardFocusScale,
@@ -78,6 +84,31 @@ fun glassCardScale(): CardScale =
     } else {
         CardDefaults.scale()
     }
+
+/**
+ * Spring focus and press feedback for a glass media card.
+ *
+ * The card is the same physical object as a glass button, just larger, so it moves on the same
+ * physics: [GlassSprings] from Kyant0/AndroidLiquidGlass (Apache-2.0). Focus lifts the card with a
+ * slightly under-damped settle, a press pushes it back and paints the soft inner shade, and the
+ * label row stays crisp because everything is drawn in the layer. Outside glass mode this is a
+ * no-op. Pair it with [glassCardScale] so the built-in tween does not fight the spring.
+ */
+@Composable
+fun Modifier.glassCardMotion(
+    interactionSource: InteractionSource,
+    radius: Dp = GlassTokens.cardRadius,
+    focusScale: Float = 1.07f,
+    pressScale: Float = 0.95f,
+): Modifier {
+    if (!LocalLiquidGlass.current) return this
+    return glassInteractive(
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(radius),
+        focusScale = focusScale,
+        pressScale = pressScale,
+    )
+}
 
 @Composable
 fun glassCardGlow(): CardGlow =

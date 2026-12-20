@@ -129,6 +129,7 @@ fun HomePage(
     val forYouViewModel: ForYouViewModel = hiltViewModel()
     val forYouState by forYouViewModel.state.collectAsStateWithLifecycle()
     val loading = homeState.loadingState
+    val expressive = LocalMaterialExpressive.current
     val homeRows = homeState.homeRows
     // The holiday shelf is only asked for during the season, so a July home page makes no
     // query for it and draws exactly what it drew before.
@@ -157,7 +158,7 @@ fun HomePage(
         }
 
     LifecycleStartEffect(Unit) {
-        if (!preferences.livingRoom) forYouViewModel.refresh()
+        if (!preferences.livingRoom && !expressive) forYouViewModel.refresh()
         onStopOrDispose { }
     }
 
@@ -256,6 +257,35 @@ fun HomePage(
                     }
                 }
 
+            val onPlayHomeItem: (BaseItem) -> Unit = { item ->
+                val destination =
+                    if (item.type == BaseItemKind.PROGRAM || item.type == BaseItemKind.TV_PROGRAM) {
+                        item.data.channelId
+                            ?.let { Destination.Playback(itemId = it, positionMs = 0L) }
+                            ?: item.destination()
+                    } else {
+                        Destination.Playback(item)
+                    }
+                viewModel.navigationManager.navigateTo(destination)
+            }
+            if (expressive) {
+                ExpressiveHomeContent(
+                    homeRows = homeRows,
+                    rowConfigs = homeState.settings.rows.map { it.config },
+                    onFocusPosition = onFocusPosition,
+                    onClickItem = onClickItem,
+                    onLongClickItem = onLongClickItem,
+                    onPlayItem = onPlayHomeItem,
+                    onOpenItem = { item -> viewModel.navigationManager.navigateTo(item.destination()) },
+                    onUpdateBackdrop = viewModel::updateBackdrop,
+                    onExtractColors = viewModel::extractColorsFromBackdrop,
+                    showViewMore = true,
+                    onClickViewMore = onClickViewMore,
+                    onOpenSearch = { viewModel.navigationManager.navigateTo(Destination.Search()) },
+                    holidayItems = if (christmas) holidayItems else emptyList(),
+                    modifier = modifier,
+                )
+            } else {
             RenovatedHomeContent(
                 homeRows = homeRows,
                 rowConfigs = homeState.settings.rows.map { it.config },
@@ -283,8 +313,23 @@ fun HomePage(
                 holidayItems = if (christmas) holidayItems else emptyList(),
                 // For You is a recommendation, and a living room is for watching.
                 forYouEnabled = !livingRoom,
+                myListShelf =
+                    if (!livingRoom) {
+                        {
+                            WatchlistShelf(
+                                onFindInLibrary = { tmdb ->
+                                    viewModel.navigationManager.navigateTo(
+                                        Destination.Search(tmdb.displayTitle),
+                                    )
+                                },
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 modifier = modifier,
             )
+            }
             overviewDialog?.let { info ->
                 ItemDetailsDialog(
                     info = info,

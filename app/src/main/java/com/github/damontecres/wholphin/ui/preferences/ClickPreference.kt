@@ -38,14 +38,18 @@ fun ClickPreference(
         glow = glassListItemGlow(),
         interactionSource = interactionSource,
         modifier =
-            if (LocalMaterialExpressive.current) {
-                modifier.expressiveScale(
-                    interactionSource = interactionSource,
-                    focusedScale = 1.03f,
-                    pressedScale = 0.98f,
-                )
-            } else {
-                modifier
-            },
+            modifier
+                .glassPreferenceInteractive(interactionSource)
+                .then(
+                    if (LocalMaterialExpressive.current) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.03f,
+                            pressedScale = 0.98f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
     )
 }

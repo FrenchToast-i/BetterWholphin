@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -50,6 +51,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.cards.glassCardBorder
 import com.github.damontecres.wholphin.ui.cards.glassCardGlow
+import com.github.damontecres.wholphin.ui.cards.glassCardMotion
 import com.github.damontecres.wholphin.ui.cards.glassCardScale
 import com.github.damontecres.wholphin.ui.cards.glassCardShape
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
@@ -267,14 +269,17 @@ private fun NowHero(
     val scheme = MaterialTheme.colorScheme
     val ink = if (expressive) scheme.onSurface else Color.White
     val inkDim = if (expressive) scheme.onSurfaceVariant else Color.White.copy(alpha = 0.78f)
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onWatch,
         onLongClick = onLongClick,
+        interactionSource = interactionSource,
         modifier =
             modifier
                 .padding(horizontal = pageStartPadding())
                 .fillMaxWidth()
-                .height(190.dp),
+                .height(190.dp)
+                .glassCardMotion(interactionSource),
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),
@@ -493,10 +498,12 @@ private fun NowProgramCard(
     val image = program.imageUrl ?: channel?.imageUrl
     val expressive = LocalMaterialExpressive.current
     val scheme = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = Modifier.width(270.dp).aspectRatio(16f / 9f),
+        interactionSource = interactionSource,
+        modifier = Modifier.width(270.dp).aspectRatio(16f / 9f).glassCardMotion(interactionSource),
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),
@@ -656,10 +663,12 @@ private fun ChannelRailCard(
 ) {
     val expressive = LocalMaterialExpressive.current
     val scheme = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.width(230.dp).height(112.dp),
+        interactionSource = interactionSource,
+        modifier = modifier.width(230.dp).height(112.dp).glassCardMotion(interactionSource),
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),

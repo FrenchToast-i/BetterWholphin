@@ -198,7 +198,7 @@ fun LiveTvPageHeader(
                 glassFilled = true,
                 shape =
                     androidx.tv.material3.ClickableSurfaceDefaults.shape(
-                        RoundedCornerShape(GlassTokens.pillRadius),
+                        GlassTokens.barShape,
                     ),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                 contentHeight = 40.dp,
@@ -240,7 +240,7 @@ fun LiveTvPageHeader(
             glassFilled = true,
             shape =
                 androidx.tv.material3.ClickableSurfaceDefaults.shape(
-                    RoundedCornerShape(GlassTokens.pillRadius),
+                    GlassTokens.barShape,
                 ),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
             contentHeight = 40.dp,

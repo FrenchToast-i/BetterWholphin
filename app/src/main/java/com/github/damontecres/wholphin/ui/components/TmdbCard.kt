@@ -57,6 +57,7 @@ import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.services.containsWatchlist
 import com.github.damontecres.wholphin.ui.nav.LocalUserPreferences
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.cards.glassCardMotion
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
@@ -109,10 +110,10 @@ fun TmdbPosterCard(
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
     val shape =
-        if (expressive) {
-            ExpressiveTokens.cardShape
-        } else {
-            RoundedCornerShape(14.dp)
+        when {
+            expressive -> ExpressiveTokens.cardShape
+            glass -> RoundedCornerShape(GlassTokens.cardRadius)
+            else -> RoundedCornerShape(14.dp)
         }
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
@@ -131,20 +132,22 @@ fun TmdbPosterCard(
                         Modifier
                     },
                 ).then(
-                    if (expressive) {
-                        Modifier.expressiveScale(
-                            interactionSource = interactionSource,
-                            focusedScale = ExpressiveTokens.cardFocusScale,
-                            pressedScale = ExpressiveTokens.pressScale,
-                        )
-                    } else {
-                        Modifier
+                    when {
+                        expressive ->
+                            Modifier.expressiveScale(
+                                interactionSource = interactionSource,
+                                focusedScale = ExpressiveTokens.cardFocusScale,
+                                pressedScale = ExpressiveTokens.pressScale,
+                            )
+                        // The same spring lift as the library's posters (GlassSprings).
+                        glass -> Modifier.glassCardMotion(interactionSource, focusScale = 1.06f)
+                        else -> Modifier
                     },
                 ),
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent),
         scale =
-            if (expressive) {
+            if (expressive || glass) {
                 ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
             } else {
                 ClickableSurfaceDefaults.scale(focusedScale = 1.06f)

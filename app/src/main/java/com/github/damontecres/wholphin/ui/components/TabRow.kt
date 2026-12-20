@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +30,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,11 +45,14 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
@@ -63,16 +67,26 @@ import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
+import com.github.damontecres.wholphin.ui.theme.InnerShadow
+import com.github.damontecres.wholphin.ui.theme.LiquidGlassDragAnimation
 import com.github.damontecres.wholphin.ui.theme.glassCapsule
+import com.github.damontecres.wholphin.ui.theme.glassInteractive
+import com.github.damontecres.wholphin.ui.theme.glassSelectionLens
+import com.github.damontecres.wholphin.ui.theme.innerShadow
+import com.github.damontecres.wholphin.ui.theme.wholphinFocusRim
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.util.StringStringProvider
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.util.SortedMap
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 @Composable
 fun TabRow(
@@ -128,7 +142,7 @@ fun TabRow(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
                         .onFocusChanged {
                             rowHasFocus = it.hasFocus
                         }.focusGroup()
@@ -188,9 +202,74 @@ private fun GlassTabScroller(
     ensureVisible: Int? = null,
     tabModifier: Modifier = Modifier,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val reducedMotion = LocalReduceMotion.current
+    val scope = rememberCoroutineScope()
+    val lastIndex = (tabs.size - 1).coerceAtLeast(0)
+    // ArchiveTune's LiquidGlassDragAnimation drives the pill by tab index; the measured per-tab
+    // bounds turn that index into the pixel offset and width of the lens.
+    val dragAnimation =
+        remember(scope, tabs.size) {
+            LiquidGlassDragAnimation(
+                animationScope = scope,
+                initialValue = selectedIndex.coerceIn(0, lastIndex).toFloat(),
+                valueRange = 0f..lastIndex.toFloat(),
+                visibilityThreshold = 0.001f,
+                initialScale = 1f,
+                // ArchiveTune scales its 56dp icon tabs up 1.39x on press; these are wide text
+                // tabs, so the press only deepens the lens and adds the inner shadow.
+                pressedScale = 1f,
+                // TV is D-pad only: no pill dragging on a horizontally scrolling text strip.
+                canDrag = { false },
+                onDragStarted = {},
+                onDragStopped = {},
+                onDrag = { _, _ -> },
+            )
+        }
+    // Tab bounds in the row's own (unscrolled) coordinates. A new tab count starts a fresh map
+    // so a tab from an old list can never hand the lens stale bounds.
+    val bounds = remember(tabs.size) { mutableStateMapOf<Int, TabBounds>() }
+    val selectedIndexValid = selectedIndex in tabs.indices
+    val selectedBounds = bounds[selectedIndex]
+    var lensPlaced by remember(scope, tabs.size) { mutableStateOf(false) }
+    var lensIndex by remember(scope, tabs.size) { mutableStateOf(Int.MIN_VALUE) }
+    LaunchedEffect(selectedIndex, tabs.size, reducedMotion, selectedBounds != null) {
+        if (!selectedIndexValid) {
+            // KeyedTabRow can report -1 while a new list loads: hide the lens instead of leaving
+            // it under a label that is no longer selected.
+            lensPlaced = false
+            lensIndex = Int.MIN_VALUE
+            return@LaunchedEffect
+        }
+        if (selectedBounds == null) return@LaunchedEffect
+        val target = selectedIndex.toFloat()
+        if (reducedMotion || !lensPlaced) {
+            // Snap first, then show the lens, so a re-placed lens never flashes at its old index.
+            dragAnimation.snapToValue(target)
+            lensPlaced = true
+        } else if (lensIndex != selectedIndex) {
+            // Only a selection change animates. Bounds settling for the same tab must not replay
+            // the press pulse; the lens follows the measured bounds through the layout lambdas.
+            dragAnimation.animateToValue(target)
+        }
+        lensIndex = selectedIndex
+    }
+    fun lensLeftAt(indexValue: Float): Float {
+        val clamped = indexValue.coerceIn(0f, lastIndex.toFloat())
+        val lo = floor(clamped).toInt().coerceIn(0, lastIndex)
+        val hi = ceil(clamped).toInt().coerceIn(0, lastIndex)
+        val loBounds = bounds[lo] ?: bounds[selectedIndex] ?: return 0f
+        val hiBounds = bounds[hi] ?: loBounds
+        return loBounds.left + (hiBounds.left - loBounds.left) * (clamped - lo)
+    }
+    fun lensWidthAt(indexValue: Float): Float {
+        val clamped = indexValue.coerceIn(0f, lastIndex.toFloat())
+        val lo = floor(clamped).toInt().coerceIn(0, lastIndex)
+        val hi = ceil(clamped).toInt().coerceIn(0, lastIndex)
+        val loBounds = bounds[lo] ?: bounds[selectedIndex] ?: return 0f
+        val hiBounds = bounds[hi] ?: loBounds
+        return loBounds.width + (hiBounds.width - loBounds.width) * (clamped - lo)
+    }
+    Box(
         modifier =
             modifier
                 .horizontalScroll(rememberScrollState())
@@ -203,17 +282,65 @@ private fun GlassTabScroller(
                     }
                 },
     ) {
-        tabs.forEachIndexed { index, tab ->
-            val interactionSource = remember { MutableInteractionSource() }
-            Tab(
-                title = tab.title.getString(),
-                selected = index == selectedIndex,
-                rowActive = rowHasFocus,
-                interactionSource = interactionSource,
-                onClick = { onClick(index) },
-                modifier = Modifier.focusRequester(tab.tabFocusRequester).then(tabModifier),
-                bringIntoViewRequester = tab.bringIntoViewRequester,
+        // The sliding glass selection lens, ArchiveTune's SelectionLens material driven by its
+        // LiquidGlassDragAnimation: the pill glides between tabs on the same spring as
+        // ArchiveTune's nav bar and deepens its lens (with the press inner shadow) while it
+        // travels. The tabs draw no fill of their own, so this lens is the selection indicator.
+        if (selectedIndexValid && selectedBounds != null && lensPlaced) {
+            val lensShape = GlassTokens.barItemShape
+            val lensProgress = { if (reducedMotion) 0f else dragAnimation.pressProgress }
+            Box(
+                modifier =
+                    Modifier
+                        .offset { IntOffset(lensLeftAt(dragAnimation.value).roundToInt(), 0) }
+                        .height(GlassTokens.pillHeight - 8.dp)
+                        .layout { measurable, constraints ->
+                            val w = lensWidthAt(dragAnimation.value).roundToInt().coerceAtLeast(0)
+                            val placeable =
+                                measurable.measure(
+                                    constraints.copy(minWidth = w, maxWidth = w),
+                                )
+                            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                        }.glassSelectionLens(shape = lensShape, progress = lensProgress)
+                        .innerShadow(shape = lensShape) {
+                            val p = lensProgress()
+                            if (p > 0f) {
+                                InnerShadow(
+                                    radius = 8.dp * p,
+                                    color = Color.Black.copy(alpha = 0.15f),
+                                    alpha = p,
+                                )
+                            } else {
+                                null
+                            }
+                        },
             )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEachIndexed { index, tab ->
+                val interactionSource = remember { MutableInteractionSource() }
+                Tab(
+                    title = tab.title.getString(),
+                    selected = index == selectedIndex,
+                    rowActive = rowHasFocus,
+                    interactionSource = interactionSource,
+                    onClick = { onClick(index) },
+                    modifier =
+                        Modifier
+                            .focusRequester(tab.tabFocusRequester)
+                            .then(tabModifier)
+                            .onGloballyPositioned { coords ->
+                                val measured = TabBounds(coords.positionInParent().x, coords.size.width.toFloat())
+                                if (bounds[index] != measured) {
+                                    bounds[index] = measured
+                                }
+                            },
+                    bringIntoViewRequester = tab.bringIntoViewRequester,
+                )
+            }
         }
     }
     if (ensureVisible != null) {
@@ -222,6 +349,9 @@ private fun GlassTabScroller(
         }
     }
 }
+
+/** Measured bounds of one glass tab inside [GlassTabScroller]'s row, in pixels. */
+private data class TabBounds(val left: Float, val width: Float)
 
 /**
  * Holds page-level sub-navigation in one capsule of glass, the same material and silhouette as
@@ -309,7 +439,7 @@ fun <T> KeyedTabRow(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
                         .onFocusChanged {
                             rowHasFocus = it.hasFocus
                         }.focusGroup()
@@ -370,6 +500,7 @@ fun Tab(
             title = title,
             selected = selected,
             onClick = onClick,
+            interactionSource = interactionSource,
             bringIntoViewRequester = bringIntoViewRequester,
             modifier = modifier,
         )
@@ -392,10 +523,9 @@ fun Tab(
         animateColorAsState(
             targetValue =
                 when {
-                    selected -> MaterialTheme.colorScheme.secondaryContainer
-                    // Full-strength surfaceVariant so the D-pad focus pill reads clearly
-                    // against the page background; the selected tab stays tonal.
-                    focused -> MaterialTheme.colorScheme.surfaceVariant
+                    selected && focused -> MaterialTheme.colorScheme.primary
+                    selected -> MaterialTheme.colorScheme.primaryContainer
+                    focused -> MaterialTheme.colorScheme.secondaryContainer
                     else -> Color.Transparent
                 },
             animationSpec = expressiveEffectsSpec(),
@@ -405,8 +535,10 @@ fun Tab(
         animateColorAsState(
             targetValue =
                 when {
-                    selected -> MaterialTheme.colorScheme.onSecondaryContainer
-                    rowActive || focused -> MaterialTheme.colorScheme.onSurface
+                    selected && focused -> MaterialTheme.colorScheme.onPrimary
+                    selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                    focused -> MaterialTheme.colorScheme.onSecondaryContainer
+                    rowActive -> MaterialTheme.colorScheme.onSurface
                     else -> MaterialTheme.colorScheme.onSurface.copy(alpha = .62f)
                 },
             animationSpec = expressiveEffectsSpec(),
@@ -420,10 +552,11 @@ fun Tab(
             modifier
                 .expressiveScale(
                     interactionSource = interactionSource,
-                    focusedScale = 1.06f,
-                    pressedScale = 0.95f,
+                    focusedScale = ExpressiveTokens.cardFocusScale,
+                    pressedScale = ExpressiveTokens.pressScale,
                 ).clip(ExpressiveTokens.pillShape)
                 .background(containerColor)
+                .wholphinFocusRim(focused, selected = selected, shape = ExpressiveTokens.pillShape)
                 .clickable(
                     enabled = true,
                     interactionSource = interactionSource,
@@ -508,14 +641,16 @@ private fun GlassTab(
     title: String,
     selected: Boolean,
     onClick: () -> Unit,
+    interactionSource: MutableInteractionSource,
     bringIntoViewRequester: BringIntoViewRequester,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(percent = 50)
-    val contentColor = if (selected) Color.Black else Color.White.copy(alpha = 0.82f)
+    val shape = GlassTokens.barItemShape
+    val contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.82f)
     val scope = rememberCoroutineScope()
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         modifier =
             modifier
                 // 42dp inside the 50dp strip: the same 4dp inset the top bar's selected pill
@@ -528,18 +663,25 @@ private fun GlassTab(
                     if (it.isFocused) {
                         scope.launch { bringIntoViewRequester.bringIntoView() }
                     }
-                },
+                }.glassInteractive(
+                    interactionSource = interactionSource,
+                    shape = shape,
+                    focusScale = if (selected) 1.08f else 1.04f,
+                    pressScale = 0.95f,
+                ),
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors =
             ClickableSurfaceDefaults.colors(
-                containerColor = if (selected) Color.White else Color.Transparent,
+                // The sliding glass lens behind the row paints the selected pill, so the tab
+                // itself stays clear and the lens is visible through and around its label.
+                containerColor = Color.Transparent,
                 contentColor = contentColor,
-                focusedContainerColor = if (selected) Color.White else Color.White.copy(alpha = 0.26f),
-                focusedContentColor = if (selected) Color.Black else Color.White,
-                pressedContainerColor = if (selected) Color.White else Color.White.copy(alpha = 0.34f),
-                pressedContentColor = if (selected) Color.Black else Color.White,
+                focusedContainerColor = if (selected) Color.Transparent else Color.White.copy(alpha = 0.26f),
+                focusedContentColor = Color.White,
+                pressedContainerColor = if (selected) Color.Transparent else Color.White.copy(alpha = 0.34f),
+                pressedContentColor = Color.White,
             ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = if (selected) 1.08f else 1.04f),
+        scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
         glow =
             ClickableSurfaceDefaults.glow(
                 glow = Glow.None,

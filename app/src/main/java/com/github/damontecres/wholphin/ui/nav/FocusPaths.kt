@@ -16,7 +16,7 @@ import androidx.compose.ui.input.key.key
 
 /**
  * One focusable stop along the glass bar, left to right: the profile disc, then every destination
- * pill, then Play something, Search, the clock (a readout, never focusable) and Settings.
+ * pill, then Search, the clock (a readout, never focusable) and Settings.
  *
  * The bar is entered by arrows, so it has to know its own order. It used to rely on the focus
  * tree's geometric search, which walks the tree in a different order: a Right from one destination
@@ -32,17 +32,6 @@ sealed interface BarStop {
         val index: Int,
     ) : BarStop
 
-    /** The shuffle disc: play something now. */
-    data object PlaySomething : BarStop
-
-    /**
-     * The live game capsule: the sport that is on, one press from any page.
-     *
-     * It is a capsule rather than a disc because the game's name is the point. It is absent when
-     * no sport is on, so the bar is unchanged on a quiet afternoon.
-     */
-    data object LiveGame : BarStop
-
     /** The magnifier disc. Hidden on Search and Settings, where it would not mean anything. */
     data object Search : BarStop
 
@@ -54,18 +43,12 @@ sealed interface BarStop {
 fun barStops(
     showProfile: Boolean,
     pillCount: Int,
-    showPlaySomething: Boolean,
     showSearch: Boolean,
     showSettings: Boolean,
-    showLiveGame: Boolean = false,
 ): List<BarStop> =
     buildList {
         if (showProfile) add(BarStop.Profile)
         repeat(pillCount.coerceAtLeast(0)) { add(BarStop.Pill(it)) }
-        if (showPlaySomething) add(BarStop.PlaySomething)
-        // Beside the shuffle: both are global actions, and the live game is the one action a
-        // sports household reaches for without wanting to open a page first.
-        if (showLiveGame) add(BarStop.LiveGame)
         if (showSearch) add(BarStop.Search)
         if (showSettings) add(BarStop.Settings)
     }
@@ -103,7 +86,7 @@ fun barNeighbour(
  * How many destination pills the bar draws.
  *
  * Counted separately from the labels because the entry target is an index into the pills, and the
- * capsules around them (profile, the moon, the shuffle, search, the gear) are not pills. The
+ * capsules around them (profile, search, the gear) are not pills. The
  * capsule's pills can also be laid out by a scrolling list, which only composes the ones on
  * screen; the count and the requested pill both come from this number, so they cannot drift.
  */

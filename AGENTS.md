@@ -38,29 +38,56 @@ a setting it never opens.
 - The material library is KMPLiquidGlass, published as `io.github.kashif-mehmood-km:backdrop`
   (`0.0.1-alpha02`); there is no `kmpliquidglass` artifact. It ships Modifier extensions
   (`drawBackdrop`, `layerBackdrop`, `rememberLayerBackdrop`), not a composable wrapper.
+  `lens()` rejects a zero or negative `refractionAmount` (it returns early, silently drawing no
+  bend): pass a **positive** magnitude — the library negates it for the shader itself. The old
+  negative tokens meant `glassSurface` panes had blur and a rim but no refraction at all.
+- The top bar samples the **page content**, not just the art layer: `GlassTopBarScaffold` records
+  `DestinationContent` into its own `rememberLayerBackdrop()` and provides
+  `rememberCombinedBackdrop(artLayer, pageLayer)` to `GlassTopBar` only (the bar is outside the
+  recorded node, so nothing samples itself). Without the page in the layer the capsules sit over
+  a smooth gradient and the lens has nothing to enlarge. ArchiveTune's nav bar does the same.
 - `ApplicationContent` wraps the whole background stack (artwork + palette wash) in
   `Modifier.layerBackdrop` and provides `LocalGlassBackdrop`; `Modifier.glassSurface` samples it.
   Content rendered outside that provider (dialogs, screensaver) gets the tint fallback.
-- The material is the library, end to end: `vibrancy()` → `colorControls` → `blur` → `lens`
-  (`refractionAmount` is **negative**, so the pane samples inward and the art reads magnified)
-  → `opacity`, decorated by the library's `Highlight` (rim light), `InnerShadow` (the dark band
-  along the far edge) and `Shadow` (lift). Do **not** hand-paint a bevel, specular line, gradient
-  outline or custom shader into `glassSurface`: the whole point of glass mode is that every pane
-  is the same material under the same lighting model, and stacked painted effects are what made
-  earlier versions look like a stroked rectangle.
-- The material is frosted glass, not a clear window: `panelBlur` 10dp, `barBlur` 8dp. The blur
-  separates the pane from the artwork; the `lens` band makes it glass. `refractionHeight` 13dp /
-  amount -24dp on panels and 10dp / -16dp on the 50–66dp capsules keeps the bend in a narrow
-  wall at the rim instead of zooming the whole face (do not enable `depthEffect`). Frost is 4.5%
-  white in the content layer and 13% on chrome (`BAR_FROST`) so capsules hold white labels.
-- The rim is `HighlightStyle.Default(angle = 45f, falloff = 1.5f)`: the shader lights
-  `abs(dot(normal, light))`, so a low falloff lights most of the outline and reads as a sheen
-  while a high one concentrates the light into the corners. Panels: width 2.4dp, blur 4dp,
-  alpha 0.72; capsules 2dp / 3.2dp / 0.78; a focused control 2.8dp / 5dp / 1. Not a 1px stroke.
-- `Modifier.glassCapsule()` is the one definition of chrome material (tint, blur, tight lens,
-  frost, rim, elevation). The top bar, the sub-navigation strip, the search field, the icon
-  capsules and the alphabet rail all call it; a new capsule must not repeat the token block, or
-  the bar and the strip drift into two subtly different materials.
+- One material everywhere: `glassSurface` panes and `liquidGlassMaterial` chrome share the same
+  chain — `vibrancy()` → `blur` → `lens` (`refractionAmount` is **positive**; the library
+  negates it for the shader, so the pane samples inward and the art reads magnified; every lens
+  runs with `depthEffect = true` and `chromaticAberration = true`, which adds the prism fringe
+  like the reference video) — decorated by the same `rememberSukisuSpecularHighlight` rim
+  (`SPECULAR_ALPHA` 0.75; focus may swap in `GlassTokens.focusHighlight`) and the library's
+  `Shadow` (lift). No `colorControls` grade, no luminance-adaptive blur, no gloss ramp, no
+  inner shade. `liquidGlassMaterial` must end with `then(material)`: the adapter only appends
+  the optics, and returning `material` alone drops the caller's `size`/`weight`/`height`
+  modifiers (this stretched the profile capsule across the whole bar once).
+- Do **not** hand-paint a bevel, specular line, gradient outline, gloss ramp or focus glint into
+  glass: the whole point of glass mode is that every surface is the same material under the same
+  lighting model. The old `gloss` diagonal white ramp in `drawGlassFill` and the `glassInteractive`
+  radial glint/white washes were removed as artificial mask shine; `glassInteractive` now only
+  springs the scale and paints the dark press inner shade. Light comes from the specular rim.
+- The glass is clear on purpose: `panelBlur` 2dp for the whole app (matching the 2dp blur in
+  `liquidGlassMaterial`), frost 2% white in panes, and the chrome tint is `surfaceContainer` at
+  24%. A heavier blur hides the refraction; the lens carries the material. Panels use
+  `refractionHeight` 28dp / `refractionAmount` 60dp. Chrome (`liquidGlassMaterial`):
+  NavigationBar lens uses `barLensHeight` 20dp (clamped to half the short side) and amount
+  `BAR_LENS_AMOUNT` 0.48 × short side, so the top bar visibly magnifies; SelectionLens always
+  has a base lens (`selectionLensHeight` 14dp / `selectionLensAmount` 20dp) that deepens with
+  press progress. `glassSurface`/`GlassPanel` no longer take `blur`, `refraction`,
+  `refractionHeight`, `refractionAmount`, `chromaticAberration`, `depthEffect` or `enter`:
+  nobody overrode them and they only let panes drift apart. The unused ArchiveTune roles
+  (`Surface`, `Card`, `ActionMenu`), wrappers and the pointer spotlight are removed.
+- Shape: the bar is a **rounded square**, not a pill (`GlassTokens.barCorner` 16dp,
+  `barShape`), and pills/chips inside it use the tighter `barItemCorner` 12dp (`barItemShape`).
+  A full pill turns a 50dp capsule into a lens cap whose two half-round ends meet in the middle;
+  the rounded square gives the lens flat faces and corners. `Modifier.glassCapsule()` defaults
+  to `barShape`, `glassSelectionLens()` to `barItemShape`; the top bar, sub-tab strip, search
+  field, search icon capsules, recent-search chips, alphabet rail and glass buttons (`Button`'s
+  glass default, `glassProminent`, `glassInteractive` overrides; 32dp icon buttons clamp to a
+  circle because 16dp is their half) all share them. A new capsule must not repeat the token
+  block or invent its own radius.
+- The resting rim is SukiSU's specular highlight (`rememberSukisuSpecularHighlight`, white 32%
+  with `BlendMode.Plus`, 1.5dp wide, `SPECULAR_ALPHA` 0.75, tokens `rimWidth`/`rimAlpha`) on
+  both `glassSurface` and `liquidGlassMaterial`. `GlassTokens.focusHighlight` is the hotter
+  library `Highlight` used only for focused inputs/chips.
 - The alphabet rail is **two columns**, split A–M / N–Z. One column of 27 cells at a legible
   12sp is 444dp, taller than a television's grid area, so it used to end at T and scroll — which
   reads as a clipping fault rather than as a control. Two columns of 14 × 18dp fit with air to
@@ -72,7 +99,8 @@ a setting it never opens.
   bottom.
 - `InnerShadow`'s offset is **negative**: the library clears the shape shifted by the offset and
   keeps the remainder, so `DpOffset(0, -2dp)` leaves the dark band at the bottom inside edge
-  (the thickness of the slab where the light does not reach).
+  (the thickness of the slab where the light does not reach). It is used only for the selection
+  lens's press shade in `TabRow`; panes and capsules carry no inner shade.
 - A text shadow must not be added to glass labels; the material supplies the contrast. Text
   shadows were the "Windows Vista" look the user rejected.
 - `androidx.tv.material3.Surface` does **not** centre its slot: content is measured at natural
@@ -82,9 +110,10 @@ a setting it never opens.
 - Do not append a custom `effect(RenderEffect.createRuntimeShaderEffect(...))` with its own
   `padding` to the backdrop chain: it crashes with `IllegalStateException: LayoutNode should be
   attached to an owner` during measure. Use the library's `lens` for magnification.
-- Real blur needs API 31+, AGSL refraction/highlight API 33+ (`GlassTokens.canBlur/canRefract`).
-  Below that the same modifier degrades to a translucent, shape-clipped pane instead of a clear
-  window; on API 31–32 `vibrancy`/`lens` are silent no-ops, so panes still draw, just plainer.
+- Real blur needs API 31+ (`GlassTokens.canBlur`); AGSL refraction and the lit rim need
+  API 33+, and the backdrop library skips `lens()`/highlight by itself below that. Below API 31
+  the same modifier degrades to a translucent, shape-clipped pane instead of a clear window;
+  on API 31–32 `vibrancy`/`lens` are silent no-ops, so panes still draw, just plainer.
 - `GlassTokens.heroTint` (30% black) is the one content pane that is not clear, because the hero
   carries the title *logo* as well as copy: a logo is drawn in its own colours, so over artwork
   of the same hue (a Halloween special is orange on orange) clear glass makes it vanish. It stays
@@ -107,9 +136,47 @@ a setting it never opens.
 - `WatchedIcon` fills its disc from the glass theme's white `border` and ticks it white in every
   classic theme; on glass that drew a white tick on a white dot, so a watched poster grew a blank
   badge. The glass branch is a white disc with a **black** tick and the existing hairline ring —
-  the same white-fill/dark-glyph signal as a selected bar pill.
+  the same white-fill/dark-glyph signal as a focused bar pill.
 - Media cards use `glassCardShape/Border/Glow/Scale` rather than sampling the backdrop: one blur
   pass per card is too expensive on TV hardware.
+- Motion lives in `ui/theme/GlassMotion.kt`: `GlassSprings` (press/scale/enter/slide/glide/
+  settle springs, damping 0.6–1, stiffness 250–1000; the under-damped family follows
+  Kyant0/AndroidLiquidGlass, Apache-2.0) drives `glassEnter`, `glassInteractive` (scale spring +
+  press inner shade), `glassAnimateItem` (lazy `animateItem`: fade in on `GlassTiming.ItemFadeIn`,
+  `GlassSprings.Slide` placement, fade out on `GlassTiming.ItemFadeOut`) and the page/tab
+  transitions. `GlassTiming` holds the tween lengths that sit beside the springs. The nav and tab
+  code must use `GlassSprings.Glide`/`GlassSprings.Settle`, not new inline `spring(...)` calls:
+  one set of physics owns every glass move. `glassInteractive` is the only scale a glass control
+  gets: `glassCardScale()` returns 1f in glass mode and `glassCardMotion(interactionSource,
+  radius, focusScale, pressScale)` supplies the spring instead, so a card is never scaled twice
+  and the `ClickableSurfaceDefaults.scale` passed beside it must be neutral. Every glass card
+  (GridCard, BannerCard, ViewMoreCard, PersonCard, GenreCard, StudioCard, SeasonCard, ChapterCard,
+  DiscoverItemCard, TmdbPosterCard and the live/sports/DVR/multi-view card callsites) and
+  `GlassActionButton` use `glassCardMotion`/`glassInteractive`. A glass card's inner content clip
+  must match `glassCardShape()` (16dp): a circle portrait or 8dp tile inside a 16dp card leaves
+  transparent corners under the focused rim. Reduced motion (`LocalReduceMotion`) turns all of it
+  off.
+- Navigation motion: `ApplicationContent`'s `NavDisplay` uses `transitionSpec`/`popTransitionSpec`
+  to swap the stock 700ms crossfade in glass mode for a 240ms fade + 1/26-width glide on
+  `GlassSprings.Glide` + 0.985→1 settle on `GlassSprings.Settle` (the fade-and-scale container
+  pattern of skydoves/compose-animations, Apache-2.0); `TabbedPage`'s `AnimatedContent` does the
+  same fade + 0.985 settle for sub-tabs. Classic and Expressive keep
+  `defaultTransitionSpec`/`defaultPopTransitionSpec` and their own specs; in glass mode reduced
+  motion uses `EnterTransition.None` togetherWith `ExitTransition.None` (classic/expressive
+  reduced motion is left to the system animator scale, as before).
+- The glass home lead is a clear `GlassPanel` (`scrim = 1f`, 62% width, 196dp — the detail pane's
+  recipe, not a painted banner): the full-bleed art shows through the lens behind the kicker,
+  title (32sp, 2 lines), meta, progress rule and `GlassActionButton` pair (40dp).
+  `GlassHomeLeadPane` and `GlassWaitingLeadPane` share `GlassLeadPaneFrame`, and
+  `HomeLeadSkeleton` draws a matching pane. Small New posters are wordless in glass mode (the
+  featured card keeps its caption). Live dots pulse only where there is one of them per page —
+  the ON NOW heading and a live lead; the per-card LIVE badges stay static
+  dots, because six pulsing badges in a row is noise. Home shelves enter and reorder through
+  `homeItemMotion()` (`glassAnimateItem`; Expressive keeps its own `animateItem` springs, classic
+  and reduced motion stay still). The home initial-focus effect resets `listState` to item 0
+  unconditionally (before the focus retries and again after a successful focus), because a page
+  restored after a round trip can keep an old scroll offset that tucked the pane's headline under
+  the floating bar.
 - Glass mode keeps the top bar on `Destination.Settings`, which is `fullScreen` in the classic UI.
 - `onDrawSurface` **does not composite above a layer backdrop** in `0.0.1-alpha02`: panes kept
   their rim, lens and blur while every tint, frost and scrim given to that callback silently went
@@ -117,11 +184,12 @@ a setting it never opens.
   the copy scrim, then `drawContent()`), which is why pane tints actually work. That block paints
   *under* the children, so it must never move after `drawContent()` — anything drawn after it
   dims every label in the pane.
-- A pane is only ever a tint, a frost and a copy scrim. Edges, sheens and glows are decoration
-  and belong to the library's `Highlight`/`InnerShadow`/`Shadow`, not to hand-painted draw calls.
-  All three are painted by one `DrawScope.drawGlassFill`, shared by the sampled path and the
-  no-backdrop fallback, so the fallback is the same substance without a blur — clipped to the
-  pane's shape, because a rectangular fill behind a 30dp corner gives it away.
+- A pane is only ever a tint, a frost and a copy scrim. Edges and light are decoration and
+  belong to the shared specular rim (`rememberSukisuSpecularHighlight`) and the library's
+  `Shadow`, plus the hotter `focusHighlight` on focused inputs/chips — not to hand-painted draw
+  calls. The face paint is drawn by one `DrawScope.drawGlassFill`, shared by the sampled path
+  and the no-backdrop fallback, so the fallback is the same substance without a blur — clipped
+  to the pane's shape, because a rectangular fill behind a 30dp corner gives it away.
 - Copy panes adapt to the artwork through `LocalBackdropLuminance` (a 0–1 mean published by
   `BackdropService` via `LocalBackdropLight`'s provider). A clear pane over a white frame is a
   white pane, and white labels on it cannot be read from a sofa. The smoke is a **ramp**, not a
@@ -152,13 +220,12 @@ a setting it never opens.
   page, so the Row variant measures its last piece past the rounded corner and clips it —
   an unplayed movie's "Ends at 3:44 PM" was rendering as a lone `•` at the end of the line. The
   one-line form ellipsizes the sentence instead.
-- Chrome adapts on its own ramp, `GlassTokens.chromeSmoke`, which starts earlier (0.22) because
-  a capsule's frost adds white: `glassCapsule` interpolates `barTint` → `barTintOnLight`
-  (55% black) and thins its frost to 40% with the same fraction. Frost is white light, so over a
-  white frame it is the thing that makes the bar a pale slab and washes the labels out; the
-  smoke has to out-run it. Numbers here are measured against the frost on top, not against a
-  bare tint — 52/55% is what lands near 4:1 once the frost is included, not the 34–38% a
-  tint-only calculation suggests.
+- Chrome does not use the pane smoke ramp: `glassCapsule` delegates to ArchiveTune's
+  `liquidGlassMaterial` (NavigationBar role), whose tint is the theme's `surfaceContainer` at
+  24% over a `surfaceContainerHigh` base and whose lens, blur, dispersion and specular rim are
+  the shared tokens. Panes and chrome therefore share the optics; only the role tint differs,
+  because a pane is clear over artwork while the bar has to hold white labels over the
+  brightest band.
 - Dialogs must pass `backdrop = null` (`glassDialogSurface` does). A `Dialog` is its own window,
   so it inherits `LocalGlassBackdrop` but cannot sample the shell's layer: the library draws
   nothing and the pane comes out as a pale milky wash over the whole screen. The fallback tint is
@@ -202,44 +269,36 @@ a setting it never opens.
   navigating away and back.
 - Bar pills are text-only on purpose: glyphs add ~25dp each, which pushes the last destination
   off the screen and clips it at the capsule edge.
-- **Play something** is a disc in the bar (Font Awesome's `fa_shuffle`, since the material icon
-  set has no shuffle mark), one press from any page. It is the app's answer to "what should I
-  watch?" and it starts playback immediately: browsing is the expensive part of a media client.
-  It sits beside Search because both are global actions rather than places, and unlike Search it
-  is **not** hidden on Settings or Search — starting something from there is exactly the point.
-- `SurpriseService` owns the pick and the taste model lives in `SurprisePicker` (pure, unit
-  tested). Genres of the last 120 played movies/episodes are weighted by recency, so what the
-  viewer just finished counts most; a candidate with no matching genre keeps a 0.25 base weight
-  so an unfamiliar library is not a dead end. It picks a **movie or a series, never an episode**
-  — `Destination.Playback(seriesId)` already answers a series with its next unwatched episode and
-  the rest of the queue, which is why "play something" on a show continues the story. Finished
-  titles are excluded when anything is unwatched, and the last five picks are never repeated (a
-  weighted draw over a small library happily returns the same title twice, which reads as a
-  broken button).
-- **Tonight was removed** in favour of the finish line on the movie page and On air in the
-  drawer (see the Evening section below). The disc freed exactly the room the bar needed.
-  The clock never yields to the libraries: on a full bar it shrinks to a **watch face** disc —
+- **Play something, the live game capsule and On air were removed** (December 2026): the bar's
+  shuffle disc (`hide_shuffle`, proto field 6, now reserved), its live-game capsule, the live-game
+  rows in the classic drawer and the Expressive spine, the virtual channels (`OnAir*`,
+  `Destination.Nightly`), the finish-line bedtime pill, the bedtime preference (proto field 21,
+  reserved) and the "At bedtime" sleep-timer option. For You and `TasteProfileService` stay; the
+  pure genre-weighting maths moved into `TasteProfileService`. `ScreensaverSettings` moved into
+  the Playback (classic) and Watch (Expressive) settings groups.
+- **The clock never yields to the libraries.** On a full bar it shrinks to a **watch face** disc —
   the time over its meridiem — instead of disappearing. Hiding the readout whenever the viewer
   owned six libraries traded a feature for a layout, and a television without a clock is worse
   than a smaller one. The split is found by shape (`splitClockFace`, unit tested), not by the
   last space: a locale can put the day period first ("PM 4:16") or run it straight onto the
   digits ("下午4:16"), and the space-based split left those strings as one long line in a 50dp
   disc. 24-hour locales carry no day period and draw the single line.
-- **The bar is one height.** Every capsule — the destinations capsule, the profile disc, the
-  moon, the shuffle, search, the clock and settings — measures `GlassTokens.pillHeight` (50dp),
+- **The bar is one height.** Every capsule — the destinations capsule, the profile disc,
+  search, the clock and settings — measures `GlassTokens.pillHeight` (50dp),
   and `GlassTokens.barHeight` is that same number. It used to be 66dp with the destinations
   capsule stretched to the full height, which read as two ranks of chrome that meant nothing: a
   library is not more important than search. The selected pill fills the capsule rather than
   sitting at a height of its own, so it reads as the current page and not as a lit label. The
-  bar's gap is 8dp so that profile + every destination + both global actions + clock + settings
+  bar's gap is 8dp so that profile + every destination + search + clock + settings
   still fit a 960dp television without clipping the last destination's label.
 - Search is a bar capsule, not a floating button: a hovered-over-grid control would cover
   posters and sit outside the D-pad path, so it lives in the bar one press away and stays
   visually separate from the library destinations. It is hidden on the Search page itself
   and on Settings, where it would land on the switches.
-- A selected bar pill is pure white, so focus cannot be shown with light alone — it uses a dark
-  rim plus a bigger scale, otherwise a focused tab looks identical to an unfocused one. Focus
-  outlines are dark, never white; `BarPill`/`TabRow` rely on a dark rim plus the focus fill.
+- The selected bar pill is ArchiveTune's dark SelectionLens glass chip (white label), so focus
+  cannot be shown by the lens alone — a focused pill uses a dark rim, a light focus fill and a
+  bigger scale, otherwise a focused tab looks identical to an unfocused one. Focus outlines are
+  dark, never white; `BarPill`/`TabRow` rely on a dark rim plus the focus fill.
 - `ui/components/TabRow.kt` has a glass branch that renders sub-navigation as capsules; every
   library/search/series page inherits it.
 - `PreferencesContent` paints `surfaceColorAtElevation(1.dp)` behind the list; that has to be
@@ -482,28 +541,14 @@ a setting it never opens.
   does not change when the list empties; branching the whole shelf out recreated the dialog and
   left the remote with nothing focused.
 
-## Evening: bedtime, finish line and On air
+## Removed evening features (December 2026)
 
-Tonight was removed. The moon disc, `TonightPage`, `TonightService`, `TonightPlanner` and their
-tests are gone: the page asked a good question and answered it behind a destination the viewer
-had to remember to open. The two halves that were worth keeping now live where the question is
-actually asked.
-
-- **Finish line.** `FinishLinePlanner` is the arithmetic and is pure (`FinishLinePlannerTest`):
-  `Verdict` is FITS, TIGHT, OVERRUN or UNKNOWN, computed in 24-hour modular minutes so an 11:30
-  bedtime and a 00:40 end are a 70-minute gap. `FinishLineService` pairs it with the bedtime
-  (`InterfacePreferences.bedtime_minutes`, proto 21; a stored zero means "never set") and with
-  `RemainingRuntime`, which reads `BaseItem.timeRemainingOrRuntime` so a resumed film is measured
-  from where the viewer is, not from the start. The pill on the movie page says
-  "Ends at 11:05 · before bed", "right at bedtime", or "%1$dm over · until %2$s" in the theme's
-  tertiary accent. It draws nothing when there is nothing to compare.
-- **On air** is `Destination.Nightly` / `NavDrawerItem.Nightly` ("On air", Font Awesome `fa_tv`),
-  the first nav drawer item and a library-shaped pill rather than a bar disc. It is
-  `OnAirPage`; the On air section below is unchanged and still accurate. The moon disc and `BarStop.Tonight` are gone
-  from `GlassTopBar`/`FocusPaths`, and the drawer id moved to `a_on_air`, so an old pin for
-  `a_tonight` is simply ignored.
-- The settings group that used to head "Tonight" is now "Evening" (`R.string.evening`), and
-  `bedtime` is still the one preference both the finish line and the sleep timer read.
+The fake On air / Tonight / bedtime layer is gone: `OnAir*` virtual channels (`Destination.Nightly`
+and its drawer item), the `FinishLine*` bedtime pill on movie pages, the bedtime preference and
+its "At bedtime" sleep-timer option, and the Evening settings group. `ScreensaverSettings` moved
+into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (proto 21) and
+`hide_shuffle` (proto field 6) stay reserved so existing stores read cleanly. The sleep timer
+(`SleepTimerPlan`, fixed lengths only) stays.
 
 ## Christmas
 
@@ -1001,7 +1046,7 @@ actually asked.
 
 - Settings reads in the order a household asks: **Profile** (who is signed in, home layout,
   language), **Interface** (theme, glass, logos, backdrop, top bar), **Playback** (skips, subtitle
-  style, theme music), **Next up**, **Tonight** (bedtime and screensaver), **Discovery** (Seerr,
+  style, theme music, screensaver), **Next up**, **Discovery** (Seerr,
   TMDB), **About**, **More**. The old `User Profile Settings` group was a junk drawer that mixed a
   subtitle style with a PIN; nothing in the new order is in two groups at once.
 - The update card and the server-version warning only appear at the top of **About**. They describe

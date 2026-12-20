@@ -61,6 +61,7 @@ fun WholphinTheme(
     // providers.
     liquidGlass: Boolean = false,
     materialExpressive: Boolean = false,
+    expressiveContrast: ExpressiveContrast = ExpressiveContrast.Standard,
     content: @Composable () -> Unit,
 ) {
     // Three looks share one palette: Liquid Glass, Material 3 Expressive, and the original
@@ -108,17 +109,48 @@ fun WholphinTheme(
         } else {
             if (darkTheme) themeColors.darkSchemeMaterial else themeColors.lightSchemeMaterial
         }
+    // Contrast is an Expressive-only derived table: Standard is the untouched palette, so
+    // Classic and Glass keep exactly the colours they always had.
+    val contrastedMaterialScheme =
+        if (expressive) {
+            applyExpressiveContrast(materialScheme, expressiveContrast, darkTheme)
+        } else {
+            materialScheme
+        }
+    val contrastedTvScheme =
+        if (expressive && expressiveContrast != ExpressiveContrast.Standard) {
+            applyExpressiveContrastTv(colorScheme, expressiveContrast, darkTheme)
+        } else {
+            colorScheme
+        }
 
     // The rest of the app (TV Material) does not read the Compose Material motion scheme, so the
     // same official scheme is provided locally for cards, buttons, tabs and surfaces to ask for.
     // Glass keeps the calmer standard scheme; the expressive interface gets the real thing.
     val motionScheme = if (expressive) MotionScheme.expressive() else MotionScheme.standard()
     val reduceMotion = rememberReduceMotion()
+    val look =
+        when {
+            liquidGlass -> UiLook.Glass
+            expressive -> UiLook.Expressive
+            else -> UiLook.Classic
+        }
+    val tokens =
+        wholphinTokens(
+            look = look,
+            contrast = expressiveContrast,
+            materialScheme = contrastedMaterialScheme,
+            motionScheme = motionScheme,
+            reduced = reduceMotion,
+        )
 
     CompositionLocalProvider(
         LocalTheme provides appThemeColors,
         LocalMotionScheme provides motionScheme,
         LocalReduceMotion provides reduceMotion,
+        LocalUiLook provides look,
+        LocalExpressiveContrast provides expressiveContrast,
+        LocalWholphinTokens provides tokens,
     ) {
         // Official Material 3 Expressive theme for the Compose Material components the app uses
         // (dialogs, menus, loading indicators and wavy progress). The TV design system needs its
@@ -126,7 +158,7 @@ fun WholphinTheme(
         // Classic keeps the stock Material 3 type and shape scales; glass uses its own rounded
         // scale; the Expressive toggle uses the Expressive type and shape scales in both.
         MaterialExpressiveTheme(
-            colorScheme = materialScheme,
+            colorScheme = contrastedMaterialScheme,
             motionScheme = motionScheme,
             shapes =
                 when {
@@ -142,7 +174,7 @@ fun WholphinTheme(
                 },
         ) {
             MaterialTheme(
-                colorScheme = colorScheme,
+                colorScheme = contrastedTvScheme,
                 typography =
                     when {
                         liquidGlass -> GlassTypography

@@ -45,8 +45,10 @@ import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.theme.glassInteractive
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.ui.theme.ChristmasMode
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
@@ -122,10 +124,6 @@ fun GlassHomeHeader(
                 .fillMaxWidth(0.56f)
                 .height(160.dp),
         shape = RoundedCornerShape(GlassTokens.panelRadius),
-        // Chromatic aberration stays off: the library's dispersion shader takes seven displaced
-        // samples per pixel, which turns every high-contrast edge behind the pane into a rainbow
-        // smear. A single refraction tap plus the rim is what actually reads as thick glass.
-        chromaticAberration = false,
         // A hero carries a title logo as well as copy, and a logo is drawn in its own colours:
         // clear glass over artwork of the same hue makes it vanish, so the hero is tinted where
         // every other content pane stays clear. Pale art still smokes through the copy scrim.
@@ -297,6 +295,7 @@ internal fun GlassActionButton(
     onClick: () -> Unit,
     primary: Boolean,
     modifier: Modifier = Modifier,
+    contentHeight: androidx.compose.ui.unit.Dp = 40.dp,
 ) {
     // The secondary action is smoked glass rather than white frost: a 20% white fill disappears
     // onto a bright backdrop, which is exactly where a hero most often sits.
@@ -318,20 +317,30 @@ internal fun GlassActionButton(
         } else {
             Color.White
         }
-    val shape = if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(GlassTokens.pillRadius)
+    val glass = LocalLiquidGlass.current
+    val shape = if (expressive) ExpressiveTokens.pillShape else GlassTokens.barShape
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier =
             modifier.then(
-                if (expressive) {
-                    Modifier.expressiveScale(
-                        interactionSource = interactionSource,
-                        focusedScale = ExpressiveTokens.buttonFocusScale,
-                        pressedScale = ExpressiveTokens.pressScale,
-                    )
-                } else {
-                    Modifier
+                when {
+                    expressive ->
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = ExpressiveTokens.buttonFocusScale,
+                            pressedScale = ExpressiveTokens.pressScale,
+                        )
+                    glass ->
+                        // The hero's actions move on the same glass springs as every other control:
+                        // the lift overshoots a little, and a press sinks back with the inner shade.
+                        Modifier.glassInteractive(
+                            interactionSource = interactionSource,
+                            shape = shape,
+                            focusScale = 1.05f,
+                            pressScale = 0.95f,
+                        )
+                    else -> Modifier
                 },
             ),
         shape = ClickableSurfaceDefaults.shape(shape = shape),
@@ -345,7 +354,7 @@ internal fun GlassActionButton(
                 pressedContentColor = if (expressive) MaterialTheme.colorScheme.onPrimaryContainer else Color.Black,
             ),
         scale =
-            if (expressive) {
+            if (expressive || glass) {
                 ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
             } else {
                 ClickableSurfaceDefaults.scale(focusedScale = 1.04f)
@@ -370,8 +379,8 @@ internal fun GlassActionButton(
                 Modifier
                     // An explicit height, not fillMaxHeight: the Surface wraps its content, so
                     // filling the axis would size the pill to the whole panel.
-                    .height(40.dp)
-                    .padding(horizontal = 22.dp),
+                    .height(contentHeight)
+                    .padding(horizontal = if (expressive) 24.dp else 22.dp),
         ) {
             Icon(
                 imageVector = icon,

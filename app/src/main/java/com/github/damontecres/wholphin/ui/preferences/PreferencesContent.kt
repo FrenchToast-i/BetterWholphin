@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.preferences
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -63,6 +64,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.AppSwitchPreference
+import com.github.damontecres.wholphin.preferences.ContrastLevel
 import com.github.damontecres.wholphin.preferences.ExoPlayerPreferences
 import com.github.damontecres.wholphin.preferences.ExperimentalPreference
 import com.github.damontecres.wholphin.preferences.HdrFormatPreferences
@@ -72,9 +74,11 @@ import com.github.damontecres.wholphin.preferences.ScreensaverPreference
 import com.github.damontecres.wholphin.preferences.SkipSegmentPreferences
 import com.github.damontecres.wholphin.preferences.advancedPreferences
 import com.github.damontecres.wholphin.preferences.basicPreferences
+import com.github.damontecres.wholphin.preferences.expressiveBasicPreferences
 import com.github.damontecres.wholphin.preferences.experimentalPreferences
 import com.github.damontecres.wholphin.preferences.lazyListWrapScrolling
 import com.github.damontecres.wholphin.preferences.screensaverPreferences
+import com.github.damontecres.wholphin.preferences.toExpressiveContrast
 import com.github.damontecres.wholphin.preferences.updateInterfacePreferences
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.services.Release
@@ -97,11 +101,13 @@ import com.github.damontecres.wholphin.ui.setup.seerr.SeerrDialog
 import com.github.damontecres.wholphin.ui.setup.seerr.SeerrDialogMode
 import com.github.damontecres.wholphin.ui.setup.seerr.SwitchSeerrViewModel
 import com.github.damontecres.wholphin.ui.showToast
+import com.github.damontecres.wholphin.ui.theme.ExpressiveContrast
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.UiLook
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
@@ -211,9 +217,10 @@ fun PreferencesContent(
             updateState.release?.version?.isGreaterThan(installedVersion) ?: false
         }
 
+    val expressive = LocalMaterialExpressive.current
     val prefList =
         when (preferenceScreenOption) {
-            PreferenceScreenOption.BASIC -> basicPreferences
+            PreferenceScreenOption.BASIC -> if (expressive) expressiveBasicPreferences else basicPreferences
             PreferenceScreenOption.ADVANCED -> advancedPreferences
             PreferenceScreenOption.EXO_PLAYER -> ExoPlayerPreferences
             PreferenceScreenOption.MPV -> MpvPreferences
@@ -262,7 +269,6 @@ fun PreferencesContent(
             preferences.autoCheckForUpdates &&
             updateAvailable
 
-    val expressive = LocalMaterialExpressive.current
     AnimatedVisibility(
         visible = visible,
         enter =
@@ -289,6 +295,13 @@ fun PreferencesContent(
             }
         }
         val glass = LocalLiquidGlass.current
+        // The Control Room picks a section on the left and shows its rows on the right. Subpages
+        // with a single group stay a plain list.
+        val twoPane = glass || (expressive && prefList.size > 1)
+        var railFocused by remember { mutableStateOf(true) }
+        BackHandler(enabled = expressive && twoPane && !railFocused) {
+            railFocusRequester.tryRequestFocus()
+        }
         // The update offer and the server warning describe the build, not whichever setting the
         // viewer is editing. On the two-pane sheet they sit at the top of About; on the single
         // list they stay above the first group, where the version is about to be shown anyway.
@@ -298,10 +311,10 @@ fun PreferencesContent(
             // In glass mode the sheet itself is the surface, so painting a theme colour here
             // would cover it with an opaque slab.
             modifier =
-                if (glass) {
-                    Modifier
-                } else {
-                    Modifier.background(MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp))
+                when {
+                    glass -> Modifier
+                    expressive -> Modifier.background(MaterialTheme.colorScheme.surface)
+                    else -> Modifier.background(MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp))
                 },
         ) {
             if (glass) {
@@ -349,6 +362,8 @@ fun PreferencesContent(
                                 .background(Color.White.copy(alpha = 0.08f)),
                     )
                 }
+            } else if (expressive) {
+                ExpressiveSettingsHeader(title = stringResource(screenTitle))
             } else {
                 Text(
                     text = stringResource(screenTitle),
@@ -362,23 +377,33 @@ fun PreferencesContent(
                 )
             }
             Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                if (glass) {
-                    SettingsRail(
-                        groups = prefList,
-                        selected = selectedGroup,
-                        onSelect = { selectedGroup = it },
-                        focusRequester = railFocusRequester,
-                    )
+                if (twoPane) {
+                    if (expressive) {
+                        ExpressiveSettingsRail(
+                            groups = prefList,
+                            selected = selectedGroup,
+                            onSelect = { selectedGroup = it },
+                            focusRequester = railFocusRequester,
+                            onRailFocus = { railFocused = true },
+                        )
+                    } else {
+                        SettingsRail(
+                            groups = prefList,
+                            selected = selectedGroup,
+                            onSelect = { selectedGroup = it },
+                            focusRequester = railFocusRequester,
+                        )
+                    }
                 }
             LazyColumn(
                 state = state,
                 horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding =
-                    if (glass) {
-                        PaddingValues(start = 4.dp, end = 22.dp, top = 4.dp, bottom = 24.dp)
-                    } else {
-                        PaddingValues(16.dp)
+                    when {
+                        glass -> PaddingValues(start = 4.dp, end = 22.dp, top = 4.dp, bottom = 24.dp)
+                        expressive -> PaddingValues(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 24.dp)
+                        else -> PaddingValues(16.dp)
                     },
                 // Weight, not fillMaxSize: the list is the *remainder* of the sheet under the
                 // title. `fillMaxSize` measured it against the whole column, so the sheet's last
@@ -457,46 +482,43 @@ fun PreferencesContent(
                     // In the two-pane sheet the rail is the group heading, so only the chosen
                     // section's rows are composed. Classic still draws every group under its own
                     // caption, one list.
-                    if (glass && groupIndex != selectedGroup) return@forEachIndexed
+                    if (twoPane && groupIndex != selectedGroup) return@forEachIndexed
                     val headerContent: @Composable () -> Unit = {
-                        Text(
-                            text =
-                                if (glass || expressive) {
-                                    if (glass) stringResource(group.title).uppercase() else stringResource(group.title)
-                                } else {
-                                    stringResource(group.title).uppercase()
-                                },
-                            style =
-                                when {
-                                    glass -> GlassType.sectionLabel
-                                    expressive -> MaterialTheme.typography.headlineSmall
-                                    else -> MaterialTheme.typography.titleMedium
-                                },
-                            color =
-                                when {
-                                    glass -> Color.White.copy(alpha = 0.72f)
-                                    expressive -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                },
-                            textAlign = TextAlign.Start,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .ifElse(
-                                        glass,
-                                        Modifier.background(
-                                            Brush.verticalGradient(
-                                                0f to Color.Black.copy(alpha = 0.55f),
-                                                0.72f to Color.Black.copy(alpha = 0.28f),
-                                                1f to Color.Transparent,
+                        if (expressive) {
+                            ExpressiveGroupHeader(title = stringResource(group.title), index = groupIndex)
+                        } else {
+                            Text(
+                                text = stringResource(group.title).uppercase(),
+                                style =
+                                    when {
+                                        glass -> GlassType.sectionLabel
+                                        else -> MaterialTheme.typography.titleMedium
+                                    },
+                                color =
+                                    when {
+                                        glass -> Color.White.copy(alpha = 0.72f)
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
+                                textAlign = TextAlign.Start,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .ifElse(
+                                            glass,
+                                            Modifier.background(
+                                                Brush.verticalGradient(
+                                                    0f to Color.Black.copy(alpha = 0.55f),
+                                                    0.72f to Color.Black.copy(alpha = 0.28f),
+                                                    1f to Color.Transparent,
+                                                ),
                                             ),
+                                        ).padding(
+                                            start = if (glass) GlassTokens.rowInset else 0.dp,
+                                            top = if (glass) 26.dp else 8.dp,
+                                            bottom = if (glass) 7.dp else 4.dp,
                                         ),
-                                    ).padding(
-                                        start = if (glass) GlassTokens.rowInset else 0.dp,
-                                        top = if (glass) 26.dp else if (expressive) 22.dp else 8.dp,
-                                        bottom = if (glass) 7.dp else if (expressive) 8.dp else 4.dp,
-                                    ),
-                        )
+                            )
+                        }
                     }
                     // Deliberately not a sticky header on glass. A pinned group label is pushed
                     // up over the last row of its own group as the next group arrives, and because
@@ -546,6 +568,7 @@ fun PreferencesContent(
                             LaunchedEffect(focused) {
                                 if (focused) {
                                     focusedIndex = Pair(groupIndex, prefIndex)
+                                    railFocused = false
                                     if (movementSounds) playOnClickSound(context)
                                     onFocus.invoke(groupIndex, prefIndex)
                                 }
@@ -885,6 +908,39 @@ fun PreferencesContent(
                                     }
                                 }
 
+                                AppPreference.Look -> {
+                                    val currentLook =
+                                        when {
+                                            effectivePreferences.interfacePreferences.liquidGlass -> UiLook.Glass
+                                            effectivePreferences.interfacePreferences.materialExpressive -> UiLook.Expressive
+                                            else -> UiLook.Classic
+                                        }
+                                    LookSelectorPreference(
+                                        currentLook = currentLook,
+                                        selectedTheme = effectivePreferences.interfacePreferences.appThemeColors,
+                                        onSelectLook = viewModel::setLook,
+                                        onSelectTheme = { value ->
+                                            scope.launch(ExceptionHandler()) {
+                                                preferences =
+                                                    viewModel.preferenceDataStore.updateData { prefs ->
+                                                        prefs.updateInterfacePreferences { appThemeColors = value }
+                                                    }
+                                            }
+                                        },
+                                        modifier = focusModifier,
+                                    )
+                                }
+
+                                AppPreference.Contrast -> {
+                                    val currentContrast =
+                                        effectivePreferences.interfacePreferences.contrast.toExpressiveContrast()
+                                    ContrastPreference(
+                                        current = currentContrast,
+                                        onSelect = viewModel::setContrast,
+                                        modifier = focusModifier,
+                                    )
+                                }
+
                                 AppPreference.MaterialExpressive -> {
                                     // Per account, like glass: the device file holds the default
                                     // and the account overlay holds this profile's choice.
@@ -1185,7 +1241,7 @@ fun PreferencesPage(
                         // into a narrow strip on the left.
                         // Two panes need more room than one list did: the rail is fixed at
                         // ~200dp, so at 74% the preference rows were squeezed to a phone's width.
-                        .fillMaxWidth(if (liquidGlass) 0.84f else if (expressive) 0.5f else 0.4f)
+                        .fillMaxWidth(if (expressive) 1f else if (liquidGlass) 0.84f else 0.4f)
                         .fillMaxHeight()
                         .align(if (liquidGlass || expressive) Alignment.Center else Alignment.TopEnd)
                 if (liquidGlass) {
@@ -1216,15 +1272,7 @@ fun PreferencesPage(
                             pageModifier.padding(top = 10.dp, bottom = 22.dp, start = 4.dp, end = 4.dp)
                         }
 
-                        expressive -> {
-                            // Expressive settings are a floating rounded sheet with air at both
-                            // ends, like the glass sheet but in the tonal Material surface.
-                            pageModifier
-                                .padding(top = 10.dp, bottom = 22.dp)
-                                .clip(ExpressiveTokens.panelShape)
-                                .background(MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp))
-                                .expressiveEnter(fromScale = 0.96f)
-                        }
+                        expressive -> pageModifier
 
                         else -> pageModifier
                     },

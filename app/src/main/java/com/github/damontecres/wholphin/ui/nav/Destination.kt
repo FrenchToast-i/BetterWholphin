@@ -41,15 +41,6 @@ sealed class Destination(
         val id: Long = 0L,
     ) : Destination()
 
-    /**
-     * On air: the library as a small set of always-on channels.
-     *
-     * The one-tap answer to "just put something on", which is why it is a place: a channel shows
-     * what is playing, how far along it is, and one press tunes in mid-film.
-     */
-    @Serializable
-    data object Nightly : Destination()
-
     @Serializable
     data object HomeSettings : Destination(true)
 

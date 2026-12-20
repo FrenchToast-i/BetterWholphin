@@ -2,6 +2,8 @@ package com.github.damontecres.wholphin.preferences
 
 import com.github.damontecres.wholphin.data.model.JellyfinUserPreferences
 import com.github.damontecres.wholphin.services.AccountPreferences
+import com.github.damontecres.wholphin.ui.theme.ExpressiveContrast
+import com.github.damontecres.wholphin.ui.theme.UiLook
 import org.jellyfin.sdk.model.api.SubtitlePlaybackMode
 import org.jellyfin.sdk.model.api.UserConfiguration
 
@@ -37,6 +39,19 @@ data class UserPreferences(
     /** Material 3 Expressive is active: the toggle is on and Liquid Glass is off. */
     val expressiveUi: Boolean
         get() = resolveExpressiveUi(liquidGlass, materialExpressive)
+
+    /** The single three-way look resolved for this account. */
+    val look: UiLook
+        get() =
+            when {
+                liquidGlass -> UiLook.Glass
+                expressiveUi -> UiLook.Expressive
+                else -> UiLook.Classic
+            }
+
+    /** Contrast level for the Expressive look, stored on the device. */
+    val expressiveContrast: ExpressiveContrast
+        get() = appPreferences.interfacePreferences.contrast.toExpressiveContrast()
 
     /**
      * The TMDB key in force for this account.
@@ -85,3 +100,11 @@ val DefaultUserConfiguration =
         rememberSubtitleSelections = true,
         enableNextEpisodeAutoPlay = true,
     )
+
+/** Maps the stored contrast setting to the theme's contrast level. */
+internal fun ContrastLevel.toExpressiveContrast(): ExpressiveContrast =
+    when (this) {
+        ContrastLevel.CONTRAST_MEDIUM -> ExpressiveContrast.Medium
+        ContrastLevel.CONTRAST_HIGH -> ExpressiveContrast.High
+        else -> ExpressiveContrast.Standard
+    }

@@ -1,8 +1,8 @@
 package com.github.damontecres.wholphin.ui.nav
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,14 +14,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -35,6 +33,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -58,16 +57,26 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.JellyfinUser
-import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.setup.UserIconCardImage
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.glassCapsule
+import com.github.damontecres.wholphin.ui.theme.glassInteractive
+import com.github.damontecres.wholphin.ui.theme.glassSelectionLens
 import com.github.damontecres.wholphin.ui.util.LocalClock
 import com.github.damontecres.wholphin.util.splitClockFace
 import timber.log.Timber
 
-private val BarPillShape = RoundedCornerShape(percent = 50)
+/**
+ * The bar's silhouette: a rounded square, not a full pill.
+ *
+ * Each capsule is the same material as ArchiveTune's liquid glass bar, but square shoulders give
+ * the lens straight faces to bend along and corners to gather the specular rim into, instead of
+ * two semicircular caps meeting in the middle of the bar. [BarItemShape] is the slightly tighter
+ * rounded square for the pills and the selection lens that sit inside a capsule.
+ */
+private val BarPillShape = GlassTokens.barShape
+private val BarItemShape = GlassTokens.barItemShape
 
 /**
  * Gap between the bar's capsules.
@@ -129,11 +138,6 @@ fun GlassTopBar(
     showSettings: Boolean,
     showProfile: Boolean,
     showSearch: Boolean,
-    showPlaySomething: Boolean,
-    /** The live game worth one press, or null when nothing is on. */
-    liveGameLabel: String? = null,
-    /** Draw the red dot: the game is on air rather than merely next. */
-    liveGameLive: Boolean = false,
     settingsSelected: Boolean,
     onProfileClick: () -> Unit,
     onNowPlayingClick: () -> Unit,
@@ -142,8 +146,6 @@ fun GlassTopBar(
     onMoreClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onSearchClick: () -> Unit,
-    onPlaySomethingClick: () -> Unit,
-    onLiveGameClick: () -> Unit = {},
     /**
      * Leaves the bar for the page the current pill belongs to. A pill for the page you are already
      * on cannot navigate anywhere, and every destination press resets the back stack to Home first,
@@ -151,6 +153,15 @@ fun GlassTopBar(
      * into its content.
      */
     onCurrentClick: () -> Unit = {},
+    /**
+     * Moves focus from the bar down into the page beneath it.
+     *
+     * Down is not left to the focus tree's geometric search: from the bar's capsules that search
+     * can come back empty (it did from every stop on Home, the gear included), which trapped the
+     * viewer on the bar and made the page unreachable except by restarting. The scaffold answers
+     * with the page's own requester, so Down always lands on the first control of the content.
+     */
+    onDownFromBar: () -> Unit = {},
     /** The shrunken Live TV bar: same controls, less vertical room for the schedule. */
     miniBar: Boolean = false,
     modifier: Modifier = Modifier,
@@ -182,9 +193,6 @@ fun GlassTopBar(
                 )
             }
             items.forEachIndexed { index, item ->
-                // On air is not a library: its own disc carries it, so it never takes a
-                // destination pill here.
-                if (item is NavDrawerItem.Nightly) return@forEachIndexed
                 add(
                     BarItem(
                         key = "library_$index",
@@ -207,7 +215,6 @@ fun GlassTopBar(
                 )
                 if (moreExpanded) {
                     moreItems.forEachIndexed { index, item ->
-                        if (item is NavDrawerItem.Nightly) return@forEachIndexed
                         val adjustedIndex = items.size + index
                         add(
                             BarItem(
@@ -231,31 +238,25 @@ fun GlassTopBar(
         barPillCount(
             showHome = showHome,
             nowPlaying = nowPlayingEnabled && showNowPlaying,
-            items = items.count { it !is NavDrawerItem.Nightly },
+            items = items.size,
             more = moreItems.isNotEmpty(),
-            moreItems = if (moreExpanded) moreItems.count { it !is NavDrawerItem.Nightly } else 0,
+            moreItems = if (moreExpanded) moreItems.size else 0,
         )
     val pillFocusRequesters = remember(pillCount) { List(pillCount) { FocusRequester() } }
     val profileFocusRequester = remember { FocusRequester() }
-    val playSomethingFocusRequester = remember { FocusRequester() }
-    val liveGameFocusRequester = remember { FocusRequester() }
     val searchFocusRequester = remember { FocusRequester() }
     val settingsFocusRequester = remember { FocusRequester() }
     val stops =
         barStops(
             showProfile = showProfile,
             pillCount = pillCount,
-            showPlaySomething = showPlaySomething,
             showSearch = showSearch,
             showSettings = showSettings,
-            showLiveGame = liveGameLabel != null,
         )
     fun requesterFor(stop: BarStop): FocusRequester =
         when (stop) {
             BarStop.Profile -> profileFocusRequester
             is BarStop.Pill -> pillFocusRequesters[stop.index]
-            BarStop.PlaySomething -> playSomethingFocusRequester
-            BarStop.LiveGame -> liveGameFocusRequester
             BarStop.Search -> searchFocusRequester
             BarStop.Settings -> settingsFocusRequester
         }
@@ -263,7 +264,7 @@ fun GlassTopBar(
         if (stop == null) return false
         val requester = requesterFor(stop)
         return runCatching { requester.requestFocus() }.fold(
-            onSuccess = { true },
+            onSuccess = { it },
             onFailure = { ex ->
                 // A pill outside the scrolling capsule's composed window has no node yet, so the
                 // viewer keeps their press rather than having it swallowed at a dead stop.
@@ -272,6 +273,12 @@ fun GlassTopBar(
             },
         )
     }
+    val listState = rememberLazyListState()
+    // The scrolling destinations capsule only composes the pills on screen. A stop that is not
+    // composed has no focus node yet, so arrow handling skips it instead of requesting a dead
+    // requester (which would log a warning and drop the press to geometric focus search).
+    fun canFocusStop(stop: BarStop): Boolean =
+        stop !is BarStop.Pill || listState.layoutInfo.visibleItemsInfo.any { it.index == stop.index }
     val enterStop = barEntryStop(stops, selectedIndex, pillCount)
     // The stop just before the gear, for the gear's own Left. Requested on the disc itself so the
     // focus search never has to answer it geometrically: the clock is a readout between them, so
@@ -283,8 +290,8 @@ fun GlassTopBar(
      *
      * A key that moves along the row and cannot be honoured is still consumed: letting it fall
      * through to the focus tree is exactly how a press at an end ends up on whatever capsule the
-     * tree finds next. Down is left for the page, and Up is consumed because there is nothing
-     * above the bar.
+     * tree finds next. Down is handed to [onDownFromBar] so it always enters the page, and Up is
+     * consumed because there is nothing above the bar.
      */
     fun Modifier.barArrows(stop: BarStop): Modifier =
         onPreviewKeyEvent { event ->
@@ -301,14 +308,29 @@ fun GlassTopBar(
                     FocusDirection.Left, FocusDirection.Right -> {
                         val from = stops.indexOf(stop)
                         if (from < 0) return@onPreviewKeyEvent false
-                        val target = barNeighbour(stops, from, direction)?.let(stops::get)
-                        // Only swallow the press when it actually moved: at a stop whose
-                        // neighbour is not on screen, falling through keeps the row usable.
-                        focusStop(target)
+                        // Walk past stops that are off screen in the scrolling capsule and land on
+                        // the nearest composed neighbour. Only swallow the press when it moved.
+                        var index = from
+                        var moved = false
+                        while (true) {
+                            val next = barNeighbour(stops, index, direction) ?: break
+                            if (next == from) break
+                            val target = stops[next]
+                            if (canFocusStop(target) && focusStop(target)) {
+                                moved = true
+                                break
+                            }
+                            index = next
+                        }
+                        moved
                     }
 
                     FocusDirection.Up -> true
-                    FocusDirection.Down -> false
+                    FocusDirection.Down -> {
+                        onDownFromBar()
+                        true
+                    }
+
                     else -> false
                 }
             }
@@ -361,11 +383,10 @@ fun GlassTopBar(
         }
 
         val discCount =
-            listOf(showProfile, showPlaySomething, showSearch, showSettings).count { it }
+            listOf(showProfile, showSearch, showSettings).count { it }
         val capsuleCount = if (barItems.isEmpty()) 0 else 1
         val clockCount = if (showClock) 1 else 0
-        val liveGameCount = if (liveGameLabel != null) 1 else 0
-        val slots = discCount + clockCount + capsuleCount + liveGameCount
+        val slots = discCount + clockCount + capsuleCount
         // The gear's slot is wider than a disc (mark plus word), so the width budget measures it
         // rather than counting it as one pillHeight; otherwise the bar claims to fit and clips.
         val settingsWidth = if (showSettings) (if (miniBar) SettingsDiscWidth else SettingsDiscWidth + 6.dp) else 0.dp
@@ -380,7 +401,6 @@ fun GlassTopBar(
             capsuleWidth(compact) +
                 discWidth +
                 clockWidth * clockCount +
-                if (liveGameCount > 0) LiveGameWidth else 0.dp +
                 barGap * gaps
 
         // Spacious until the labels stop fitting, compact until even the smaller type stops
@@ -394,7 +414,6 @@ fun GlassTopBar(
             !spacious && total(compact = true, clockWidth = if (showClock) pillHeight else 0.dp) > available
         val watchFace = compact && meridiem.isNotEmpty()
 
-        val listState = rememberLazyListState()
         val selectedItemIndex = barItems.indexOfFirst { it.selected }
         // A tab bar that scrolls has to keep the current tab on screen, otherwise the bar drifts
         // away from the page it is describing.
@@ -421,9 +440,15 @@ fun GlassTopBar(
                             enter@{
                                 // Down never means the bar: every bar control sits above the
                                 // page, so a Down aimed at it is the viewer heading for content.
-                                if (!barVerticalLeaves(requestedFocusDirection)) return@enter
+                                if (barVerticalLeaves(requestedFocusDirection)) return@enter
+                                // A programmatic request (Enter) already names its bar control.
+                                // Moving from a disc into the scrolling destinations capsule enters
+                                // the capsule's own focus group, which fires this handler again; an
+                                // entry stop here would pull focus off the requested pill.
+                                if (requestedFocusDirection == FocusDirection.Enter) return@enter
                                 val stop = barEntryStop(stops, selectedIndex, pillCount)
-                                if (!focusStop(stop)) {
+                                val entry = stop?.takeIf { canFocusStop(it) } ?: stops.firstOrNull { canFocusStop(it) }
+                                if (!focusStop(entry)) {
                                     // The pill of the current page may not be composed yet (a
                                     // scrolling capsule), so fall back to the nearest control.
                                     focusStop(stops.firstOrNull())
@@ -438,7 +463,6 @@ fun GlassTopBar(
                     modifier =
                         Modifier
                             .size(pillHeight)
-                            .focusRequester(profileFocusRequester)
                             .barArrows(BarStop.Profile),
                 ) {
                     ProfileButton(
@@ -446,17 +470,20 @@ fun GlassTopBar(
                         imageUrl = userImageUrl,
                         onClick = onProfileClick,
                         avatarSize = if (miniBar) 28.dp else 38.dp,
+                        modifier = Modifier.focusRequester(profileFocusRequester),
                     )
                 }
             }
             if (barItems.isNotEmpty()) {
                 GlassCapsule(
                     modifier =
-                        if (scrolling) {
-                            Modifier.weight(1f).height(pillHeight)
-                        } else {
-                            Modifier.width(capsuleWidth(compact)).height(pillHeight)
-                        },
+                        (
+                            if (scrolling) {
+                                Modifier.weight(1f).height(pillHeight)
+                            } else {
+                                Modifier.width(capsuleWidth(compact)).height(pillHeight)
+                            }
+                        ),
                     contentPadding =
                         PaddingValues(
                             horizontal = if (compact) 5.dp else 8.dp,
@@ -490,71 +517,6 @@ fun GlassTopBar(
                     Spacer(Modifier.weight(1f))
                 }
             }
-            if (showPlaySomething) {
-                // The one control that answers "what should I watch?" without opening a page: it
-                // picks from the whole library in the viewer's taste and starts playing. It sits
-                // beside search because both are global actions rather than places.
-                GlassCapsule(
-                    modifier =
-                        Modifier
-                            .size(pillHeight)
-                            .focusRequester(playSomethingFocusRequester)
-                            .barArrows(BarStop.PlaySomething),
-                ) {
-                    GlyphPill(
-                        glyph = stringResource(R.string.fa_shuffle),
-                        description = stringResource(R.string.play_something),
-                        onClick = onPlaySomethingClick,
-                        size = pillHeight,
-                        mini = miniBar,
-                    )
-                }
-            }
-            if (liveGameLabel != null) {
-                // One press to the game. The label carries the fixture because "there is sport"
-                // is not the question a viewer asks; "which game, and is it on?" is.
-                GlassCapsule(
-                    modifier =
-                        Modifier
-                            .width(LiveGameWidth)
-                            .height(pillHeight)
-                            .focusRequester(liveGameFocusRequester)
-                            .barArrows(BarStop.LiveGame),
-                ) {
-                    Surface(
-                        onClick = onLiveGameClick,
-                        modifier = Modifier.fillMaxSize(),
-                        shape = ClickableSurfaceDefaults.shape(shape = BarPillShape),
-                        colors = BarColors(selected = false),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
-                        glow = NoGlow,
-                        border = BarFocusedBorder(),
-                    ) {
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (liveGameLive) {
-                                Box(
-                                    Modifier
-                                        .size(7.dp)
-                                        .background(LiveBarRed, RoundedCornerShape(percent = 50)),
-                                )
-                            }
-                            Text(
-                                text = liveGameLabel,
-                                style = if (miniBar) compactTab else GlassType.tab,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
             if (showSearch) {
                 // Search lives in the bar rather than floating over the page: a control that
                 // hovers over the last poster in a grid is both an obstruction and outside the
@@ -564,7 +526,6 @@ fun GlassTopBar(
                     modifier =
                         Modifier
                             .size(pillHeight)
-                            .focusRequester(searchFocusRequester)
                             .barArrows(BarStop.Search),
                 ) {
                     IconPill(
@@ -573,6 +534,7 @@ fun GlassTopBar(
                         onClick = onSearchClick,
                         size = pillHeight,
                         mini = miniBar,
+                        modifier = Modifier.focusRequester(searchFocusRequester),
                     )
                 }
             }
@@ -645,7 +607,6 @@ fun GlassTopBar(
                         Modifier
                             .height(pillHeight)
                             .width(if (miniBar) SettingsDiscWidth else SettingsDiscWidth + 6.dp)
-                            .focusRequester(settingsFocusRequester)
                             .then(
                                 if (stopBeforeSettings != null) {
                                     Modifier.focusProperties { left = requesterFor(stopBeforeSettings) }
@@ -664,6 +625,7 @@ fun GlassTopBar(
                         width = if (miniBar) SettingsDiscWidth else SettingsDiscWidth + 6.dp,
                         size = pillHeight,
                         mini = miniBar,
+                        modifier = Modifier.focusRequester(settingsFocusRequester),
                     )
                 }
             }
@@ -705,15 +667,26 @@ private fun ProfileButton(
     imageUrl: String?,
     onClick: () -> Unit,
     avatarSize: Dp,
+    modifier: Modifier = Modifier,
 ) {
+    val source = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxSize(),
+        interactionSource = source,
+        modifier =
+            modifier
+                .fillMaxSize()
+                .glassInteractive(
+                    interactionSource = source,
+                    shape = BarPillShape,
+                    focusScale = 1.05f,
+                    pressScale = 0.94f,
+                ),
         shape = ClickableSurfaceDefaults.shape(shape = BarPillShape),
-        colors = BarColors(selected = false),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        colors = BarColors(),
+        scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
         glow = NoGlow,
-        border = BarFocusedBorder(),
+        border = BarFocusedBorder(BarPillShape),
     ) {
         // The TV Surface does not centre its slot: content is measured at its natural size and
         // pinned to the top-left. Filling the slot is what puts a glyph in the middle of a pill.
@@ -745,56 +718,68 @@ private fun SettingsPill(
     size: Dp,
     selected: Boolean,
     mini: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onClick,
+    val source = remember { MutableInteractionSource() }
+    Box(
         modifier = Modifier.width(width).height(size),
-        shape = ClickableSurfaceDefaults.shape(shape = BarPillShape),
-        colors = BarColors(selected = selected),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = if (selected) 1.08f else 1.05f),
-        glow = NoGlow,
-        border = BarFocusedBorder(),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
+        if (selected) {
+            // ArchiveTune's SelectionLens material marks the current page; the Surface stays
+            // clear so the lens shows through and around the label.
+            Box(Modifier.matchParentSize().glassSelectionLens(shape = BarPillShape))
+        }
+        Surface(
+            onClick = onClick,
+            interactionSource = source,
             modifier =
-                Modifier
+                modifier
                     .fillMaxSize()
-                    .padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
+                    .glassInteractive(
+                        interactionSource = source,
+                        shape = BarPillShape,
+                        focusScale = if (selected) 1.08f else 1.05f,
+                        pressScale = 0.95f,
+                    ),
+            shape = ClickableSurfaceDefaults.shape(shape = BarPillShape),
+            colors = BarColors(),
+            scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
+            glow = NoGlow,
+            border = BarFocusedBorder(BarPillShape),
         ) {
-            Icon(
-                imageVector = Icons.Default.Settings,
-                contentDescription = description,
-                tint = if (selected) Color.Black else Color.White.copy(alpha = 0.92f),
-                modifier = Modifier.size(if (mini) 18.dp else 21.dp),
-            )
-            Text(
-                text = description,
-                style =
-                    if (mini) {
-                        GlassType.tab.copy(fontSize = 11.sp)
-                    } else {
-                        GlassType.tabSelected.copy(fontSize = 13.sp)
-                    },
-                color = if (selected) Color.Black else Color.White.copy(alpha = 0.92f),
-                maxLines = 1,
-            )
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = description,
+                    tint = if (selected) Color.White else Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.size(if (mini) 18.dp else 21.dp),
+                )
+                Text(
+                    text = description,
+                    style =
+                        if (mini) {
+                            GlassType.tab.copy(fontSize = 11.sp)
+                        } else {
+                            GlassType.tabSelected.copy(fontSize = 13.sp)
+                        },
+                    color = if (selected) Color.White else Color.White.copy(alpha = 0.92f),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
 
 /** The gear's fixed slot width: a disc plus a short label. */
 private val SettingsDiscWidth = 96.dp
-
-/**
- * The live game's slot. Wide enough for "Chiefs at Bills" and a red dot, narrow enough that a bar
- * with three libraries still fits a 960dp television.
- */
-private val LiveGameWidth = 176.dp
-
-/** The app's live red, kept local so the bar does not depend on the Sports page's palette. */
-private val LiveBarRed = Color(0xFFE5484D)
 
 @Composable
 private fun IconPill(
@@ -804,64 +789,39 @@ private fun IconPill(
     selected: Boolean = false,
     size: Dp,
     mini: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.size(size),
-        shape = ClickableSurfaceDefaults.shape(shape = BarPillShape),
-        colors = BarColors(selected = selected),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = if (selected) 1.08f else 1.05f),
-        glow = NoGlow,
-        border = BarFocusedBorder(),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = description,
-                tint = if (selected) Color.Black else Color.White.copy(alpha = 0.92f),
-                modifier = Modifier.size(if (mini) 18.dp else 21.dp),
-            )
+    val source = remember { MutableInteractionSource() }
+    Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
+        if (selected) {
+            Box(Modifier.matchParentSize().glassSelectionLens(shape = BarPillShape))
         }
-    }
-}
-
-/**
- * An icon capsule whose glyph comes from the bundled Font Awesome font.
- *
- * The material icons are a small set, and the shuffle mark is not in it; the font is already in
- * the build for the drawer and filter glyphs, so the bar uses it rather than adding a dependency
- * for one symbol.
- */
-@Composable
-private fun GlyphPill(
-    glyph: String,
-    description: String,
-    onClick: () -> Unit,
-    selected: Boolean = false,
-    size: Dp,
-    mini: Boolean = false,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.size(size),
-        shape = ClickableSurfaceDefaults.shape(shape = BarPillShape),
-        colors = BarColors(selected = selected),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = if (selected) 1.08f else 1.05f),
-        glow = NoGlow,
-        border = BarFocusedBorder(),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = glyph,
-                fontFamily = FontAwesome,
-                fontSize = if (mini) 16.sp else 18.sp,
-                // A selected disc is white, so the glyph flips like every other selected control.
-                color = if (selected) Color.Black else Color.White.copy(alpha = 0.92f),
-                // A glyph's baseline sits high in its line box, which leaves the mark ~1dp above
-                // the capsule's centre; nudge it back or the disc looks off against the icons
-                // drawn as vectors beside it.
-                modifier = Modifier.offset(y = 1.dp),
-            )
+        Surface(
+            onClick = onClick,
+            interactionSource = source,
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .glassInteractive(
+                        interactionSource = source,
+                        shape = BarPillShape,
+                        focusScale = if (selected) 1.08f else 1.05f,
+                        pressScale = 0.94f,
+                    ),
+            shape = ClickableSurfaceDefaults.shape(shape = BarPillShape),
+            colors = BarColors(),
+            scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
+            glow = NoGlow,
+            border = BarFocusedBorder(BarPillShape),
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = description,
+                    tint = if (selected) Color.White else Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.size(if (mini) 18.dp else 21.dp),
+                )
+            }
         }
     }
 }
@@ -871,9 +831,9 @@ private fun GlyphPill(
  * ~25dp each, which is the difference between every destination fitting on screen and the last one
  * being clipped.
  *
- * The current destination is a lit white capsule with dark type — the only pure white on screen.
- * It is inset inside the destinations capsule (see [PillInset]) and grows only a couple of percent
- * when focused, so the chip never spills past the glass it sits in.
+ * The current destination is ArchiveTune's SelectionLens material with white type, inset inside
+ * the destinations capsule (see [PillInset]). It grows only a couple of percent when focused, so
+ * the chip never spills past the glass it sits in.
  */
 @Composable
 private fun BarPill(
@@ -891,63 +851,103 @@ private fun BarPill(
             selected -> GlassType.tabSelected
             else -> GlassType.tab
         }
+    val source = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = source,
         // Fills the capsule's inner height rather than sitting at a size of its own, so the
         // selected tab occupies the full inset band and reads as the current page rather than as a
         // label that happens to be lit.
-        modifier = modifier.fillMaxHeight(),
-        shape = ClickableSurfaceDefaults.shape(shape = BarPillShape),
-        colors = BarColors(selected = selected),
-        // The selected tab is already white, so focus cannot be signalled by light alone: it gains
-        // a dark rim and grows just enough to feel pressed toward the viewer. The growth is small
-        // because [PillInset] is only 4dp — a 10% scale, as the old bar used, walked the chip out
-        // over the capsule's edge.
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        modifier =
+            modifier
+                .fillMaxHeight()
+                .glassInteractive(
+                    interactionSource = source,
+                    shape = BarItemShape,
+                    focusScale = 1.03f,
+                    pressScale = 0.96f,
+                ),
+        shape = ClickableSurfaceDefaults.shape(shape = BarItemShape),
+        colors = BarPillColors(selected = selected),
+        // Scale and jelly come from glassInteractive; the built-in tween is disabled.
+        scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
         glow = NoGlow,
-        border = BarFocusedBorder(),
+        border = BarFocusedBorder(BarItemShape),
     ) {
         Box(
+            modifier = Modifier.fillMaxHeight(),
             contentAlignment = Alignment.Center,
-            // Fill the slot: the content is centred by this box, not by the Surface.
-            modifier =
-                Modifier
-                    .fillMaxHeight()
-                    .padding(horizontal = padding),
         ) {
-            Text(
-                text = label,
-                style = style,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
+            if (selected) {
+                // ArchiveTune's SelectionLens material, the same lens as the sub-tab selection
+                // pill. It is drawn in place: no drop-in or pulse.
+                Box(
+                    modifier =
+                        Modifier
+                            .matchParentSize()
+                            .glassSelectionLens(shape = BarItemShape),
+                )
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                // Fill the slot: the content is centred by this box, not by the Surface.
+                modifier =
+                    Modifier
+                        .fillMaxHeight()
+                        .padding(horizontal = padding),
+            ) {
+                Text(
+                    text = label,
+                    style = style,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
 
+/**
+ * Destination pills keep their Surface clear so the selected lens behind the label is visible.
+ * The lens is the only selected fill, in ArchiveTune's dark SelectionLens material, so the
+ * selected label stays white.
+ */
 @Composable
-private fun BarColors(selected: Boolean) =
+private fun BarPillColors(selected: Boolean) =
     ClickableSurfaceDefaults.colors(
-        containerColor = if (selected) Color.White else Color.Transparent,
-        contentColor = if (selected) Color.Black else Color.White.copy(alpha = 0.86f),
-        // Focus adds light on top of the selection instead of replacing it, so the current page
-        // stays readable after the viewer has moved into the content.
-        focusedContainerColor = if (selected) Color.White else Color.White.copy(alpha = 0.26f),
-        focusedContentColor = if (selected) Color.Black else Color.White,
-        pressedContainerColor = if (selected) Color.White.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.34f),
-        pressedContentColor = if (selected) Color.Black else Color.White,
+        containerColor = Color.Transparent,
+        contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.86f),
+        focusedContainerColor = if (selected) Color.Transparent else Color.White.copy(alpha = 0.26f),
+        focusedContentColor = Color.White,
+        pressedContainerColor = if (selected) Color.Transparent else Color.White.copy(alpha = 0.34f),
+        pressedContentColor = Color.White,
+    )
+
+/**
+ * Unselected bar controls: clear Surface over the capsule, with a light focus wash. Selected
+ * controls draw ArchiveTune's SelectionLens behind the Surface instead of a white fill.
+ */
+@Composable
+private fun BarColors() =
+    ClickableSurfaceDefaults.colors(
+        containerColor = Color.Transparent,
+        contentColor = Color.White.copy(alpha = 0.86f),
+        focusedContainerColor = Color.White.copy(alpha = 0.26f),
+        focusedContentColor = Color.White,
+        pressedContainerColor = Color.White.copy(alpha = 0.34f),
+        pressedContentColor = Color.White,
     )
 
 @Composable
-private fun BarFocusedBorder() =
+private fun BarFocusedBorder(shape: Shape) =
     ClickableSurfaceDefaults.border(
         // Dark, never white: a bright outline reads as a drawn border on clear glass. The rim
         // plus the light focus fill gives focus on both bright and dark artwork.
         focusedBorder =
             Border(
                 border = BorderStroke(2.dp, Color.Black.copy(alpha = 0.38f)),
-                shape = BarPillShape,
+                shape = shape,
             ),
     )
 

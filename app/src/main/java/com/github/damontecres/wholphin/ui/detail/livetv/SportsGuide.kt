@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +57,7 @@ import com.github.damontecres.wholphin.services.ScoreboardService
 import com.github.damontecres.wholphin.services.ScoreMatcher
 import com.github.damontecres.wholphin.ui.cards.glassCardBorder
 import com.github.damontecres.wholphin.ui.cards.glassCardGlow
+import com.github.damontecres.wholphin.ui.cards.glassCardMotion
 import com.github.damontecres.wholphin.ui.cards.glassCardScale
 import com.github.damontecres.wholphin.ui.cards.glassCardShape
 import com.github.damontecres.wholphin.ui.components.LoadingPage
@@ -317,6 +319,7 @@ private fun SportsFeature(
     val scheme = MaterialTheme.colorScheme
     val ink = if (expressive) scheme.onSurface else Color.White
     val inkDim = if (expressive) scheme.onSurfaceVariant else Color.White.copy(alpha = 0.8f)
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
         modifier =
@@ -327,8 +330,10 @@ private fun SportsFeature(
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 // Focus is the earliest honest sign that this game is the one about to be
                 // pressed, so the stream is opened now instead of after the press.
-                .onFocusChanged { if (it.isFocused) onFocus() },
+                .onFocusChanged { if (it.isFocused) onFocus() }
+                .glassCardMotion(interactionSource),
         onLongClick = onLongClick,
+        interactionSource = interactionSource,
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),
@@ -674,14 +679,17 @@ private fun SportsProgramCard(
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
     val scheme = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
         modifier =
             modifier
                 .width(CARD_WIDTH)
                 .aspectRatio(16f / 9f)
-                .onFocusChanged { if (it.isFocused) onFocus() },
+                .onFocusChanged { if (it.isFocused) onFocus() }
+                .glassCardMotion(interactionSource),
         onLongClick = onLongClick,
+        interactionSource = interactionSource,
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),

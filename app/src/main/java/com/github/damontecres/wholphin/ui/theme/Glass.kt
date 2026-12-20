@@ -2,12 +2,19 @@ package com.github.damontecres.wholphin.ui.theme
 
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme as M3MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -16,12 +23,14 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -29,13 +38,9 @@ import androidx.tv.material3.Shapes
 import com.kashif_e.backdrop.Backdrop
 import com.kashif_e.backdrop.drawBackdrop
 import com.kashif_e.backdrop.effects.blur
-import com.kashif_e.backdrop.effects.colorControls
-import com.kashif_e.backdrop.effects.lens
-import com.kashif_e.backdrop.effects.opacity
 import com.kashif_e.backdrop.effects.vibrancy
 import com.kashif_e.backdrop.highlight.Highlight
 import com.kashif_e.backdrop.highlight.HighlightStyle
-import com.kashif_e.backdrop.shadow.InnerShadow
 import com.kashif_e.backdrop.shadow.Shadow
 
 /**
@@ -107,8 +112,24 @@ object GlassTokens {
     /** Media cards. Small enough to keep a grid dense, large enough to read as glass. */
     val cardRadius: Dp = 16.dp
 
-    /** Pills: tabs, buttons, chips. */
-    val pillRadius: Dp = 100.dp
+    /**
+     * The bar's rounded-square silhouette.
+     *
+     * A full pill turns the 50dp capsule into a lens cap: the two half-round ends meet in the
+     * middle and the refraction band has no straight run to bend along. A rounded square keeps
+     * clear flat faces on all four sides and corners the lens can gather light into, so the bar
+     * visibly magnifies what is behind it instead of smearing it around a semicircle. 16dp on a
+     * 50dp bar is the rounded-square sibling of ArchiveTune's liquid-glass bar capsule. Every
+     * glass control shares this shape: bar capsules, the sub-tab strip, search field, search
+     * icon capsules, recent-search chips, alphabet rail and glass buttons (`Button` defaults to
+     * it in glass mode; small 32dp icon buttons clamp to a circle because 16dp is their half).
+     */
+    val barCorner: Dp = 16.dp
+    val barShape: Shape = RoundedCornerShape(barCorner)
+
+    /** A pill or chip seated inside a bar capsule (the selected destination, a sub-tab). */
+    val barItemCorner: Dp = 12.dp
+    val barItemShape: Shape = RoundedCornerShape(barItemCorner)
 
     /** Inset of page content and floating chrome from the screen edge. */
     val screenInset: Dp = 34.dp
@@ -150,9 +171,6 @@ object GlassTokens {
     /** Width of the full-page search capsule. Wide enough to invite typing on a TV. */
     val searchWidth: Dp = 520.dp
 
-    /** Diameter of the floating search button that hovers over every page. */
-    val searchButtonSize: Dp = 56.dp
-
     /** Gap between separate capsules in the bar. */
     val capsuleGap: Dp = 12.dp
 
@@ -172,13 +190,11 @@ object GlassTokens {
     /**
      * Backdrop blur, one of the material's own effects.
      *
-     * Liquid Glass is frosted, not a clear window: iOS glass visibly softens whatever is behind
-     * it and then bends it at the rim. The blur is deliberately small — enough to separate the
-     * pane from the artwork, not enough to turn a photograph into a flat wash. The lens, the rim
-     * light and the inner shade carry the material from there.
+     * Clear glass: 2dp keeps the artwork crisp behind the pane while taking the pixel noise off,
+     * so the lens has real detail to bend. A heavier blur turns the material into a frosted
+     * rectangle and hides the refraction.
      */
-    val panelBlur: Dp = 10.dp
-    val barBlur: Dp = 8.dp
+    val panelBlur: Dp = 2.dp
 
     /**
      * Lens strength: the material's `lens` effect.
@@ -188,77 +204,61 @@ object GlassTokens {
      * pane is larger than the artwork around it, and the bend reaches its maximum at the rim.
      *
      * `refractionHeight` is how far the edge bend reaches into the pane, `refractionAmount` the
-     * peak displacement at the rim. The amount is negative: the shader samples inward, so the
-     * artwork is pulled toward the centre and enlarged rather than pushed off the edge.
+     * peak displacement at the rim. Both are **positive magnitudes**: the library negates the
+     * amount for the shader itself, so the pane samples inward and the artwork is pulled toward
+     * the centre and enlarged rather than pushed off the edge. A zero or negative amount makes
+     * `lens()` return early and silently draws no bend at all.
      *
      * The band has to stay well under half the pane's short side, or it stops being an edge and
      * turns the whole face into a magnifying glass that smears the copy sitting on it.
      */
-    val refractionHeight: Dp = 13.dp
-    val refractionAmount: Dp = (-24).dp
-
-    /** A capsule is only 66dp tall, so its bend stays inside the caps. */
-    val pillRefractionHeight: Dp = 10.dp
-    val pillRefractionAmount: Dp = (-16).dp
+    val refractionHeight: Dp = 28.dp
+    val refractionAmount: Dp = 60.dp
 
     /**
-     * The specular rim, as the library's [Highlight].
+     * The top bar's lens.
      *
-     * This is the material's own edge: a soft stroke lit on the two arcs facing the light, not a
-     * hand-drawn bevel. `width` is the thickness of the lit band, `blurRadius` how far it bleeds
-     * inward, `alpha` the layer opacity (the preset's white is already half-transparent, so the
-     * effective light is about half of this).
+     * The bar is the one surface a viewer reads the material from, so its lens is the strongest
+     * in the app: the bend reaches 20dp in from every edge and displaces artwork behind the bar
+     * by 48% of the short side at the rim (clamped by `liquidGlassRefractionAmount`). Paired with
+     * the rounded-square shape, the four straight edges each carry a magnifying band and the flat
+     * middle stays legible.
      */
-    val rimWidth: Dp = 2.4.dp
-    val rimBlur: Dp = 4.0.dp
-    const val RIM_ALPHA = 0.72f
+    val barLensHeight: Dp = 20.dp
+    const val BAR_LENS_AMOUNT = 0.48f
 
     /**
-     * Light gathers where the surface turns away from the viewer (the corners), so the rim is
-     * not an even outline: a higher falloff concentrates it on the lit arcs and lets the long
-     * sides fall quiet, which is what stops a glass edge from reading as a stroked border.
+     * The selected pill's lens.
+     *
+     * ArchiveTune's SelectionLens only bends while it is pressed, which left the selected pill a
+     * flat tinted chip at rest. Here the lens is always on at a base strength and deepens on press.
      */
-    private val rimStyle: HighlightStyle = HighlightStyle.Default(angle = 45f, falloff = 1.5f)
-
-    val highlight: Highlight
-        get() = Highlight(width = rimWidth, blurRadius = rimBlur, alpha = RIM_ALPHA, style = rimStyle)
-
-    /** The bar capsules are smaller, so their rim is proportionally tighter. */
-    val pillHighlight: Highlight
-        get() = Highlight(width = 2.0.dp, blurRadius = 3.2.dp, alpha = 0.78f, style = rimStyle)
+    val selectionLensHeight: Dp = 14.dp
+    val selectionLensAmount: Dp = 20.dp
 
     /**
-     * A focused control's rim: the same sheen, lit harder.
+     * A focused control's rim: lit hotter than the resting specular.
      *
      * Focus on a transparent control cannot be shown with a border (that is the stroked-rectangle
-     * look the material is trying to avoid), so the glass itself brightens: the rim gets thicker
-     * and hotter and the frost picks up a little more white. On a field or a capsule that reads
-     * as the surface turning toward the viewer.
+     * look the material is trying to avoid), so the glass itself brightens. Only focus overrides
+     * the shared specular; at rest every surface — capsule, panel, dialog — takes the same
+     * `rememberSukisuSpecularHighlight` rim as ArchiveTune's liquid glass bar.
      */
     val focusHighlight: Highlight
-        get() = Highlight(width = 2.8.dp, blurRadius = 5.0.dp, alpha = 1f, style = rimStyle)
+        get() =
+            Highlight(
+                width = 3.0.dp,
+                blurRadius = 5.5.dp,
+                alpha = 1f,
+                style = HighlightStyle.Default(angle = 45f, falloff = 1.35f),
+            )
 
-    /**
-     * Inner shade, as the library's [InnerShadow].
-     *
-     * The offset is negative because the library clears the shape *shifted* by the offset and
-     * keeps what is left over: a negative Y leaves a dark band along the bottom inside edge,
-     * which is what gives the slab thickness where the light does not reach.
-     */
-    val innerShadowRadius: Dp = 2.5.dp
-    val innerShadowOffset: Dp = 2.0.dp
-    const val INNER_SHADOW_ALPHA = 0.26f
+    /** Opacity of the shared specular rim, identical on every resting glass surface. */
+    const val SPECULAR_ALPHA = 0.75f
 
-    /** How much of the refracted backdrop survives inside a pane. */
-    const val BACKDROP_OPACITY = 1f
-
-    /**
-     * Tint laid over the refracted backdrop.
-     *
-     * Nearly zero on purpose: the artwork *is* the material. The reading of glass comes from
-     * the edge and the slight lift in saturation, not from a smoked fill.
-     */
-    val panelTint = Color.Black.copy(alpha = 0.0f)
+    /** Width and base alpha of the shared white rim on every resting glass surface. */
+    val rimWidth: Dp = 1.5.dp
+    const val rimAlpha = 0.32f
 
     /**
      * The hero is the one content pane that carries artwork of its own.
@@ -274,24 +274,6 @@ object GlassTokens {
     val heroTint = Color.Black.copy(alpha = 0.30f)
 
     /**
-     * The bar sits over the brightest band of the frame, so it is smoked a little more than a
-     * panel — just enough for a white label to hold.
-     */
-    val barTint = Color.Black.copy(alpha = 0.10f)
-
-    /**
-     * Chrome over pale artwork.
-     *
-     * A capsule's frost *adds* white, which is exactly wrong over a white frame: the bar turns
-     * into a pale slab and its labels stop separating from it. The chrome takes a smoke instead,
-     * the same way a copy pane does, so the capsule stays darker than the artwork rather than
-     * lighter. Chrome never carries a scrim, so it cannot pick this up from `glassSurface`'s copy
-     * rule — [glassCapsule] reads the backdrop directly, and also thins its frost, because at 13%
-     * the milk would cancel half of the smoke.
-     */
-    val barTintOnLight = Color.Black.copy(alpha = 0.55f)
-
-    /**
      * Smoke for a pane that carries copy when the frame behind it is pale.
      *
      * Clear glass over a white frame is a white pane, and white labels on it are not readable
@@ -299,8 +281,8 @@ object GlassTokens {
      * artwork still gets a perfectly clear pane.
      *
      * The number accounts for the frost that sits on top of it: over near-white art, 52% black
-     * plus the 4.5% white frost lands around 4:1 against white type (the frost alone would undo a
-     * third of the smoke), and the copy scrim adds more down the lower half. Weaker smoke looked
+     * plus the 2% white frost lands around 4:1 against white type (the frost alone would undo
+     * part of the smoke), and the copy scrim adds more down the lower half. Weaker smoke looked
      * like a grey slab *and* left the small type at 2:1.
      */
     val copyTintOnLight = Color.Black.copy(alpha = 0.52f)
@@ -322,35 +304,13 @@ object GlassTokens {
             ((luminance - SMOKE_START) / (SMOKE_FULL - SMOKE_START)).coerceIn(0f, 1f)
 
     /**
-     * How much of [barTintOnLight] chrome needs over a frame of this luminance.
-     *
-     * Chrome starts smoking earlier than content copy: a capsule's frost adds white, so over a
-     * merely light frame the labels already lose contrast to the milk, not only to the artwork.
-     */
-    fun chromeSmoke(luminance: Float): Float =
-        ((luminance - 0.22f) / (SMOKE_FULL - 0.22f)).coerceIn(0f, 1f)
-
-    /**
      * Frost: the faint milkiness of real glass.
      *
      * Note the direction — glass *adds* light. Tinting every pane toward black is what makes a
      * clear material read as smoked plastic; a couple of percent of white lifts the pane above
      * the artwork so it looks lit from within.
      */
-    const val FROST = 0.045f
-
-    /**
-     * Chrome carries more frost than content.
-     *
-     * The bar floats over the brightest band of the frame and has to hold white labels, so its
-     * glass is a thicker mix: a few percent of white lifts it off the artwork the way iOS's
-     * navigation material sits above the content it covers. Panels that live *in* the content
-     * layer stay clearer, so the artwork behind them survives.
-     */
-    const val BAR_FROST = 0.13f
-
-    /** Frost of a focused control, slightly above the bar so focus visibly lights the pane. */
-    const val FOCUS_FROST = 0.19f
+    const val FROST = 0.02f
 
     /** Shadow that lifts a pane off the artwork behind it. Without it glass looks pasted on. */
     val panelElevation: Dp = 18.dp
@@ -389,7 +349,7 @@ object GlassTokens {
      * underneath. The smoke is what keeps a title readable over a bright frame.
      */
     val dialogTint = Color.Black.copy(alpha = 0.52f)
-    const val DIALOG_FROST = 0.06f
+    const val DIALOG_FROST = 0.05f
     val dialogElevation: Dp = 30.dp
 
     /**
@@ -421,33 +381,32 @@ object GlassTokens {
     val playerTint = Color.Black.copy(alpha = 0.26f)
     const val PLAYER_SCRIM = 0.5f
 
-    /** Whether the device can actually render glass (real time blur needs Android 12+). */
+    /**
+     * Whether the device can actually render glass (real time blur needs Android 12+). The
+     * backdrop library skips its own AGSL effects (lens, highlight) below Android 13 on its own;
+     * the face paint and lift still apply.
+     */
     val canBlur: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-
-    /** AGSL refraction and the lit rim need Android 13+. */
-    val canRefract: Boolean
-        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 }
 
 /**
  * Draws this element as a pane of liquid glass over the backdrop captured by
  * [LocalGlassBackdrop].
  *
- * The material is the library's own pipeline end to end, in its documented order:
- *  1. `vibrancy` pushes the colours of whatever is behind the pane (iOS saturation boost),
- *  2. `colorControls` gives the slight brightness and contrast lift of a glass face,
- *  3. `blur` frosts the artwork,
- *  4. `lens` bends that image along the rim, which is what makes the pane read as a slab of
- *     glass rather than a frosted rectangle,
- *  5. `opacity` sets how much of the backdrop survives,
- *  6. the library's `Highlight` lights the rim and its `InnerShadow` shades the far edge,
- *  7. the library's `Shadow` lifts the pane off the artwork.
+ * The material is the same optical chain as the bar capsules (`liquidGlassMaterial`, ArchiveTune's
+ * Liquid Glass bar material), in the library's documented order:
+ *  1. `vibrancy` pushes the colours of whatever is behind the pane,
+ *  2. `blur` takes the pixel noise off the artwork while keeping it crisp,
+ *  3. the shared `clearLens` bends that image along the rim with depth pull and chromatic
+ *     dispersion (a prism fringe in the bend band), which is what makes the pane read as a slab
+ *     of glass rather than a frosted rectangle,
+ *  4. the shared specular `Highlight` lights the rim and the library's `Shadow` lifts the pane
+ *     off the artwork.
  *
- * Every piece of decoration here is the material's own: no stroked outline, no overlaid bevel
- * gradients, no custom shader. The rim, the inner shade and the drop shadow are the library's
- * decorators, so every pane — hero, dialog, bar capsule — is the same substance under the same
- * lighting model; the only paint this adds is the face (tint, frost, copy scrim).
+ * There is no extra colour grading, no gloss ramp, no inner shade and no custom shader: every
+ * pane — hero, dialog, card surface, bar capsule — is the same substance under the same lighting
+ * model; the only paint this adds is the face (tint, frost, copy scrim).
  *
  * On devices without real-time blur the same call degrades to a translucent pane with the same
  * paint, so the layout still reads as glass instead of turning into a clear window onto the
@@ -458,23 +417,28 @@ fun Modifier.glassSurface(
     shape: Shape = GlassTokens.panelShape,
     enabled: Boolean = LocalLiquidGlass.current,
     backdrop: Backdrop? = LocalGlassBackdrop.current,
-    blur: Dp = GlassTokens.panelBlur,
-    tint: Color = GlassTokens.panelTint,
-    refraction: Boolean = true,
-    refractionHeight: Dp = GlassTokens.refractionHeight,
-    refractionAmount: Dp = GlassTokens.refractionAmount,
-    chromaticAberration: Boolean = false,
-    rim: Highlight = GlassTokens.highlight,
+    tint: Color = Color.Transparent,
     frost: Float = GlassTokens.FROST,
     elevation: Dp = GlassTokens.panelElevation,
     scrim: Float = 0f,
 ): Modifier {
     if (!enabled) return this
 
+    val luminance = LocalBackdropLuminance.current
+    val specular = rememberSukisuSpecularHighlight(-45f)
     // A pane that carries copy takes a smoke only when the frame behind it is pale, and only when
     // the caller has not already smoked it harder: a menu's 52% tint is dark enough for white
     // labels and must not be thinned down to a copy pane's 38%.
-    val smoke = if (scrim > 0f) GlassTokens.copySmoke(LocalBackdropLuminance.current) else 0f
+    //
+    // A pane without copy still gets a light luminance veil, after SimpMusic's `drawGlassVeil`
+    // (LiquidGlassContainer.kt, GPL-3.0): the glass darkens gently as the artwork behind it gets
+    // brighter, so white labels hold on a bright frame while dark artwork stays completely clear.
+    val smoke =
+        if (scrim > 0f) {
+            GlassTokens.copySmoke(luminance)
+        } else {
+            0.12f * ((luminance - 0.45f) / 0.35f).coerceIn(0f, 1f)
+        }
     val surfaceTint =
         if (smoke > tint.alpha) {
             Color.Black.copy(alpha = smoke)
@@ -496,12 +460,6 @@ fun Modifier.glassSurface(
             }
     }
 
-    val density = LocalDensity.current
-    val blurPx = with(density) { blur.toPx() }
-    val refractionHeightPx = with(density) { refractionHeight.toPx() }
-    val refractionAmountPx = with(density) { refractionAmount.toPx() }
-    val refract = refraction && GlassTokens.canRefract
-
     return drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
@@ -509,35 +467,19 @@ fun Modifier.glassSurface(
             // Order matters. Vibrancy before the blur: applied after it just over-saturates
             // the smear instead of the colours it came from.
             vibrancy()
-            colorControls(brightness = 0.04f, contrast = 1.03f, saturation = 1.20f)
-            blur(blurPx)
-            if (refract) {
-                // A negative amount samples *inward*, which is what a real lens does: the
-                // artwork behind the pane gets larger and bends hardest at the rim. The bend is
-                // kept to a narrow band normal to the edge (no depthEffect), so it reads as the
-                // wall of a thick slab rather than as a gentle radial zoom across the face.
-                lens(
-                    refractionHeight = refractionHeightPx,
-                    refractionAmount = refractionAmountPx,
-                    depthEffect = false,
-                    chromaticAberration = chromaticAberration,
-                )
-            }
-            opacity(GlassTokens.BACKDROP_OPACITY)
+            // One small blur for the whole app, the same 2dp (panelBlur) the capsules use, so
+            // the artwork stays crisp enough for the lens to visibly bend it.
+            blur(GlassTokens.panelBlur.toPx())
+            // The same lens the bar and the selection pill use (clearLens): size-aware, with
+            // depth pull and chromatic dispersion.
+            clearLens(GlassTokens.refractionHeight.toPx(), GlassTokens.refractionAmount.toPx())
         },
-        highlight = { rim },
+        highlight = { specular.copy(alpha = GlassTokens.SPECULAR_ALPHA) },
         shadow = {
             Shadow(
                 radius = elevation,
                 offset = DpOffset(0.dp, elevation / 5),
                 color = Color.Black.copy(alpha = 0.26f),
-            )
-        },
-        innerShadow = {
-            InnerShadow(
-                radius = GlassTokens.innerShadowRadius,
-                offset = DpOffset(0.dp, -GlassTokens.innerShadowOffset),
-                color = Color.Black.copy(alpha = GlassTokens.INNER_SHADOW_ALPHA),
             )
         },
         onDrawSurface = {},
@@ -567,6 +509,10 @@ private fun DrawScope.drawGlassFill(
     if (tint.alpha > 0f) drawRect(tint)
     if (frost > 0f) drawRect(color = Color.White.copy(alpha = frost))
 
+    // No gloss ramp here: a painted diagonal white mask on the face is the artificial shine
+    // the material's own rim is supposed to supply (and it washed out the top-left of every
+    // pane and dialog). The face is only tint, frost and the copy scrim.
+    //
     // Content scrim. Clear glass over a photograph is a beautiful surface and a terrible
     // background for type, so panels that carry copy darken their lower half and their left edge
     // very slightly. It is a gradient rather than a fill: the top of the pane stays perfectly
@@ -592,22 +538,14 @@ private fun DrawScope.drawGlassFill(
 }
 
 /**
- * A pane of glass to place behind a group of controls.
- *
- * [refraction] bends the backdrop along the panel's rim, which reads as thick glass. It is
- * reserved for large panels since it costs an extra shader pass.
+ * A pane of glass to place behind a group of controls: the same material and lens as
+ * [glassSurface], plus the spring entrance.
  */
 @Composable
 fun GlassPanel(
     modifier: Modifier = Modifier,
     shape: Shape = GlassTokens.panelShape,
-    refraction: Boolean = true,
-    tint: Color = GlassTokens.panelTint,
-    blur: Dp = GlassTokens.panelBlur,
-    refractionHeight: Dp = GlassTokens.refractionHeight,
-    refractionAmount: Dp = GlassTokens.refractionAmount,
-    chromaticAberration: Boolean = false,
-    rim: Highlight = GlassTokens.highlight,
+    tint: Color = Color.Transparent,
     frost: Float = GlassTokens.FROST,
     elevation: Dp = GlassTokens.panelElevation,
     scrim: Float = 0f,
@@ -615,56 +553,76 @@ fun GlassPanel(
 ) {
     Box(
         modifier =
-            modifier.glassSurface(
-                shape = shape,
-                refraction = refraction,
-                tint = tint,
-                blur = blur,
-                refractionHeight = refractionHeight,
-                refractionAmount = refractionAmount,
-                chromaticAberration = chromaticAberration,
-                rim = rim,
-                frost = frost,
-                elevation = elevation,
-                scrim = scrim,
-            ),
+            modifier
+                .glassEnter(fromScale = 0.975f)
+                .glassSurface(
+                    shape = shape,
+                    tint = tint,
+                    frost = frost,
+                    elevation = elevation,
+                    scrim = scrim,
+                ),
         content = content,
     )
 }
 
 /**
- * The material of the floating chrome: a capsule in the top bar, a sub-navigation strip, the search
- * field, the alphabet rail.
+ * The floating chrome: a capsule in the top bar, a sub-navigation strip, the search field, the
+ * alphabet rail.
  *
- * They are the same substance, so the numbers live here rather than being repeated at each call
- * site. Chrome carries more tint and frost than a content panel because it floats over the
- * brightest band of the frame and has to hold white labels; its lens is tighter because a capsule
- * is only 50–66dp tall, and a panel's 13dp bend would reach past the caps.
+ * ArchiveTune's Liquid Glass navigation-bar material, adapted from its
+ * `FloatingNavigationToolbar` / `LiquidGlass.kt` (NatuneGroup/ArchiveTune, GPL-3.0): the same
+ * clear 2dp blur, vibrancy, lens with depth pull and dispersion, static white specular rim and
+ * 10dp lift as ArchiveTune's own bar. The default silhouette is the rounded square rather than
+ * a full pill so the lens has flat faces to bend (see [GlassTokens.barCorner]).
  */
 @Composable
 fun Modifier.glassCapsule(
-    shape: Shape = RoundedCornerShape(percent = 50),
-    frost: Float = GlassTokens.BAR_FROST,
-    elevation: Dp = GlassTokens.islandElevation,
-    rim: Highlight = GlassTokens.pillHighlight,
+    shape: Shape = GlassTokens.barShape,
+    enabled: Boolean = LocalLiquidGlass.current,
+    backdrop: Backdrop? = LocalLiquidGlassBackdrop.current,
+    highlight: (() -> Highlight?)? = null,
 ): Modifier {
-    val smoke = GlassTokens.chromeSmoke(LocalBackdropLuminance.current)
-    return glassSurface(
+    if (!enabled) return this
+    return liquidGlassMaterial(
+        backdrop = backdrop,
         shape = shape,
-        blur = GlassTokens.barBlur,
-        tint = lerp(GlassTokens.barTint, GlassTokens.barTintOnLight, smoke),
-        refractionHeight = GlassTokens.pillRefractionHeight,
-        refractionAmount = GlassTokens.pillRefractionAmount,
-        // No chromatic aberration. The library implements it as seven displaced samples weighted
-        // per channel, not as a 1px fringe: on a high-contrast backdrop the red channel lands tens
-        // of pixels from the blue one and the capsule fills with coloured streaks. The single-tap
-        // refraction is the cleaner read and the cheaper pass.
-        chromaticAberration = false,
-        elevation = elevation,
-        rim = rim,
-        // Over pale art the material is smoked rather than milky: the frost is the light that
-        // would wash the labels out, so it steps back and the tint carries the contrast.
-        frost = frost * (1f - 0.6f * smoke),
+        role = LiquidGlassRole.NavigationBar,
+        highlight = highlight,
+    )
+}
+
+/**
+ * ArchiveTune's selection lens (`LiquidGlass.kt`, role `SelectionLens`, NatuneGroup/ArchiveTune,
+ * GPL-3.0) with Wholphin tuning: a clear lens with no blur, a base refraction at rest
+ * (`selectionLensHeight` 14dp / `selectionLensAmount` 20dp) that deepens with [progress],
+ * depthEffect and chromatic aberration, the shared specular rim, and a light dark/light surface
+ * tint drawn over the sampled backdrop. Shared by the sub-tab sliding lens and the top bar's
+ * selected destination.
+ */
+@Composable
+fun Modifier.glassSelectionLens(
+    shape: Shape = GlassTokens.barItemShape,
+    progress: () -> Float = { 0f },
+    backdrop: Backdrop? = LocalLiquidGlassBackdrop.current,
+): Modifier {
+    if (!LocalLiquidGlass.current) return this
+    val reduced = LocalReduceMotion.current
+    val p = { if (reduced) 0f else progress().coerceIn(0f, 1f) }
+    val dark = M3MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return liquidGlassMaterial(
+        backdrop = backdrop,
+        shape = shape,
+        role = LiquidGlassRole.SelectionLens,
+        progress = p,
+        onDrawSurface = {
+            val value = p()
+            drawRect(
+                color = if (dark) Color.Black else Color.White,
+                alpha = (if (dark) 0.18f else 0.08f) * (1f - value),
+            )
+            drawRect(Color.Black.copy(alpha = 0.03f * value))
+        },
     )
 }
 
@@ -685,7 +643,6 @@ fun Modifier.glassPlayerDeck(
         shape = shape,
         backdrop = null,
         tint = GlassTokens.playerTint,
-        frost = GlassTokens.FROST,
         scrim = GlassTokens.PLAYER_SCRIM,
         elevation = GlassTokens.islandElevation,
     )
@@ -709,30 +666,106 @@ fun GlassBackdropWash(
     val animatedPrimary by animateColorAsState(primary, animationSpec = tween(1250), label = "glass_wash_primary")
     val animatedSecondary by animateColorAsState(secondary, animationSpec = tween(1250), label = "glass_wash_secondary")
     val animatedTertiary by animateColorAsState(tertiary, animationSpec = tween(1250), label = "glass_wash_tertiary")
+    val reduced = LocalReduceMotion.current
+    val drift = rememberGlassWanderDrift(active = !reduced)
+    val phaseB: State<Float>?
+    if (!reduced) {
+        val transition = rememberInfiniteTransition(label = "glassBackdropWash")
+        phaseB =
+            transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(durationMillis = 15000, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                label = "washB",
+            )
+    } else {
+        phaseB = null
+    }
     Box(
         modifier =
             modifier.fillMaxSize().drawBehind {
+                val dx = drift.x
+                val dy = drift.y
+                val b = phaseB?.value ?: 0.5f
+                // The colour pools wander the whole frame on ArchiveTune's BlurWanderDrift
+                // pattern (random target, raised-cosine glide, random rotation), so the glass
+                // always has fresh moving light to bend even when the focused artwork is still.
+                val secondaryCenter =
+                    Offset(
+                        size.width * (0.30f + 0.34f * dx),
+                        size.height * (0.26f + 0.32f * dy),
+                    )
                 drawRect(
                     Brush.radialGradient(
-                        colors = listOf(animatedSecondary.copy(alpha = 0.13f), Color.Transparent),
-                        center = Offset(0f, 0f),
-                        radius = size.width * 0.75f,
+                        colors = listOf(animatedSecondary.copy(alpha = 0.24f), Color.Transparent),
+                        center = secondaryCenter,
+                        radius = size.width * 0.82f,
                     ),
                 )
+                val primaryCenter =
+                    Offset(
+                        size.width * (0.70f - 0.32f * dx),
+                        size.height * (0.76f - 0.30f * dy),
+                    )
                 drawRect(
                     Brush.radialGradient(
-                        colors = listOf(animatedPrimary.copy(alpha = 0.10f), Color.Transparent),
-                        center = Offset(size.width, size.height),
-                        radius = size.width * 0.75f,
+                        colors = listOf(animatedPrimary.copy(alpha = 0.22f), Color.Transparent),
+                        center = primaryCenter,
+                        radius = size.width * 0.84f,
                     ),
                 )
+                val tertiaryCenter =
+                    Offset(
+                        size.width * (0.70f + 0.28f * dy),
+                        size.height * (0.18f - 0.26f * dx),
+                    )
                 drawRect(
                     Brush.radialGradient(
-                        colors = listOf(animatedTertiary.copy(alpha = 0.07f), Color.Transparent),
-                        center = Offset(size.width, 0f),
-                        radius = size.width * 0.6f,
+                        colors = listOf(animatedTertiary.copy(alpha = 0.17f), Color.Transparent),
+                        center = tertiaryCenter,
+                        radius = size.width * 0.64f,
                     ),
                 )
+                // Two soft specular bands cross the frame: one follows the slow sweep phase,
+                // the other turns with the drift rotation so the highlight never repeats.
+                rotate(degrees = -18f + 0.35f * drift.rotation) {
+                    val bandWidth = size.width * 0.28f
+                    val x = -size.width * 0.35f + b * size.width * 1.6f
+                    drawRect(
+                        brush =
+                            Brush.horizontalGradient(
+                                0f to Color.Transparent,
+                                0.5f to Color.White.copy(alpha = 0.06f),
+                                1f to Color.Transparent,
+                                startX = x,
+                                endX = x + bandWidth,
+                            ),
+                        topLeft = Offset(x, -size.height * 0.5f),
+                        size = Size(bandWidth, size.height * 2f),
+                        blendMode = BlendMode.Plus,
+                    )
+                }
+                rotate(degrees = 140f - 0.3f * drift.rotation) {
+                    val bandWidth = size.width * 0.22f
+                    val x = size.width * 0.2f + (0.5f - 0.5f * dy) * size.width * 1.2f
+                    drawRect(
+                        brush =
+                            Brush.horizontalGradient(
+                                0f to Color.Transparent,
+                                0.5f to Color.White.copy(alpha = 0.035f),
+                                1f to Color.Transparent,
+                                startX = x,
+                                endX = x + bandWidth,
+                            ),
+                        topLeft = Offset(x, -size.height * 0.5f),
+                        size = Size(bandWidth, size.height * 2f),
+                        blendMode = BlendMode.Plus,
+                    )
+                }
                 // Vignette: keeps the frame edges quiet so floating chrome reads as the top layer.
                 drawRect(
                     Brush.verticalGradient(

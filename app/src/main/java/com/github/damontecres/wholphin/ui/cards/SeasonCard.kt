@@ -34,6 +34,7 @@ import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.enableMarquee
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
@@ -150,6 +151,7 @@ fun SeasonCard(
             label = "spaceBetween",
         )
     val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
 
     val focusedAfterDelay by rememberFocusedAfterDelay(interactionSource)
     val aspectRationToUse = aspectRatio.coerceAtLeast(AspectRatios.MIN)
@@ -173,17 +175,17 @@ fun SeasonCard(
                                 pressedScale = ExpressiveTokens.pressScale,
                             )
                         } else {
-                            Modifier
+                            Modifier.glassCardMotion(interactionSource)
                         },
                     ),
             onClick = onClick,
             onLongClick = onLongClick,
             interactionSource = interactionSource,
-            shape = if (expressive) glassCardShape() else CardDefaults.shape(),
-            border = if (expressive) glassCardBorder() else CardDefaults.border(),
-            glow = if (expressive) glassCardGlow() else CardDefaults.glow(),
+            shape = if (expressive || glass) glassCardShape() else CardDefaults.shape(),
+            border = if (expressive || glass) glassCardBorder() else CardDefaults.border(),
+            glow = if (expressive || glass) glassCardGlow() else CardDefaults.glow(),
             scale =
-                if (expressive) {
+                if (expressive || glass) {
                     CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
                 } else {
                     CardDefaults.scale()

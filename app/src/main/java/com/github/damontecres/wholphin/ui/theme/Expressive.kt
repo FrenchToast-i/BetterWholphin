@@ -9,6 +9,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
@@ -157,16 +159,29 @@ object ExpressiveTokens {
     val cardRadius: Dp = 20.dp
     val cardShape = RoundedCornerShape(cardRadius)
 
+    /** Compact cards, controls and segmented middle rows. */
+    val largeRadius: Dp = 16.dp
+    val largeShape = RoundedCornerShape(largeRadius)
+
+    /** Guide cells, chips and compact controls. */
+    val mediumRadius: Dp = 12.dp
+
+    /** Segmented middle rows and compact controls. */
+    val smallRadius: Dp = 8.dp
+
     /** Pills: buttons, chips, tabs and navigation indicators. */
     val pillShape = RoundedCornerShape(percent = 50)
 
     /** Focus lifts a card toward the viewer; press presses it back down. */
-    const val cardFocusScale: Float = 1.07f
+    const val cardFocusScale: Float = 1.06f
     const val buttonFocusScale: Float = 1.08f
     const val pressScale: Float = 0.96f
 
     /** Dialog panels spring in from slightly smaller rather than popping into place. */
-    const val dialogEnterScale: Float = 0.90f
+    const val dialogEnterScale: Float = 0.92f
+
+    /** Row focus scale for settings rows and list items. */
+    const val rowFocusScale: Float = 1.02f
 }
 
 // Roboto Flex is the variable typeface Material 3 Expressive was drawn with. Two families map
@@ -228,56 +243,90 @@ val RobotoFlexFamily: FontFamily = flexFamily(100f)
 /** Roboto Flex widened, the emphasised display voice of Material 3 Expressive. */
 val RobotoFlexExpandedFamily: FontFamily = flexFamily(112f)
 
-private fun TextStyle.expressive(
+private fun expressiveStyle(
     family: FontFamily,
+    size: Int,
+    lineHeight: Int,
     weight: FontWeight,
-): TextStyle = copy(fontFamily = family, fontWeight = weight)
-
-private fun androidx.compose.material3.Typography.expressive(): androidx.compose.material3.Typography =
-    copy(
-        displayLarge = displayLarge.expressive(RobotoFlexExpandedFamily, FontWeight.Bold),
-        displayMedium = displayMedium.expressive(RobotoFlexExpandedFamily, FontWeight.Bold),
-        displaySmall = displaySmall.expressive(RobotoFlexExpandedFamily, FontWeight.Bold),
-        headlineLarge = headlineLarge.expressive(RobotoFlexExpandedFamily, FontWeight.SemiBold),
-        headlineMedium = headlineMedium.expressive(RobotoFlexExpandedFamily, FontWeight.SemiBold),
-        headlineSmall = headlineSmall.expressive(RobotoFlexExpandedFamily, FontWeight.SemiBold),
-        titleLarge = titleLarge.expressive(RobotoFlexFamily, FontWeight.SemiBold),
-        titleMedium = titleMedium.expressive(RobotoFlexFamily, FontWeight.SemiBold),
-        titleSmall = titleSmall.expressive(RobotoFlexFamily, FontWeight.SemiBold),
-        bodyLarge = bodyLarge.expressive(RobotoFlexFamily, FontWeight.Medium),
-        bodyMedium = bodyMedium.expressive(RobotoFlexFamily, FontWeight.Normal),
-        bodySmall = bodySmall.expressive(RobotoFlexFamily, FontWeight.Normal),
-        labelLarge = labelLarge.expressive(RobotoFlexFamily, FontWeight.SemiBold),
-        labelMedium = labelMedium.expressive(RobotoFlexFamily, FontWeight.Medium),
-        labelSmall = labelSmall.expressive(RobotoFlexFamily, FontWeight.Medium),
+    tracking: Float = 0f,
+): TextStyle =
+    TextStyle(
+        fontFamily = family,
+        fontSize = size.sp,
+        lineHeight = lineHeight.sp,
+        fontWeight = weight,
+        letterSpacing = tracking.sp,
     )
 
-private fun androidx.tv.material3.Typography.expressive(): androidx.tv.material3.Typography =
-    copy(
-        displayLarge = displayLarge.expressive(RobotoFlexExpandedFamily, FontWeight.Bold),
-        displayMedium = displayMedium.expressive(RobotoFlexExpandedFamily, FontWeight.Bold),
-        displaySmall = displaySmall.expressive(RobotoFlexExpandedFamily, FontWeight.Bold),
-        headlineLarge = headlineLarge.expressive(RobotoFlexExpandedFamily, FontWeight.SemiBold),
-        headlineMedium = headlineMedium.expressive(RobotoFlexExpandedFamily, FontWeight.SemiBold),
-        headlineSmall = headlineSmall.expressive(RobotoFlexExpandedFamily, FontWeight.SemiBold),
-        titleLarge = titleLarge.expressive(RobotoFlexFamily, FontWeight.SemiBold),
-        titleMedium = titleMedium.expressive(RobotoFlexFamily, FontWeight.SemiBold),
-        titleSmall = titleSmall.expressive(RobotoFlexFamily, FontWeight.SemiBold),
-        bodyLarge = bodyLarge.expressive(RobotoFlexFamily, FontWeight.Medium),
-        bodyMedium = bodyMedium.expressive(RobotoFlexFamily, FontWeight.Normal),
-        bodySmall = bodySmall.expressive(RobotoFlexFamily, FontWeight.Normal),
-        labelLarge = labelLarge.expressive(RobotoFlexFamily, FontWeight.SemiBold),
-        labelMedium = labelMedium.expressive(RobotoFlexFamily, FontWeight.Medium),
-        labelSmall = labelSmall.expressive(RobotoFlexFamily, FontWeight.Medium),
+/** Text styles sized for the 960x540dp television baseline in the Expressive brief. */
+object ExpressiveType {
+    val kicker = expressiveStyle(RobotoFlexFamily, 12, 16, FontWeight.Bold, tracking = 1.2f)
+    val stageTitle = expressiveStyle(RobotoFlexExpandedFamily, 36, 42, FontWeight.SemiBold, tracking = -0.4f)
+    val stageMeta = expressiveStyle(RobotoFlexFamily, 14, 20, FontWeight.Medium)
+    val stageBody = expressiveStyle(RobotoFlexFamily, 14, 20, FontWeight.Normal)
+    val pageTitle = expressiveStyle(RobotoFlexExpandedFamily, 28, 34, FontWeight.SemiBold)
+    val shelfTitle = expressiveStyle(RobotoFlexExpandedFamily, 24, 30, FontWeight.SemiBold)
+    val cardTitle = expressiveStyle(RobotoFlexFamily, 16, 22, FontWeight.SemiBold)
+    val cardMeta = expressiveStyle(RobotoFlexFamily, 12, 16, FontWeight.Medium)
+    val button = expressiveStyle(RobotoFlexFamily, 14, 20, FontWeight.Bold)
+    val badge = expressiveStyle(RobotoFlexFamily, 12, 16, FontWeight.Bold)
+    val sectionLabel = expressiveStyle(RobotoFlexFamily, 12, 16, FontWeight.Bold, tracking = 1.0f)
+    val title = expressiveStyle(RobotoFlexFamily, 18, 24, FontWeight.SemiBold)
+    val body = expressiveStyle(RobotoFlexFamily, 14, 20, FontWeight.Normal)
+    val meta = expressiveStyle(RobotoFlexFamily, 13, 18, FontWeight.Medium)
+    val tab = expressiveStyle(RobotoFlexFamily, 14, 20, FontWeight.SemiBold)
+    val navItem = expressiveStyle(RobotoFlexFamily, 14, 20, FontWeight.SemiBold)
+    val clock = expressiveStyle(RobotoFlexFamily, 15, 20, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum")
+}
+
+/** Tabular figures for clocks, timers, scores and durations. */
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
+
+private fun m3ExpressiveTypography(): androidx.compose.material3.Typography =
+    androidx.compose.material3.Typography(
+        displayLarge = expressiveStyle(RobotoFlexExpandedFamily, 44, 52, FontWeight.SemiBold),
+        displayMedium = expressiveStyle(RobotoFlexExpandedFamily, 36, 42, FontWeight.SemiBold),
+        displaySmall = expressiveStyle(RobotoFlexExpandedFamily, 32, 38, FontWeight.SemiBold),
+        headlineLarge = expressiveStyle(RobotoFlexExpandedFamily, 28, 34, FontWeight.SemiBold),
+        headlineMedium = expressiveStyle(RobotoFlexExpandedFamily, 24, 30, FontWeight.SemiBold),
+        headlineSmall = expressiveStyle(RobotoFlexExpandedFamily, 22, 28, FontWeight.SemiBold),
+        titleLarge = expressiveStyle(RobotoFlexFamily, 20, 26, FontWeight.SemiBold),
+        titleMedium = expressiveStyle(RobotoFlexFamily, 18, 24, FontWeight.SemiBold),
+        titleSmall = expressiveStyle(RobotoFlexFamily, 16, 22, FontWeight.SemiBold),
+        bodyLarge = expressiveStyle(RobotoFlexFamily, 16, 24, FontWeight.Normal),
+        bodyMedium = expressiveStyle(RobotoFlexFamily, 14, 20, FontWeight.Normal),
+        bodySmall = expressiveStyle(RobotoFlexFamily, 13, 18, FontWeight.Normal),
+        labelLarge = expressiveStyle(RobotoFlexFamily, 14, 20, FontWeight.SemiBold),
+        labelMedium = expressiveStyle(RobotoFlexFamily, 12, 16, FontWeight.SemiBold),
+        labelSmall = expressiveStyle(RobotoFlexFamily, 11, 14, FontWeight.SemiBold),
+    )
+
+private fun tvExpressiveTypography(): androidx.tv.material3.Typography =
+    androidx.tv.material3.Typography(
+        displayLarge = expressiveStyle(RobotoFlexExpandedFamily, 44, 52, FontWeight.SemiBold),
+        displayMedium = expressiveStyle(RobotoFlexExpandedFamily, 36, 42, FontWeight.SemiBold),
+        displaySmall = expressiveStyle(RobotoFlexExpandedFamily, 32, 38, FontWeight.SemiBold),
+        headlineLarge = expressiveStyle(RobotoFlexExpandedFamily, 28, 34, FontWeight.SemiBold),
+        headlineMedium = expressiveStyle(RobotoFlexExpandedFamily, 24, 30, FontWeight.SemiBold),
+        headlineSmall = expressiveStyle(RobotoFlexExpandedFamily, 22, 28, FontWeight.SemiBold),
+        titleLarge = expressiveStyle(RobotoFlexFamily, 20, 26, FontWeight.SemiBold),
+        titleMedium = expressiveStyle(RobotoFlexFamily, 18, 24, FontWeight.SemiBold),
+        titleSmall = expressiveStyle(RobotoFlexFamily, 16, 22, FontWeight.SemiBold),
+        bodyLarge = expressiveStyle(RobotoFlexFamily, 16, 24, FontWeight.Normal),
+        bodyMedium = expressiveStyle(RobotoFlexFamily, 14, 20, FontWeight.Normal),
+        bodySmall = expressiveStyle(RobotoFlexFamily, 13, 18, FontWeight.Normal),
+        labelLarge = expressiveStyle(RobotoFlexFamily, 14, 20, FontWeight.SemiBold),
+        labelMedium = expressiveStyle(RobotoFlexFamily, 12, 16, FontWeight.SemiBold),
+        labelSmall = expressiveStyle(RobotoFlexFamily, 11, 14, FontWeight.SemiBold),
     )
 
 /** Material 3 Expressive type for Compose Material components (dialogs, sheets, loading). */
 val ExpressiveMaterialTypography: androidx.compose.material3.Typography =
-    androidx.compose.material3.Typography().expressive()
+    m3ExpressiveTypography()
 
 /** Material 3 Expressive type for TV Material components, the app's main design system. */
 val ExpressiveTvTypography: androidx.tv.material3.Typography =
-    androidx.tv.material3.Typography().expressive()
+    tvExpressiveTypography()
 
 /** The rounder Material 3 Expressive corner scale. */
 val ExpressiveTvShapes: androidx.tv.material3.Shapes =
@@ -316,11 +365,12 @@ fun Modifier.expressiveScale(
     minVisibleScale: Float = 0.5f,
 ): Modifier {
     val motion = LocalMotionScheme.current
+    val reduced = LocalReduceMotion.current
     val focused by interactionSource.collectIsFocusedAsState()
     val pressed by interactionSource.collectIsPressedAsState()
     val target =
         when {
-            !enabled -> 1f
+            !enabled || reduced -> 1f
             pressed -> pressedScale
             focused -> focusedScale
             else -> 1f
@@ -328,7 +378,14 @@ fun Modifier.expressiveScale(
     val scale by
         animateFloatAsState(
             targetValue = target,
-            animationSpec = if (pressed) motion.fastSpatialSpec() else motion.defaultSpatialSpec(),
+            animationSpec =
+                if (reduced) {
+                    snap()
+                } else if (pressed) {
+                    motion.fastSpatialSpec()
+                } else {
+                    motion.defaultSpatialSpec()
+                },
             label = "expressiveScale",
         )
     return this
@@ -352,6 +409,7 @@ fun Modifier.expressiveAnimateItem(
     keepClassicAnimation: Boolean = false,
 ): Modifier =
     when {
+        LocalMaterialExpressive.current && LocalReduceMotion.current -> this
         LocalMaterialExpressive.current ->
             with(scope) {
                 animateItem(

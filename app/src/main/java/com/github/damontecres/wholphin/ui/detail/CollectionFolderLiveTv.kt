@@ -53,6 +53,7 @@ import com.github.damontecres.wholphin.ui.detail.livetv.liveProgramsByChannel
 import com.github.damontecres.wholphin.ui.detail.livetv.nextProgramForChannel
 import com.github.damontecres.wholphin.ui.detail.livetv.rememberTickingNow
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 
 /**
  * Live TV as the listing page, and only the listing page.
@@ -83,6 +84,7 @@ fun CollectionFolderLiveTv(
         }
     val state by viewModel.state.collectAsState()
     val lastChannelId by viewModel.lastChannelId.collectAsState()
+    val recentChannelIds by viewModel.recentChannelIds.collectAsState()
     val remindedProgramIds by viewModel.remindedProgramIds.collectAsState()
     val programState by viewModel.programDialogState.collectAsState()
     val now = rememberTickingNow()
@@ -212,32 +214,56 @@ fun CollectionFolderLiveTv(
                 }
             },
     ) {
-        Column(Modifier.fillMaxSize()) {
-            GuideInfoHeader(
-                program = header,
-                channel = headerChannel,
+        if (LocalMaterialExpressive.current) {
+            ExpressiveLiveTvHub(
+                preferences = preferences,
+                viewModel = viewModel,
+                state = state,
+                liveById = liveById,
+                channelsById = channelsById,
+                filteredChannels = filteredChannels,
+                filteredIds = filteredIds,
+                recentChannelIds = recentChannelIds,
+                lastChannelId = lastChannelId,
                 filters = filters,
                 now = now,
+                headerProgram = headerProgram,
+                onFocusedProgramChange = { focused -> headerProgram = focused },
                 onOpenFilters = { showFilters = true },
-                filterFocusRequester = filterFocusRequester,
+                onOpenSearch = { showSearch = true },
+                onOpenProgram = ::openProgram,
+                onOpenChannelActions = { channelActions = it },
+                onClearFilters = { filters = LiveTvFilters() },
+                modifier = Modifier.fillMaxSize(),
             )
-            TvGuideGrid(
-                preferences = preferences,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .weight(1f),
-                channelFilter = { it.id in filteredIds },
-                initialChannelId = lastChannelId,
-                tabFocusRequester = filterFocusRequester,
-                onFocusedProgramChange = { focused ->
-                    headerProgram = focused
-                },
-                onProgramActions = ::openProgram,
-                onChannelActions = { channelActions = it },
-                showToolbar = false,
-                dense = true,
-            )
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                GuideInfoHeader(
+                    program = header,
+                    channel = headerChannel,
+                    filters = filters,
+                    now = now,
+                    onOpenFilters = { showFilters = true },
+                    filterFocusRequester = filterFocusRequester,
+                )
+                TvGuideGrid(
+                    preferences = preferences,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .weight(1f),
+                    channelFilter = { it.id in filteredIds },
+                    initialChannelId = lastChannelId,
+                    tabFocusRequester = filterFocusRequester,
+                    onFocusedProgramChange = { focused ->
+                        headerProgram = focused
+                    },
+                    onProgramActions = ::openProgram,
+                    onChannelActions = { channelActions = it },
+                    showToolbar = false,
+                    dense = true,
+                )
+            }
         }
     }
 

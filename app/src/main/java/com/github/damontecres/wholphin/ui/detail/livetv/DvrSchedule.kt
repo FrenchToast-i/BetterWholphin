@@ -69,6 +69,7 @@ import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.SlimItemFields
 import com.github.damontecres.wholphin.ui.cards.glassCardBorder
 import com.github.damontecres.wholphin.ui.cards.glassCardGlow
+import com.github.damontecres.wholphin.ui.cards.glassCardMotion
 import com.github.damontecres.wholphin.ui.cards.glassCardScale
 import com.github.damontecres.wholphin.ui.cards.glassCardShape
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
@@ -583,10 +584,12 @@ private fun ActiveRecordingCard(
     val progress = elapsed.toFloat() / total.toFloat()
     val remaining = Duration.between(now, end).toMinutes().coerceAtLeast(0L)
     val expressive = LocalMaterialExpressive.current
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.width(370.dp).height(176.dp),
+        interactionSource = interactionSource,
+        modifier = modifier.width(370.dp).height(176.dp).glassCardMotion(interactionSource),
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),
@@ -840,9 +843,11 @@ private fun FolderCard(
     modifier: Modifier = Modifier,
 ) {
     val expressive = LocalMaterialExpressive.current
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
-        modifier = modifier.width(220.dp).height(82.dp),
+        interactionSource = interactionSource,
+        modifier = modifier.width(220.dp).height(82.dp).glassCardMotion(interactionSource),
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),

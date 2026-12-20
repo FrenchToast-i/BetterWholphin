@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,7 @@ import com.github.damontecres.wholphin.ui.cards.ItemCardImage
 import com.github.damontecres.wholphin.ui.cards.ItemCardImageFallback
 import com.github.damontecres.wholphin.ui.cards.glassCardBorder
 import com.github.damontecres.wholphin.ui.cards.glassCardGlow
+import com.github.damontecres.wholphin.ui.cards.glassCardMotion
 import com.github.damontecres.wholphin.ui.cards.glassCardScale
 import com.github.damontecres.wholphin.ui.cards.glassCardShape
 import com.github.damontecres.wholphin.ui.launchIO
@@ -544,9 +546,11 @@ private fun McuFilmCard(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.width(width),
     ) {
+        val interactionSource = remember { MutableInteractionSource() }
         Card(
             onClick = onSelect,
             onLongClick = onShowDetails,
+            interactionSource = interactionSource,
             shape = glassCardShape(),
             border = glassCardBorder(),
             glow = glassCardGlow(),
@@ -555,7 +559,8 @@ private fun McuFilmCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
+                    .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
+                    .glassCardMotion(interactionSource),
         ) {
             ItemCardImage(
                 imageUrl = imageUrl,

@@ -328,11 +328,7 @@ fun InstallUpdatePageContent(
                         glass,
                         Modifier.glassSurface(
                             shape = GlassTokens.panelShape,
-                            tint = if (columnFocused) {
-                                GlassTokens.panelTint.copy(alpha = 0.30f)
-                            } else {
-                                GlassTokens.panelTint
-                            },
+                            tint = if (columnFocused) Color.Black.copy(alpha = 0.30f) else Color.Transparent,
                             scrim = 0.35f,
                         ),
                         Modifier.background(columnColor, shape = panelShape),

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -288,7 +287,7 @@ private fun SportsPageHeader(
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
     val quiet = if (glass) Color.White.copy(alpha = 0.66f) else MaterialTheme.colorScheme.onSurfaceVariant
-    val pillShape = if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(GlassTokens.pillRadius)
+    val pillShape = if (expressive) ExpressiveTokens.pillShape else GlassTokens.barShape
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

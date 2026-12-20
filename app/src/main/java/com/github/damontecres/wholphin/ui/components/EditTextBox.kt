@@ -326,7 +326,7 @@ fun EditTextBox(
                         prefix = null,
                         suffix = null,
                         supportingText = supportingText,
-                        shape = CircleShape,
+                        shape = if (glass) GlassTokens.barShape else CircleShape,
                         singleLine = true,
                         enabled = enabled,
                         isError = false,
@@ -339,17 +339,16 @@ fun EditTextBox(
                             ),
                         container = {
                             if (glass) {
-                                // The field is a small capsule of the same material as the bar.
-                                // It carries its own lens and rim so a focused search field reads
-                                // as glass rather than as a hole punched in the artwork.
+                                // The field is the bar's Liquid Glass material and rounded-square
+                                // silhouette, so it reads as the same substance as the chrome
+                                // around it. Focus swaps the static specular for the hot focus rim
+                                // so a focused search field reads as glass rather than as a hole
+                                // punched in the artwork.
                                 Box(
                                     Modifier
                                         .fillMaxSize()
                                         .glassCapsule(
-                                            shape = CircleShape,
-                                            frost = if (fieldFocused) GlassTokens.FOCUS_FROST else GlassTokens.BAR_FROST,
-                                            elevation = 0.dp,
-                                            rim = if (fieldFocused) GlassTokens.focusHighlight else GlassTokens.pillHighlight,
+                                            highlight = { if (fieldFocused) GlassTokens.focusHighlight else null },
                                         ),
                                 )
                             } else {

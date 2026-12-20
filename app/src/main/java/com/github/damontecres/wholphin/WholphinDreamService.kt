@@ -26,6 +26,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.github.damontecres.wholphin.data.RestoredSession
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.preferences.toExpressiveContrast
 import com.github.damontecres.wholphin.services.AccountPreferences
 import com.github.damontecres.wholphin.services.AccountPreferencesService
 import com.github.damontecres.wholphin.services.ScreensaverService
@@ -121,6 +122,7 @@ class WholphinDreamService :
                             WholphinTheme(
                                 appThemeColors = prefs.interfacePreferences.appThemeColors,
                                 materialExpressive = expressive,
+                                expressiveContrast = prefs.interfacePreferences.contrast.toExpressiveContrast(),
                             ) {
                                 CompositionLocalProvider(
                                     LocalMaterialExpressive provides expressive,

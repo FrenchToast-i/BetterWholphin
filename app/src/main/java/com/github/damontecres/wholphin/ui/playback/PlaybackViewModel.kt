@@ -417,17 +417,6 @@ class PlaybackViewModel
                 }
         }
 
-        /** Minutes to the configured bedtime, when it is close enough to offer as an option. */
-        fun minutesUntilBedtime(): Int? =
-            if (this::preferences.isInitialized) {
-                SleepTimerPlan.minutesUntilBedtime(
-                    LocalDateTime.now(),
-                    preferences.appPreferences.interfacePreferences.bedtimeMinutes,
-                )
-            } else {
-                null
-            }
-
         private suspend fun stopForSleepTimer() {
             stoppingForSleepTimer = true
             if (this@PlaybackViewModel::player.isInitialized) {

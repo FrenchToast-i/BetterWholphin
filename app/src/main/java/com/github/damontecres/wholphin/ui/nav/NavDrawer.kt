@@ -1,7 +1,6 @@
 package com.github.damontecres.wholphin.ui.nav
 
 import android.content.Context
-import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.VisibilityThreshold
@@ -34,6 +33,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
@@ -80,8 +80,6 @@ import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.BackdropService
-import com.github.damontecres.wholphin.services.LiveSportsPick
-import com.github.damontecres.wholphin.services.LiveSportsService
 import com.github.damontecres.wholphin.services.MusicService
 import com.github.damontecres.wholphin.services.NavDrawerItemState
 import com.github.damontecres.wholphin.services.NavDrawerService
@@ -98,11 +96,15 @@ import com.github.damontecres.wholphin.ui.setup.UserIconCardImage
 import com.github.damontecres.wholphin.ui.spacedByWithFooter
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlassBackdrop
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.ui.toServerString
 import com.github.damontecres.wholphin.ui.tryRequestFocus
+import com.kashif_e.backdrop.backdrops.layerBackdrop
+import com.kashif_e.backdrop.backdrops.rememberCombinedBackdrop
+import com.kashif_e.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -111,9 +113,6 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
 import org.jellyfin.sdk.model.api.CollectionType
 import timber.log.Timber
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.util.Date
 import java.util.UUID
 import javax.inject.Inject
 
@@ -141,11 +140,6 @@ class NavDrawerViewModel
             item: NavDrawerItem,
         ) {
             when (item) {
-                NavDrawerItem.Nightly -> {
-                    setIndex(index)
-                    navigationManager.navigateToFromDrawer(Destination.Nightly)
-                }
-
                 NavDrawerItem.Favorites -> {
                     setIndex(index)
                     navigationManager.navigateToFromDrawer(
@@ -203,8 +197,7 @@ class NavDrawerViewModel
                     }.map {
                         when (it) {
                             is ServerNavDrawerItem -> it.destination
-                            is NavDrawerItem.Nightly -> Destination.Nightly
-                            is NavDrawerItem.Favorites -> Destination.Favorites
+                                        is NavDrawerItem.Favorites -> Destination.Favorites
                             is NavDrawerItem.Kids -> Destination.Kids
                             is Destination.PbsShowPage -> Destination.Kids
                             is NavDrawerItem.Discover -> Destination.Discover
@@ -262,14 +255,6 @@ sealed interface NavDrawerItem {
     val id: String
 
     fun name(context: Context): String
-
-    /** On air: the library as always-on channels, for the evening nobody wants to choose. */
-    object Nightly : NavDrawerItem {
-        override val id: String
-            get() = "a_on_air"
-
-        override fun name(context: Context): String = context.getString(R.string.on_air)
-    }
 
     object Favorites : NavDrawerItem {
         override val id: String
@@ -409,9 +394,11 @@ fun NavDrawer(
 
     // If the user presses back while on the home page, open the nav drawer, another back press will quit the app.
     // In glass mode the rail is always visible, so back on the home page exits like any root screen.
+    val expressiveShell = LocalMaterialExpressive.current
     BackHandler(
         enabled =
             !liquidGlass &&
+                !expressiveShell &&
                 drawerState.currentValue == DrawerValue.Closed &&
                 destination is Destination.Home,
     ) {
@@ -435,16 +422,32 @@ fun NavDrawer(
     val userImageUrl = remember(user) { viewModel.getUserImage(user) }
 
     BackHandler(
-        enabled = !liquidGlass && moreExpanded && drawerState.currentValue == DrawerValue.Open,
+        enabled = !liquidGlass && !expressiveShell && moreExpanded && drawerState.currentValue == DrawerValue.Open,
     ) {
         viewModel.setShowMore(false)
     }
     // Back out of the drawer itself. Without this the press fell through to the page (popping it
     // from under the open drawer) or, on Home, left the app entirely.
     BackHandler(
-        enabled = !liquidGlass && drawerState.currentValue == DrawerValue.Open && !moreExpanded,
+        enabled = !liquidGlass && !expressiveShell && drawerState.currentValue == DrawerValue.Open && !moreExpanded,
     ) {
         leaveDrawer()
+    }
+
+    if (expressiveShell && !liquidGlass) {
+        ExpressiveShell(
+            destination = destination,
+            preferences = preferences,
+            user = user,
+            server = server,
+            userImageUrl = userImageUrl,
+            serviceState = serviceState,
+            selectedIndex = selectedIndex,
+            onClearBackdrop = onClearBackdrop,
+            viewModel = viewModel,
+            modifier = modifier,
+        )
+        return
     }
 
     if (liquidGlass) {
@@ -463,15 +466,6 @@ fun NavDrawer(
         )
         return
     }
-
-    // The glass bar has the live capsule; the classic drawer gets the same one-press game as a
-    // row of its own, because that is the shell most televisions (including this one) run.
-    val liveSportsViewModel: LiveSportsViewModel = hiltViewModel()
-    val liveSports by liveSportsViewModel.snapshot.collectAsState()
-    val liveGame =
-        remember(liveSports) {
-            LiveSportsPick.spotlight(liveSports.games, LocalDateTime.now())
-        }
 
     val closedDrawerWidth = CollapsedDrawerItemWidth
     val openDrawerWidth = ExpandedDrawerItemWidth
@@ -619,28 +613,6 @@ fun NavDrawer(
                                             Modifier.focusRequester(searchFocusRequester),
                                         ),
                             )
-                        }
-                        liveGame?.let { game ->
-                            item(key = "live_game") {
-                                val interactionSource = remember { MutableInteractionSource() }
-                                val liveNow = game.isLiveAt(LocalDateTime.now())
-                                IconNavItem(
-                                    text =
-                                        stringResource(
-                                            if (liveNow) R.string.live_game_drawer_live else R.string.live_game_drawer_next,
-                                        ),
-                                    subtext = game.title,
-                                    icon = Icons.Default.PlayArrow,
-                                    selected = false,
-                                    drawerOpen = isOpen,
-                                    interactionSource = interactionSource,
-                                    onClick = {
-                                        viewModel.navigationManager.navigateTo(
-                                            Destination.Playback(game.channelId, 0L),
-                                        )
-                                    },
-                                )
-                            }
                         }
                         item {
                             val interactionSource = remember { MutableInteractionSource() }
@@ -1041,29 +1013,6 @@ private fun GlassTopBarScaffold(
     // Every non-destination control on the bar can be switched off, the same way a library can be
     // unpinned from the drawer.
     val topBar = preferences.appPreferences.interfacePreferences.topBarPreferences
-    val surpriseViewModel: SurpriseViewModel = hiltViewModel()
-    // The live game capsule lives with the shell, not with a page: the point of it is that the
-    // viewer can start the game from wherever they are.
-    val liveSportsViewModel: LiveSportsViewModel = hiltViewModel()
-    val liveSports by liveSportsViewModel.snapshot.collectAsState()
-    val barContext = LocalContext.current
-    val liveGame =
-        remember(liveSports) {
-            LiveSportsPick.spotlight(liveSports.games, LocalDateTime.now())
-        }
-    val liveGameIsLive = liveGame?.isLiveAt(LocalDateTime.now()) == true
-    val liveGameLabel =
-        liveGame?.let { game ->
-            if (liveGameIsLive) {
-                game.title
-            } else {
-                val time =
-                    DateFormat
-                        .getTimeFormat(barContext)
-                        .format(Date.from(game.start.atZone(ZoneId.systemDefault()).toInstant()))
-                barContext.getString(R.string.live_game_bar_starts, "$time · ${game.title}")
-            }
-        }
     // Live TV is a listing page: it gets the bar, not a band of empty artwork above the schedule.
     // The bar keeps every control but shrinks to 38dp, and the page starts immediately under it.
     val liveTvGuide =
@@ -1077,6 +1026,19 @@ private fun GlassTopBarScaffold(
     // the page itself (Home resumes its last row, a library its grid), so this is only the
     // explicit "put me back in this page" request.
     val contentFocusRequester = remember(destination) { FocusRequester() }
+    // ArchiveTune's nav bar records the whole screen content under it into a layer and floats the
+    // bar above as a sibling, so the capsules blur and bend the cards, text and art scrolling
+    // behind them rather than only the flat colour wash. The page is recorded here; the bar stays
+    // outside the recorded node, so no glass surface samples itself. The art layer is combined
+    // underneath so transparent parts of the page still show the artwork.
+    val artBackdrop = LocalLiquidGlassBackdrop.current
+    val pageBackdrop = rememberLayerBackdrop()
+    val barBackdrop =
+        if (artBackdrop != null) {
+            rememberCombinedBackdrop(artBackdrop, pageBackdrop)
+        } else {
+            pageBackdrop
+        }
     Box(
         modifier =
             modifier
@@ -1090,6 +1052,7 @@ private fun GlassTopBarScaffold(
             modifier =
                 Modifier
                     .fillMaxSize()
+                    .layerBackdrop(pageBackdrop)
                     .focusRequester(contentFocusRequester)
                     .padding(
                         start = if (fullBleed) 0.dp else GlassTokens.screenInset,
@@ -1106,84 +1069,76 @@ private fun GlassTopBarScaffold(
                             },
                     ),
         )
-        GlassTopBar(
-            items = serviceState.items,
-            moreItems = serviceState.moreItems,
-            // Settings is a full-screen page reached from the gear rather than from a library
-            // pill, so the destination capsule goes quiet and the gear carries the selection.
-            selectedIndex = if (destination is Destination.Settings) NO_INDEX else selectedIndex,
-            settingsSelected = destination is Destination.Settings,
-            moreExpanded = moreExpanded,
-            nowPlayingEnabled = serviceState.nowPlayingEnabled,
-            nowPlayingTitle = serviceState.nowPlayingTitle,
-            user = user,
-            userImageUrl = userImageUrl,
-            // The clock never yields to the library pills: on a full bar it shrinks to a watch
-            // face disc instead (see GlassTopBar), because a television without a clock is a
-            // worse trade than a smaller readout.
-            showClock = preferences.appPreferences.interfacePreferences.showClock,
-            showHome = !topBar.hideHome,
-            showNowPlaying = !topBar.hideNowPlaying,
-            showSettings = !topBar.hideSettings,
-            showProfile = !topBar.hideProfile,
-            showSearch =
-                !topBar.hideSearch &&
-                    destination !is Destination.Search &&
-                    destination !is Destination.Settings,
-            showPlaySomething = !topBar.hideShuffle,
-            // The mini bar over the guide has no room for a fifth capsule, and the guide is
-            // already the place the viewer picks a channel from.
-            liveGameLabel = liveGameLabel.takeUnless { liveTvGuide },
-            liveGameLive = liveGameIsLive,
-            onLiveGameClick = {
-                liveGame?.let { game ->
+        CompositionLocalProvider(LocalLiquidGlassBackdrop provides barBackdrop) {
+            GlassTopBar(
+                items = serviceState.items,
+                moreItems = serviceState.moreItems,
+                // Settings is a full-screen page reached from the gear rather than from a library
+                // pill, so the destination capsule goes quiet and the gear carries the selection.
+                selectedIndex = if (destination is Destination.Settings) NO_INDEX else selectedIndex,
+                settingsSelected = destination is Destination.Settings,
+                moreExpanded = moreExpanded,
+                nowPlayingEnabled = serviceState.nowPlayingEnabled,
+                nowPlayingTitle = serviceState.nowPlayingTitle,
+                user = user,
+                userImageUrl = userImageUrl,
+                // The clock never yields to the library pills: on a full bar it shrinks to a watch
+                // face disc instead (see GlassTopBar), because a television without a clock is a
+                // worse trade than a smaller readout.
+                showClock = preferences.appPreferences.interfacePreferences.showClock,
+                showHome = !topBar.hideHome,
+                showNowPlaying = !topBar.hideNowPlaying,
+                showSettings = !topBar.hideSettings,
+                showProfile = !topBar.hideProfile,
+                showSearch =
+                    !topBar.hideSearch &&
+                        destination !is Destination.Search &&
+                        destination !is Destination.Settings,
+                onProfileClick = {
+                    viewModel.navigateToSetup(SetupDestination.UserList(server))
+                },
+                onNowPlayingClick = {
+                    viewModel.setIndex(NOW_PLAYING_INDEX)
+                    viewModel.navigationManager.navigateTo(Destination.NowPlaying)
+                },
+                onHomeClick = {
+                    viewModel.setIndex(HOME_INDEX)
+                    if (destination is Destination.Home) {
+                        viewModel.navigationManager.reloadHome()
+                        onClearBackdrop.invoke()
+                    } else {
+                        viewModel.navigationManager.goToHome()
+                    }
+                },
+                onSelect = viewModel::onClickDrawerItem,
+                onMoreClick = {
+                    viewModel.onClickDrawerItem(serviceState.items.size, NavDrawerItem.More)
+                },
+                onSettingsClick = {
                     viewModel.navigationManager.navigateTo(
-                        Destination.Playback(game.channelId, 0L),
+                        Destination.Settings(PreferenceScreenOption.BASIC),
                     )
-                }
-            },
-            onProfileClick = {
-                viewModel.navigateToSetup(SetupDestination.UserList(server))
-            },
-            onNowPlayingClick = {
-                viewModel.setIndex(NOW_PLAYING_INDEX)
-                viewModel.navigationManager.navigateTo(Destination.NowPlaying)
-            },
-            onHomeClick = {
-                viewModel.setIndex(HOME_INDEX)
-                if (destination is Destination.Home) {
-                    viewModel.navigationManager.reloadHome()
-                    onClearBackdrop.invoke()
-                } else {
-                    viewModel.navigationManager.goToHome()
-                }
-            },
-            onSelect = viewModel::onClickDrawerItem,
-            onMoreClick = {
-                viewModel.onClickDrawerItem(serviceState.items.size, NavDrawerItem.More)
-            },
-            onSettingsClick = {
-                viewModel.navigationManager.navigateTo(
-                    Destination.Settings(PreferenceScreenOption.BASIC),
-                )
-            },
-            onSearchClick = {
-                viewModel.setIndex(SEARCH_INDEX)
-                viewModel.navigationManager.navigateToFromDrawer(Destination.Search())
-            },
-            onPlaySomethingClick = surpriseViewModel::playSomething,
-            // A page with nothing to name focus on (Settings, the empty states) leaves focus where
-            // it is; the alternative was reloading the page under the viewer's feet.
-            onCurrentClick = { contentFocusRequester.tryRequestFocus("current page") },
-            miniBar = liveTvGuide,
-            modifier =
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(
-                        horizontal = GlassTokens.screenInset,
-                        vertical = if (liveTvGuide) 8.dp else GlassTokens.barTopInset,
-                    ),
-        )
+                },
+                onSearchClick = {
+                    viewModel.setIndex(SEARCH_INDEX)
+                    viewModel.navigationManager.navigateToFromDrawer(Destination.Search())
+                },
+                // A page with nothing to name focus on (Settings, the empty states) leaves focus where
+                // it is; the alternative was reloading the page under the viewer's feet.
+                onCurrentClick = { contentFocusRequester.tryRequestFocus("current page") },
+                // Down from any bar stop enters the page: the geometric search below the capsules
+                // came back empty, which left the page unreachable from the bar.
+                onDownFromBar = { contentFocusRequester.tryRequestFocus("bar down") },
+                miniBar = liveTvGuide,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(
+                            horizontal = GlassTokens.screenInset,
+                            vertical = if (liveTvGuide) 8.dp else GlassTokens.barTopInset,
+                        ),
+            )
+        }
     }
 }
 
@@ -1197,11 +1152,6 @@ internal fun rememberNavDrawerItemIcon(library: NavDrawerItem): Pair<Int, Boolea
     val icon =
         remember(library) {
             when (library) {
-                // On air: the library as always-on channels.
-                NavDrawerItem.Nightly -> {
-                    R.string.fa_tv
-                }
-
                 NavDrawerItem.Favorites -> {
                     R.string.fa_heart
                 }

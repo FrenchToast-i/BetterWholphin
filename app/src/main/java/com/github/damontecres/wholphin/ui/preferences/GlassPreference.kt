@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.preferences
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -24,6 +25,7 @@ import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.glassInteractive
 
 /**
  * The rows of a settings group, drawn as one iOS-style inset card.
@@ -66,20 +68,22 @@ fun Modifier.glassPreferenceRow(
             }
     }
     if (LocalMaterialExpressive.current) {
-        // Expressive settings groups are inset tonal cards: one rounded silhouette per group,
-        // with a quiet hairline divider between rows inside it.
-        val radius = ExpressiveTokens.cardRadius
+        // Expressive settings groups are one tonal container per group with segmented row
+        // corners: the first row rounds inward at the bottom, middle rows are 8dp, the last
+        // rounds in at the top. A single-row group is 20dp all round.
+        val top = if (first) ExpressiveTokens.cardRadius else ExpressiveTokens.smallRadius
+        val bottom = if (last) ExpressiveTokens.cardRadius else ExpressiveTokens.smallRadius
         val shape =
             RoundedCornerShape(
-                topStart = if (first) radius else 0.dp,
-                topEnd = if (first) radius else 0.dp,
-                bottomStart = if (last) radius else 0.dp,
-                bottomEnd = if (last) radius else 0.dp,
+                topStart = top,
+                topEnd = top,
+                bottomStart = bottom,
+                bottomEnd = bottom,
             )
-        val dividerColor = MaterialTheme.colorScheme.border
+        val dividerColor = MaterialTheme.colorScheme.borderVariant.copy(alpha = 0.55f)
         return this
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp))
+            .background(MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp))
             .drawWithContent {
                 drawContent()
                 if (!last) {
@@ -213,6 +217,24 @@ fun glassListItemGlow() =
 @ReadOnlyComposable
 fun glassListItemTonalElevation(): Dp =
     if (LocalLiquidGlass.current) 0.dp else ListItemDefaults.TonalElevation
+
+/**
+ * Focus glass motion for a settings row.
+ *
+ * Rows keep their size inside the grouped card, so the scale stays at 1.0 and [glassInteractive]
+ * only adds the press spring and inner shade; focus itself is the row's own light fill.
+ */
+@Composable
+fun Modifier.glassPreferenceInteractive(interactionSource: MutableInteractionSource): Modifier {
+    if (!LocalLiquidGlass.current) return this
+    return glassInteractive(
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(GlassTokens.rowRadius),
+        focusScale = 1f,
+        pressScale = 0.985f,
+        raiseOnFocus = false,
+    )
+}
 
 /**
  * The right-hand affordance that says "this row opens something", as on iOS.

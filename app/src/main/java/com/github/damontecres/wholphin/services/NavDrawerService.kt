@@ -216,10 +216,6 @@ class NavDrawerService
             val hasKidsLibrary = allLibraries.any { isKidsLibraryName(it.name) }
             val builtins =
                 buildList {
-                    // On air leads the list: it is the one press that puts something on, and
-                    // sitting it beside the libraries keeps it one press from every destination
-                    // without spending a second control on the bar.
-                    add(NavDrawerItem.Nightly)
                     add(NavDrawerItem.Favorites)
                     if (!hasKidsLibrary) add(NavDrawerItem.Kids)
                     if (discoverActive) add(NavDrawerItem.Discover)

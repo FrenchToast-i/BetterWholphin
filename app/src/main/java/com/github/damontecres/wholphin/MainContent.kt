@@ -39,6 +39,7 @@ import com.github.damontecres.wholphin.ui.components.LoadingGlyph
 import com.github.damontecres.wholphin.ui.nav.ApplicationContent
 import com.github.damontecres.wholphin.ui.nav.LocalUserPreferences
 import com.github.damontecres.wholphin.ui.theme.LocalGlassBackdrop
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlassBackdrop
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinAmbientBackground
@@ -84,6 +85,7 @@ fun MainContent(
             LocalLiquidGlass provides liquidGlass,
             LocalMaterialExpressive provides expressive,
             LocalGlassBackdrop provides setupBackdrop,
+            LocalLiquidGlassBackdrop provides setupBackdrop,
         ) {
             Box(Modifier.fillMaxSize()) {
                 Box(

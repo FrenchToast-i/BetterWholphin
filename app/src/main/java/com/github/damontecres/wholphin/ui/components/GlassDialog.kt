@@ -21,6 +21,7 @@ import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.glassEnter
 import com.github.damontecres.wholphin.ui.theme.glassSurface
 
 /** Corner radius of one row's focus fill. Small enough to read as a row, round enough for glass. */
@@ -133,7 +134,7 @@ fun Modifier.glassDialogSurface(
                 shape = shape,
             )
     }
-    return glassSurface(
+    return glassEnter(fromScale = 0.94f).glassSurface(
         shape = shape,
         // A dialog lives in its own window, so it cannot sample the shell's layer backdrop:
         // asking for it returns an empty image and the pane draws as a pale wash. Skipping the

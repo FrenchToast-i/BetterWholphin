@@ -29,15 +29,14 @@ data class ForYouResult(
  *
  * Discovery elsewhere in the app looks outward: TMDB recommends films and shows the server does
  * not own, which is useful for building a wishlist but always ends in a request or a search. This
- * row looks inward. Every card is a title the viewer can start tonight, chosen from what they have
+ * row looks inward. Every card is a title the viewer can start now, chosen from what they have
  * been watching — the missing half of the recommendation loop, and the reason the home page can
  * open with an answer instead of a list of folders.
  *
  * Two signals are merged:
  * - Jellyfin's similar titles for the last couple of things watched. Metadata neighbours are
  *   specific: "more like Severance", not "more science fiction".
- * - The genres the viewer returns to, from the same [TasteProfileService] that feeds the bar's
- *   Play something button, so the two surfaces agree about taste.
+ * - The genres the viewer returns to, weighted by recency through [TasteProfileService].
  *
  * The row is allowed to be absent. A new viewer, a library without genres, a server that is slow:
  * the home page stays exactly as it was rather than showing a heading with nothing under it.

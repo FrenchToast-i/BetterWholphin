@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.services
 
 import com.github.damontecres.wholphin.data.ServerRepository
+import com.github.damontecres.wholphin.ui.theme.UiLook
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -118,6 +119,23 @@ class AccountPreferencesService
                     materialExpressive = enabled,
                     liquidGlass = if (enabled) false else it.liquidGlass,
                 )
+            }
+        }
+
+        /**
+         * Set the single three-way look for this profile.
+         *
+         * Stored in the existing exclusive boolean pair so older installs and the device
+         * fallback keep working unchanged: Classic is both off, Expressive is expressive on with
+         * glass off, Glass is glass on with expressive off.
+         */
+        suspend fun setLook(look: UiLook) {
+            updateCurrent {
+                when (look) {
+                    UiLook.Classic -> it.copy(liquidGlass = false, materialExpressive = false)
+                    UiLook.Expressive -> it.copy(liquidGlass = false, materialExpressive = true)
+                    UiLook.Glass -> it.copy(liquidGlass = true, materialExpressive = false)
+                }
             }
         }
 

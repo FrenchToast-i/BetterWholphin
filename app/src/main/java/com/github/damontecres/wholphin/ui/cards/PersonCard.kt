@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +42,8 @@ import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.enableMarquee
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
@@ -99,6 +102,7 @@ fun PersonCard(
     }
 
     val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp), // Fixed base spacing
         modifier = modifier,
@@ -113,26 +117,26 @@ fun PersonCard(
                             pressedScale = ExpressiveTokens.pressScale,
                         )
                     } else {
-                        Modifier
+                        Modifier.glassCardMotion(interactionSource)
                     },
                 ),
             onClick = onClick,
             onLongClick = onLongClick,
             interactionSource = interactionSource,
             scale =
-                if (expressive) {
+                if (expressive || glass) {
                     CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
                 } else {
                     CardDefaults.scale()
                 },
             shape =
-                if (expressive) {
+                if (expressive || glass) {
                     glassCardShape()
                 } else {
                     CardDefaults.shape(CircleShape)
                 },
             border =
-                if (expressive) {
+                if (expressive || glass) {
                     glassCardBorder()
                 } else {
                     CardDefaults.border(
@@ -147,7 +151,7 @@ fun PersonCard(
                             ),
                     )
                 },
-            glow = if (expressive) glassCardGlow() else CardDefaults.glow(),
+            glow = if (expressive || glass) glassCardGlow() else CardDefaults.glow(),
             colors =
                 CardDefaults.colors(
                     containerColor = Color.Transparent,
@@ -190,7 +194,15 @@ fun PersonCard(
                     Modifier
                         .fillMaxWidth()
                         .aspectRatio(AspectRatios.SQUARE)
-                        .clip(if (expressive) ExpressiveTokens.cardShape else CircleShape),
+                        .clip(
+                            when {
+                                expressive -> ExpressiveTokens.cardShape
+                                // A glass card is the 16dp rounded square; a circular portrait inside
+                                // it left transparent corners under the focused rim.
+                                glass -> RoundedCornerShape(GlassTokens.cardRadius)
+                                else -> CircleShape
+                            },
+                        ),
             )
         }
         SlidingCardText(focused) {

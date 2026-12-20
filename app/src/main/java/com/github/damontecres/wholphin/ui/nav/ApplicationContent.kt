@@ -1,5 +1,15 @@
 package com.github.damontecres.wholphin.ui.nav
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -18,7 +28,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.ui.defaultPopTransitionSpec
+import androidx.navigation3.ui.defaultTransitionSpec
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.rememberDrawerState
 import com.github.damontecres.wholphin.data.model.JellyfinServer
@@ -32,7 +45,12 @@ import com.github.damontecres.wholphin.ui.theme.GlassBackdropWash
 import com.github.damontecres.wholphin.ui.theme.LocalBackdropLight
 import com.github.damontecres.wholphin.ui.theme.LocalBackdropLuminance
 import com.github.damontecres.wholphin.ui.theme.LocalGlassBackdrop
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlassBackdrop
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.GlassSprings
+import com.github.damontecres.wholphin.ui.theme.GlassTiming
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.kashif_e.backdrop.backdrops.layerBackdrop
 import com.kashif_e.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -95,6 +113,7 @@ fun ApplicationContent(
             ?: error("ApplicationContent requires LocalUserPreferences to be provided")
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val liquidGlass = preferences.liquidGlass
+    val reduceMotion = LocalReduceMotion.current
     // A single captured layer that every glass surface samples from
     val glassBackdrop = if (liquidGlass) rememberLayerBackdrop() else null
     // The palette drives both the wash over the artwork and how much smoke a copy pane needs:
@@ -142,12 +161,31 @@ fun ApplicationContent(
         CompositionLocalProvider(
             LocalLiquidGlass provides liquidGlass,
             LocalGlassBackdrop provides glassBackdrop,
+            LocalLiquidGlassBackdrop provides glassBackdrop,
             LocalBackdropLight provides backdrop.isPale,
             LocalBackdropLuminance provides backdrop.luminance,
         ) {
             NavDisplay(
                 backStack = navigationManager.backStack,
                 onBack = { navigationManager.goBack() },
+                // Glass replaces the system crossfade with a short fade, a slight forward glide and
+                // a 1.5% settle on the glass springs (the fade-and-scale container pattern from
+                // skydoves/compose-animations, Apache-2.0). Classic and Expressive keep the stock
+                // transition; reduced motion cuts instantly in both modes.
+                transitionSpec = {
+                    when {
+                        !liquidGlass -> defaultTransitionSpec<Destination>().invoke(this)
+                        reduceMotion -> EnterTransition.None togetherWith ExitTransition.None
+                        else -> glassSceneTransform(forward = true)
+                    }
+                },
+                popTransitionSpec = {
+                    when {
+                        !liquidGlass -> defaultPopTransitionSpec<Destination>().invoke(this)
+                        reduceMotion -> EnterTransition.None togetherWith ExitTransition.None
+                        else -> glassSceneTransform(forward = false)
+                    }
+                },
                 entryDecorators =
                     listOf(
                         rememberSaveableStateHolderNavEntryDecorator(),
@@ -162,10 +200,20 @@ fun ApplicationContent(
                         // the shell it was built with, and switching Liquid Glass on leaves that
                         // page without a bar until the user navigates away.
                         val glass = LocalLiquidGlass.current
-                        // Settings is full screen in the classic UI, but in glass mode it keeps the
-                        // rail so navigation stays one press away from every page.
+                        val expressive = LocalMaterialExpressive.current
+                        // Settings is full screen in the classic UI, but glass and Expressive keep
+                        // their shell so navigation stays one press away from every page.
+                        // Expressive also keeps the Spine on the settings subpages Settings links to.
                         val keepRail =
-                            glass && key is Destination.Settings
+                            (glass && key is Destination.Settings) ||
+                                (
+                                    expressive &&
+                                        (
+                                            key is Destination.Settings ||
+                                                key is Destination.SubtitleSettings ||
+                                                key is Destination.UserAppPreferences
+                                        )
+                                )
                         // Read through the local so a switch applies without a restart, and so
                         // a page built before the drawer service saw living room mode is still
                         // sent home. Discover is the door the switch removes.
@@ -199,6 +247,29 @@ fun ApplicationContent(
             )
         }
     }
+}
+
+/**
+ * The glass page-change transform: the entering page fades in over a short tween while gliding a
+ * small fraction of the screen from the side and settling up from 98.5% on an under-damped spring;
+ * the old page fades out quickly. The glide is tiny on purpose — a television should change pages
+ * with a lift, not a carousel slide.
+ */
+private fun AnimatedContentTransitionScope<Scene<Destination>>.glassSceneTransform(forward: Boolean): ContentTransform {
+    val direction = if (forward) 1 else -1
+    return (
+        fadeIn(
+            animationSpec =
+                tween(
+                    durationMillis = GlassTiming.SceneFadeIn,
+                    delayMillis = GlassTiming.SceneFadeInDelay,
+                ),
+        ) +
+            slideInHorizontally(animationSpec = GlassSprings.Glide) { width ->
+                direction * (width / 26)
+            } +
+            scaleIn(animationSpec = GlassSprings.Settle, initialScale = 0.985f)
+        ) togetherWith fadeOut(animationSpec = tween(durationMillis = GlassTiming.SceneFadeOut))
 }
 
 /** Unset palette entries simply contribute nothing to the wash. */

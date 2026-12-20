@@ -35,6 +35,8 @@ import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.Studio
 import com.github.damontecres.wholphin.ui.setup.rememberIdColor
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
@@ -70,6 +72,7 @@ fun StudioCard(
     val background = rememberIdColor(studioId).copy(alpha = .4f)
     var error by remember { mutableStateOf(false) }
     val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     Card(
         modifier =
             modifier.then(
@@ -80,17 +83,17 @@ fun StudioCard(
                         pressedScale = ExpressiveTokens.pressScale,
                     )
                 } else {
-                    Modifier
+                    Modifier.glassCardMotion(interactionSource)
                 },
             ),
         onClick = onClick,
         onLongClick = onLongClick,
         interactionSource = interactionSource,
-        shape = if (expressive) glassCardShape() else CardDefaults.shape(),
-        border = if (expressive) glassCardBorder() else CardDefaults.border(),
-        glow = if (expressive) glassCardGlow() else CardDefaults.glow(),
+        shape = if (expressive || glass) glassCardShape() else CardDefaults.shape(),
+        border = if (expressive || glass) glassCardBorder() else CardDefaults.border(),
+        glow = if (expressive || glass) glassCardGlow() else CardDefaults.glow(),
         scale =
-            if (expressive) {
+            if (expressive || glass) {
                 CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
             } else {
                 CardDefaults.scale()
@@ -106,7 +109,14 @@ fun StudioCard(
                 Modifier
                     .aspectRatio(AspectRatios.WIDE)
                     .fillMaxSize()
-                    .clip(if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(8.dp)),
+                    .clip(
+                        when {
+                            expressive -> ExpressiveTokens.cardShape
+                            // Match the card's own 16dp corner so the clip never leaves slivers.
+                            glass -> RoundedCornerShape(GlassTokens.cardRadius)
+                            else -> RoundedCornerShape(8.dp)
+                        },
+                    ),
         ) {
             if (imageUrl != null && !error) {
                 AsyncImage(

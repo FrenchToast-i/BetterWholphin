@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.remember
@@ -39,9 +38,11 @@ import androidx.tv.material3.ProvideTextStyle
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.theme.glassInteractive
 
 /**
  * This is a re-implementation of [androidx.tv.material3.Button] with altered sizing, padding, colors, etc
@@ -58,7 +59,10 @@ fun Button(
     glow: ClickableSurfaceGlow = ClickableSurfaceDefaults.glow(),
     shape: ClickableSurfaceShape =
         ClickableSurfaceDefaults.shape(
-            shape = CircleShape,
+            // Glass uses the bar's rounded-square silhouette: 50dp discs become rounded
+            // squares matching the bar and search field, 32dp icon buttons still clamp to a
+            // circle because 16dp is their half height.
+            shape = if (LocalLiquidGlass.current) GlassTokens.barShape else CircleShape,
         ),
     colors: ClickableSurfaceColors =
         ClickableSurfaceDefaults.colors(
@@ -140,18 +144,27 @@ fun Button(
             modifier
                 .semantics { role = Role.Button }
                 .then(
-                    if (expressive) {
-                        // TV Material's own focus scale is a tween; Material 3 Expressive motion is
-                        // spring physics, so the button disables the built-in scale and applies
-                        // the expressive spring on the same interaction source.
-                        Modifier.expressiveScale(
-                            interactionSource = source,
-                            enabled = enabled,
-                            focusedScale = ExpressiveTokens.buttonFocusScale,
-                            pressedScale = ExpressiveTokens.pressScale,
-                        )
-                    } else {
-                        Modifier
+                    when {
+                        expressive ->
+                            // TV Material's own focus scale is a tween; Material 3 Expressive motion is
+                            // spring physics, so the button disables the built-in scale and applies
+                            // the expressive spring on the same interaction source.
+                            Modifier.expressiveScale(
+                                interactionSource = source,
+                                enabled = enabled,
+                                focusedScale = ExpressiveTokens.buttonFocusScale,
+                                pressedScale = ExpressiveTokens.pressScale,
+                            )
+                        glassChrome ->
+                            // Liquid glass: spring jelly and the press inner shade, ported from
+                            // Kyant's DampedDragAnimation. No painted focus glint or press sheen.
+                            Modifier.glassInteractive(
+                                interactionSource = source,
+                                shape = GlassTokens.barShape,
+                                focusScale = if (glassProminent) 1.06f else 1.08f,
+                                pressScale = 0.94f,
+                            )
+                        else -> Modifier
                     },
                 ),
         onClick = onClick,
@@ -162,11 +175,11 @@ fun Button(
         scale =
             when {
                 expressive -> ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
-                glassChrome -> ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
+                glassChrome -> ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
                 else -> scale
             },
         glow = if (glassChrome) glassButtonGlow() else glow,
-        shape = if (glassProminent) ClickableSurfaceDefaults.shape(RoundedCornerShape(percent = 50)) else shape,
+        shape = if (glassProminent) ClickableSurfaceDefaults.shape(GlassTokens.barShape) else shape,
         colors =
             when {
                 glassProminent -> prominentGlassButtonColors()

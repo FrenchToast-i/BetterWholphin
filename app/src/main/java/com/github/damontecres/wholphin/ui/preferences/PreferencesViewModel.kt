@@ -16,7 +16,9 @@ import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.preferences.ContrastLevel
 import com.github.damontecres.wholphin.preferences.resetSubtitles
+import com.github.damontecres.wholphin.preferences.updateInterfacePreferences
 import com.github.damontecres.wholphin.preferences.updateSubtitlePreferences
 import com.github.damontecres.wholphin.services.AccountPreferences
 import com.github.damontecres.wholphin.services.AccountPreferencesService
@@ -30,6 +32,8 @@ import com.github.damontecres.wholphin.services.StreamServerService
 import com.github.damontecres.wholphin.services.UpdateChecker
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.setup.ServerVersionSupported
+import com.github.damontecres.wholphin.ui.theme.ExpressiveContrast
+import com.github.damontecres.wholphin.ui.theme.UiLook
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.LoadingState
@@ -156,6 +160,27 @@ class PreferencesViewModel
          */
         fun setMaterialExpressive(enabled: Boolean) {
             viewModelScope.launchIO { accountPreferencesService.setMaterialExpressive(enabled) }
+        }
+
+        /** One three-way Look choice replaces the two exclusive switches. */
+        fun setLook(look: UiLook) {
+            viewModelScope.launchIO { accountPreferencesService.setLook(look) }
+        }
+
+        /** Contrast is device-wide, like the theme palette. */
+        fun setContrast(level: ExpressiveContrast) {
+            viewModelScope.launchIO {
+                preferenceDataStore.updateData { prefs ->
+                    prefs.updateInterfacePreferences {
+                        contrast =
+                            when (level) {
+                                ExpressiveContrast.Standard -> ContrastLevel.CONTRAST_STANDARD
+                                ExpressiveContrast.Medium -> ContrastLevel.CONTRAST_MEDIUM
+                                ExpressiveContrast.High -> ContrastLevel.CONTRAST_HIGH
+                            }
+                    }
+                }
+            }
         }
 
         /** The TMDB key follows the same rule; discovery is per profile. */

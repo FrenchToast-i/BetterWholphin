@@ -11,6 +11,7 @@ import com.github.damontecres.wholphin.data.model.ServerUserConfig
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.DatePlayedService
+import com.github.damontecres.wholphin.services.ExtractedColors
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
 import com.github.damontecres.wholphin.services.HomeDataService
 import com.github.damontecres.wholphin.services.HomePageResolvedSettings
@@ -319,6 +320,15 @@ class HomeViewModel
                 backdropService.submit(item)
             }
         }
+
+        /**
+         * Palette for the Home screen's ambient light.
+         *
+         * Shares the backdrop service's LRU cache, so cards already visited by focus do not
+         * decode their artwork again.
+         */
+        suspend fun extractColorsFromBackdrop(imageUrl: String?): ExtractedColors? =
+            backdropService.extractColorsFromBackdrop(imageUrl)
 
         fun deleteItem(
             position: RowColumn,

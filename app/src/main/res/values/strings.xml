@@ -114,7 +114,6 @@
     <string name="sleep_timer">Sleep timer</string>
     <string name="sleep_timer_off">Off</string>
     <string name="sleep_timer_in">In %1$s</string>
-    <string name="sleep_timer_at_bedtime">At bedtime · %1$s</string>
     <string name="sleep_timer_remaining">Sleep in %1$s</string>
     <string name="sleep_timer_ended">Sleep timer ended — playback stopped</string>
     <string name="playlist">Playlist</string>
@@ -177,9 +176,6 @@
     <string name="show_next_up_when">Show next up</string>
     <string name="show">Show</string>
     <string name="shuffle">Shuffle</string>
-    <string name="play_something">Play something</string>
-    <string name="play_something_empty">Nothing to play yet</string>
-    <string name="play_something_failed">Could not reach the server</string>
     <string name="skip">Skip</string>
     <string name="sort_by_date_added">Date Added</string>
     <string name="sort_by_date_episode_added">Date Episode Added</string>
@@ -236,7 +232,6 @@
     <string name="top_bar_search">Show Search</string>
     <string name="top_bar_settings">Show Settings</string>
     <string name="top_bar_profile">Show Profile</string>
-    <string name="top_bar_play_something">Show Play Something</string>
     <string name="aired_episode_order">Aired Episode Order</string>
     <string name="create_playlist">Create new playlist</string>
     <string name="add_to_playlist">Add to playlist</string>
@@ -1235,11 +1230,6 @@
     <string name="home_live_count">%1$d on now</string>
     <string name="home_keep_going">Keep going</string>
 
-    <!-- Finish line: whether a title ends before bedtime -->
-    <string name="finish_line_fits">Ends at %1$s · before bed</string>
-    <string name="finish_line_tight">Ends at %1$s · right at bedtime</string>
-    <string name="finish_line_over_minutes">%1$dm over · until %2$s</string>
-
     <!-- Christmas: the season's shelf and greetings -->
     <string name="holiday_shelf_title">Happy holidays</string>
     <string name="holiday_shelf_subtitle">Christmas films from your library</string>
@@ -1252,6 +1242,20 @@
     <string name="home_new">New</string>
     <string name="home_new_subtitle">Fresh in your library.</string>
     <string name="home_start_something">Start something</string>
+    <string name="home_new_in_library">New in your library</string>
+    <string name="home_up_next">Up next</string>
+    <string name="home_live_sport">Live sport</string>
+    <string name="home_live_tv">Live on TV</string>
+    <string name="home_see_all">See all</string>
+    <string name="home_watched_percent">%1$d%% watched</string>
+    <string name="home_marquee_stage">Stage</string>
+    <string name="home_marquee_hint">▲▼ Section · ◀▶ Browse</string>
+    <string name="home_from_library">From your library</string>
+    <string name="home_hint_watch">Watch</string>
+    <string name="home_hint_open_shelf">Open shelf</string>
+    <string name="home_key_ok">OK</string>
+    <string name="home_live_at">at</string>
+    <string name="home_search_library">Search your library</string>
     <string name="home_empty_title">Nothing to watch yet</string>
     <string name="home_empty_body">Add media to Jellyfin or refresh your libraries.</string>
     <string name="your_library">Your library</string>
@@ -1259,69 +1263,6 @@
     <string name="for_you_reason_genre">Because you watch %1$s</string>
     <string name="for_you_reason_genres">Because you watch %1$s and %2$s</string>
     <string name="for_you_reason_history">From your watch history</string>
-
-    <!-- The evening: bedtime and the screensaver -->
-    <string name="evening">Evening</string>
-    <string name="bedtime">Bedtime</string>
-    <string name="bedtime_summary">The time the evening ends, for One more episode and the sleep timer.</string>
-    <string-array name="bedtimes">
-        <item>9:00 PM</item>
-        <item>9:30 PM</item>
-        <item>10:00 PM</item>
-        <item>10:30 PM</item>
-        <item>11:00 PM</item>
-        <item>11:30 PM</item>
-        <item>12:00 AM</item>
-        <item>12:30 AM</item>
-        <item>1:00 AM</item>
-    </string-array>
-    <string name="tonight_until_bedtime">%1$s until bedtime</string>
-    <string name="tonight_late_night">Late night</string>
-    <string name="tonight_not_tonight">Not tonight</string>
-    <string name="tonight_ends_at">Ends at %1$s</string>
-    <string name="tonight_to_spare">%1$s to spare</string>
-    <string name="tonight_plenty_of_time">Plenty of time</string>
-    <string name="tonight_past_bedtime">%1$s past bedtime</string>
-    <string name="tonight_late_window">Finished by %1$s</string>
-    <!-- The card already shows the title and the episode name: the reason line adds the *why*,
-         and repeating the show under its own logo reads like a rendering mistake. -->
-    <string name="tonight_reason_continue">Continue where you left off</string>
-    <string name="tonight_reason_next_episode">The next unwatched episode</string>
-    <string name="tonight_reason_taste">Because you like %1$s</string>
-    <string name="tonight_reason_top_pick">Chosen for tonight</string>
-    <string name="tonight_shelf_fits">Done before bed</string>
-    <string name="tonight_shelf_fits_subtitle">Finished before %1$s</string>
-    <string name="tonight_shelf_fits_late">Short enough for right now</string>
-    <string name="tonight_shelf_finish_line">One episode left</string>
-    <string name="tonight_shelf_finish_line_subtitle">Series you could finish tonight</string>
-    <string name="tonight_shelf_gems">Hidden gems</string>
-    <string name="tonight_shelf_gems_subtitle">Highly rated, still unwatched</string>
-    <string name="tonight_shelf_because">Because you watched %1$s</string>
-    <string name="tonight_shelf_because_subtitle">More like it</string>
-    <string name="tonight_shelf_lane">A different lane</string>
-    <string name="tonight_shelf_lane_subtitle">Great titles outside your usual genres</string>
-    <string name="tonight_shelf_comfort">Comfort rewatch</string>
-    <string name="tonight_shelf_comfort_subtitle">Familiar favourites you have not seen in a while</string>
-    <string name="tonight_empty_title">Nothing to plan yet</string>
-    <string name="tonight_empty_body">Watch something once and this page will start building your evenings around the clock.</string>
-
-    <!-- On air (virtual channels) -->
-    <string name="on_air">On air</string>
-    <string name="on_air_badge">On air</string>
-    <string name="on_air_tune_in">Tune in</string>
-    <string name="on_air_up_next">Up next</string>
-    <string name="on_air_started">%1$d min in</string>
-    <string name="on_air_just_started">Just started</string>
-    <string name="on_air_loading_program">Tuning the channel…</string>
-    <string name="on_air_channel_movies">Movie Night</string>
-    <string name="on_air_channel_binge">Binge</string>
-    <string name="on_air_channel_comfort">Comfort</string>
-    <string name="on_air_channel_animation">Animation</string>
-    <string name="on_air_channel_late">Late Night</string>
-    <string name="on_air_empty_title">Nothing to broadcast yet</string>
-    <string name="on_air_empty_body">Add a few movies or shows to your library and they will start airing here, already in progress.</string>
-    <string name="on_air_error_title">The channels are off the air</string>
-    <string name="on_air_error_body">The library could not be reached. Try tuning in again.</string>
 
     <!-- Watch together (SyncPlay) -->
     <string name="watch_together">Watch together</string>
@@ -1348,8 +1289,6 @@
     <string name="settings_group_interface">Theme, glass, and what the top bar carries.</string>
     <string name="settings_group_playback">Skips, subtitles, and how playback behaves.</string>
     <string name="settings_group_next_up">What starts after an episode ends.</string>
-    <string name="settings_group_tonight">Bedtime and what the television does when it is idle.</string>
-    <string name="settings_group_evening">Bedtime and what the television does when it is idle.</string>
     <string name="settings_group_discovery">Requests and artwork for titles you do not own yet.</string>
     <string name="settings_group_about">Version and updates.</string>
     <string name="settings_group_more">Player, codec and diagnostic settings.</string>
@@ -1424,4 +1363,42 @@
     <string name="christmas_up_next">Up next · Christmas</string>
     <string name="music_lyrics_off">Turn lyrics on in the music options and they will follow the song here.</string>
     <string name="music_lyrics_off_kicker">Lyrics are off</string>
+    <!-- Material 3 Expressive overhaul -->
+    <string name="look">Look</string>
+    <string name="look_summary">How the app is drawn. Saved for this profile.</string>
+    <string name="look_classic">Classic</string>
+    <string name="look_expressive">Expressive</string>
+    <string name="look_glass">Glass</string>
+    <string name="contrast_level">Contrast</string>
+    <string name="contrast_summary">Stronger text and focus contrast across the interface.</string>
+    <string name="contrast_standard">Standard</string>
+    <string name="contrast_medium">Medium</string>
+    <string name="contrast_high">High</string>
+    <string name="settings_watch">Watch</string>
+    <string name="settings_live_tv">Live TV</string>
+    <string name="settings_look_feel">Look &amp; Feel</string>
+    <string name="settings_household">Household</string>
+    <string name="settings_system">System</string>
+    <string name="settings_group_watch">Playback, subtitles and what starts next.</string>
+    <string name="settings_group_live_tv">Guide header, channel order and colours.</string>
+    <string name="settings_group_look_feel">Look, palette, contrast and layout.</string>
+    <string name="settings_group_household">Who is signed in, and how their pages are arranged.</string>
+    <string name="settings_group_system">Version, updates and diagnostics.</string>
+    <string name="spine_libraries">Libraries</string>
+    <string name="switcher_explore">Explore</string>
+    <string name="switcher_requests">Requests</string>
+    <string name="live_hub_sports">Sports</string>
+    <string name="live_hub_on_now">On now</string>
+    <string name="live_hub_guide">Guide</string>
+    <string name="live_hub_channels">Channels</string>
+    <string name="live_hub_dvr">DVR</string>
+    <string name="live_hub_watch_last">Watch last</string>
+    <string name="live_hub_live_count">%1$d live</string>
+    <string name="live_hub_sport_count">%1$d sport</string>
+    <string name="home_my_list">My List</string>
+    <string name="control_room_preview">Look preview</string>
+    <string name="live_hub_title">Live</string>
+    <string name="live_hub_filters">Filters</string>
+    <string name="live_hub_nothing_live">Nothing live now · Next at %1$s</string>
+    <string name="live_hub_nothing_live_plain">Nothing live now</string>
 </resources>

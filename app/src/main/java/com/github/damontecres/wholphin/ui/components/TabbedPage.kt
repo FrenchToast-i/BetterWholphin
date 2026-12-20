@@ -3,10 +3,13 @@ package com.github.damontecres.wholphin.ui.components
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
@@ -26,8 +29,11 @@ import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.RememberedTabService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.launchIO
+import com.github.damontecres.wholphin.ui.theme.GlassSprings
+import com.github.damontecres.wholphin.ui.theme.GlassTiming
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.util.ResStringProvider
@@ -279,18 +285,34 @@ fun <T> KeyedTabbedPage(
                 onClick = updateSelectedTabKey,
             )
         }
-        // transitionSpec is not a composable lambda, so resolve the theme's effects spec here.
+        // transitionSpec is not a composable lambda, so resolve the theme's specs here.
         val tabFadeSpec = expressiveEffectsSpec<Float>()
         val expressiveTabs = LocalMaterialExpressive.current
+        val glassTabs = LocalLiquidGlass.current
+        val reducedTabs = LocalReduceMotion.current
         AnimatedContent(
             targetState = selectedTabKey,
             transitionSpec = {
-                if (expressiveTabs) {
-                    fadeIn(animationSpec = tabFadeSpec)
-                        .togetherWith(fadeOut(animationSpec = tabFadeSpec))
-                } else {
-                    fadeIn(animationSpec = tween(300, delayMillis = 100))
-                        .togetherWith(fadeOut(animationSpec = tween(200)))
+                when {
+                    expressiveTabs ->
+                        fadeIn(animationSpec = tabFadeSpec)
+                            .togetherWith(fadeOut(animationSpec = tabFadeSpec))
+                    // Reduced motion only replaces the glass transition; classic and expressive
+                    // keep their own specs (their tweens already collapse under animator scale 0).
+                    glassTabs && reducedTabs -> EnterTransition.None togetherWith ExitTransition.None
+                    glassTabs ->
+                        // Glass sub-tab change: the new page fades in while settling up from 98.5%
+                        // on the shared settle spring (the fade-plus-scale container pattern of
+                        // skydoves/compose-animations, Apache-2.0), so it lands in the pane instead
+                        // of snapping over the old one. The old page leaves quickly on a tween.
+                        (
+                            fadeIn(animationSpec = tween(durationMillis = GlassTiming.TabFadeIn)) +
+                                scaleIn(animationSpec = GlassSprings.Settle, initialScale = 0.985f)
+                            ) togetherWith
+                            fadeOut(animationSpec = tween(durationMillis = GlassTiming.TabFadeOut))
+                    else ->
+                        fadeIn(animationSpec = tween(300, delayMillis = 100))
+                            .togetherWith(fadeOut(animationSpec = tween(200)))
                 }
             },
         ) { tabKey ->

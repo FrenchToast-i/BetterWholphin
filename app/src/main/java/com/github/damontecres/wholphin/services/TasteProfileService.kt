@@ -14,10 +14,8 @@ import javax.inject.Singleton
 /**
  * What the viewer has been watching lately, in the shape a recommender can use.
  *
- * The app has two surfaces that answer "what should I watch?": the bar's Play something button and
- * the home page's For You row. They must agree, or the same evening produces two different answers
- * from the same app — so the history query and the genre weighting live here, once, and both read
- * this profile. [SurprisePicker] remains the pure maths underneath it.
+ * The home page's For You row reads this profile: the history query and the genre weighting live
+ * here, once, so every recommendation follows what the viewer actually watches.
  *
  * [seeds] are the distinct movies and series in the history, newest first. Episodes are mapped to
  * their series because recommending "the next episode of a show you finished" is a job for the
@@ -59,7 +57,7 @@ class TasteProfileService
                         limit = HISTORY_LIMIT,
                     ).content.items
 
-            val affinity = SurprisePicker.genreAffinity(history.map { it.genres.orEmpty() })
+            val affinity = genreAffinity(history.map { it.genres.orEmpty() })
 
             // The affinity map is lowercase so matching is case-insensitive, but a heading has to
             // read "Science Fiction", not "science fiction".
@@ -108,3 +106,26 @@ class TasteProfileService
             private const val MAX_SEEDS = 3
         }
     }
+
+/**
+ * Genre weights in `0..1`, most recent history counting most.
+ *
+ * The newest watched title is the strongest signal of what the viewer wants next, so the weight
+ * decays linearly with position in [history] rather than counting each watched genre equally —
+ * otherwise a decade of watching one genre would drown out the thing they just finished. Keys are
+ * lowercase so "Science Fiction" and "science fiction" count as one genre.
+ */
+internal fun genreAffinity(history: List<List<String>>): Map<String, Double> {
+    if (history.isEmpty()) return emptyMap()
+    val totals = mutableMapOf<String, Double>()
+    history.forEachIndexed { index, genres ->
+        val recency = (history.size - index).toDouble() / history.size
+        genres.forEach { genre ->
+            val key = genre.lowercase()
+            totals[key] = (totals[key] ?: 0.0) + recency
+        }
+    }
+    val max = totals.values.maxOrNull() ?: return emptyMap()
+    if (max <= 0.0) return emptyMap()
+    return totals.mapValues { it.value / max }
+}

@@ -48,6 +48,7 @@ import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.enableMarquee
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import org.jellyfin.sdk.model.api.ImageType
@@ -106,6 +107,7 @@ fun BannerCard(
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnLongClick by rememberUpdatedState(onLongClick)
     val expressive = LocalMaterialExpressive.current
+    val liquidGlass = LocalLiquidGlass.current
     val source = interactionSource ?: remember { MutableInteractionSource() }
 
     Card(
@@ -113,14 +115,15 @@ fun BannerCard(
             modifier
                 .size(cardHeight * aspectRatio, cardHeight)
                 .then(
-                    if (expressive) {
-                        Modifier.expressiveScale(
-                            interactionSource = source,
-                            focusedScale = ExpressiveTokens.cardFocusScale,
-                            pressedScale = ExpressiveTokens.pressScale,
-                        )
-                    } else {
-                        Modifier
+                    when {
+                        expressive ->
+                            Modifier.expressiveScale(
+                                interactionSource = source,
+                                focusedScale = ExpressiveTokens.cardFocusScale,
+                                pressedScale = ExpressiveTokens.pressScale,
+                            )
+                        liquidGlass -> Modifier.glassCardMotion(source)
+                        else -> Modifier
                     },
                 ),
         onClick = { currentOnClick() },
@@ -130,7 +133,7 @@ fun BannerCard(
         border = glassCardBorder(),
         glow = glassCardGlow(),
         scale =
-            if (expressive) {
+            if (expressive || liquidGlass) {
                 CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
             } else {
                 glassCardScale()
