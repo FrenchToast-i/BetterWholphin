@@ -23,10 +23,11 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Switch
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.components.GlassToggle
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
+import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
 import com.github.damontecres.wholphin.ui.preferences.SwitchColors
 import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
 import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
@@ -37,6 +38,7 @@ import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 
@@ -67,6 +69,8 @@ fun SearchViewOptionsDialog(
         Box(
             modifier =
                 Modifier
+                    .backdropOverlayGuard()
+                    .selectKeyPressGuard()
                     .width(400.dp)
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
                     // The old hand-rolled background was an opaque elevation surface, which on a
@@ -106,7 +110,7 @@ fun SearchViewOptionsDialog(
                             )
                         },
                         trailingContent = {
-                            Switch(
+                            GlassToggle(
                                 checked = combinedResults,
                                 onCheckedChange = onCombinedResultsChange,
                                 colors = SwitchColors(),
@@ -147,7 +151,7 @@ fun SearchViewOptionsDialog(
                             )
                         },
                         trailingContent = {
-                            Switch(
+                            GlassToggle(
                                 checked = voiceSearchButtonVisible,
                                 onCheckedChange = onVoiceSearchButtonVisibleChange,
                                 colors = SwitchColors(),

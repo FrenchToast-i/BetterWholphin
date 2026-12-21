@@ -33,7 +33,6 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Switch
 import androidx.tv.material3.Text
 import androidx.tv.material3.contentColorFor
 import com.github.damontecres.wholphin.R
@@ -44,6 +43,7 @@ import com.github.damontecres.wholphin.ui.cards.AvailableIndicator
 import com.github.damontecres.wholphin.ui.cards.PartiallyAvailableIndicator
 import com.github.damontecres.wholphin.ui.cards.PendingIndicator
 import com.github.damontecres.wholphin.ui.components.BasicDialog
+import com.github.damontecres.wholphin.ui.components.GlassToggle
 import com.github.damontecres.wholphin.ui.components.DialogActionButton
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
@@ -322,7 +322,7 @@ fun SeasonListItem(
         },
         trailingContent = {
             Row {
-                Switch(
+                GlassToggle(
                     checked = checked,
                     onCheckedChange = {
                         onClick.invoke()
@@ -391,7 +391,7 @@ fun ClickSwitch(
                     .padding(horizontal = 8.dp)
                     .height(54.dp),
         ) {
-            Switch(
+            GlassToggle(
                 checked = checked,
                 onCheckedChange = {},
                 modifier = Modifier.padding(end = 8.dp),

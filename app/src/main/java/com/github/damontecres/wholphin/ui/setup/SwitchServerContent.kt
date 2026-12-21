@@ -348,7 +348,6 @@ private fun SwitchServerContentInternal(
                     ),
                 onDismissRequest = { showDeleteDialog = null },
                 dismissOnClick = true,
-                waitToLoad = true,
                 properties = DialogProperties(),
                 elevation = 5.dp,
             )

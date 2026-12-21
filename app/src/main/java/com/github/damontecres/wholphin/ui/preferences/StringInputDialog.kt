@@ -40,6 +40,7 @@ import com.github.damontecres.wholphin.ui.components.ConfirmDialog
 import com.github.damontecres.wholphin.ui.components.EditTextBox
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
+import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
@@ -47,6 +48,7 @@ import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 
 @Composable
 fun StringInputDialog(
@@ -104,6 +106,8 @@ fun StringInputDialog(
             contentAlignment = Alignment.Center,
             modifier =
                 Modifier
+                    .backdropOverlayGuard()
+                    .selectKeyPressGuard()
                     .padding(16.dp)
                     .width(512.dp)
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)

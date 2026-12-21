@@ -7,10 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Switch
 import androidx.tv.material3.SwitchColors
 import androidx.tv.material3.SwitchDefaults
 import com.github.damontecres.wholphin.preferences.AppThemeColors
+import com.github.damontecres.wholphin.ui.components.GlassToggle
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
@@ -57,7 +57,7 @@ fun SwitchPreference(
             PreferenceSummary(summary)
         },
         trailingContent = {
-            Switch(
+            GlassToggle(
                 checked = value,
                 onCheckedChange = { onClick.invoke() },
                 colors = SwitchColors(),

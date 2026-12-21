@@ -35,6 +35,8 @@ import com.github.damontecres.wholphin.data.model.VideoFilter
 import com.github.damontecres.wholphin.ui.components.SliderBar
 import com.github.damontecres.wholphin.ui.components.SliderColors
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
+import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
+import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
@@ -295,6 +297,8 @@ fun ImageFilterDialog(
         Box(
             modifier =
                 modifier
+                    .backdropOverlayGuard()
+                    .selectKeyPressGuard()
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
                     .wrapContentSize()
                     .padding(8.dp)

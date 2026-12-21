@@ -38,6 +38,8 @@ import com.github.damontecres.wholphin.ui.components.CircularProgress
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
+import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
+import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
@@ -76,6 +78,8 @@ fun ProgramDialog(
         Box(
             modifier =
                 Modifier
+                    .backdropOverlayGuard()
+                    .selectKeyPressGuard()
                     // A programme card is the guide's detail sheet, so it takes the same
                     // smoked material as every other dialog instead of an opaque slab.
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)

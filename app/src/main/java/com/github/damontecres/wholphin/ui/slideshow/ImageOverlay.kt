@@ -140,7 +140,6 @@ fun ImageOverlay(
             title = params.title,
             dialogItems = params.items,
             onDismissRequest = { showDialog = null },
-            waitToLoad = params.fromLongClick,
         )
     }
 }

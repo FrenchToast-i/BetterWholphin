@@ -53,6 +53,8 @@ import com.github.damontecres.wholphin.ui.detail.livetv.liveProgramsByChannel
 import com.github.damontecres.wholphin.ui.detail.livetv.nextProgramForChannel
 import com.github.damontecres.wholphin.ui.detail.livetv.rememberTickingNow
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
+import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 
 /**
@@ -337,6 +339,8 @@ fun CollectionFolderLiveTv(
         ) {
             Box(
                 Modifier
+                    .backdropOverlayGuard()
+                    .selectKeyPressGuard()
                     .fillMaxSize()
                     .background(GuideEpg.background)
                     .padding(16.dp),

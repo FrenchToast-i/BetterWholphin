@@ -121,6 +121,7 @@ fun MultiViewPage(
     preferences: UserPreferences,
     mode: WallMode,
     modifier: Modifier = Modifier,
+    channelIds: List<UUID> = emptyList(),
     viewModel: MultiViewViewModel = hiltViewModel(),
     scoreboardViewModel: ScoreboardViewModel = hiltViewModel(),
 ) {
@@ -140,8 +141,8 @@ fun MultiViewPage(
 
     // A television that goes to the home screen must not leave tuner sessions running, and it
     // must rebuild the wall when it comes back.
-    LifecycleStartEffect(mode) {
-        viewModel.load(mode)
+    LifecycleStartEffect(mode, channelIds) {
+        viewModel.load(mode, channelIds)
         onStopOrDispose { viewModel.release() }
     }
 

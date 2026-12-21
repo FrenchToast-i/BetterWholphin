@@ -239,7 +239,7 @@ data class HomePageSettings(
 /**
  * This is the max version supported by this version of the app
  */
-const val SUPPORTED_HOME_PAGE_SETTINGS_VERSION = 1
+const val SUPPORTED_HOME_PAGE_SETTINGS_VERSION = 2
 
 /**
  * View options for displaying a row

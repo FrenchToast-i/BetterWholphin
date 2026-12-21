@@ -126,8 +126,15 @@ fun HomePage(
     // Living room mode: the page keeps the watch rows, the season and the library. For You is
     // the only discovery shelf this page draws itself; it is not refreshed, and not drawn.
     val livingRoom = preferences.livingRoom
+    val seerrEnabled = preferences.seerrEnabled
     val forYouViewModel: ForYouViewModel = hiltViewModel()
     val forYouState by forYouViewModel.state.collectAsStateWithLifecycle()
+    val tmdbHomeViewModel: TmdbHomeViewModel = hiltViewModel()
+    val tmdbHomeState by tmdbHomeViewModel.state.collectAsStateWithLifecycle()
+    val tmdbTopTenViewModel: TmdbTopTenViewModel = hiltViewModel()
+    val tmdbTopTenState by tmdbTopTenViewModel.state.collectAsStateWithLifecycle()
+    val seerrRequestsViewModel: SeerrRequestsViewModel = hiltViewModel()
+    val seerrRequestsState by seerrRequestsViewModel.state.collectAsStateWithLifecycle()
     val loading = homeState.loadingState
     val expressive = LocalMaterialExpressive.current
     val homeRows = homeState.homeRows
@@ -157,8 +164,15 @@ fun HomePage(
             modifier
         }
 
-    LifecycleStartEffect(Unit) {
-        if (!preferences.livingRoom && !expressive) forYouViewModel.refresh()
+    LifecycleStartEffect(seerrEnabled) {
+        if (!preferences.livingRoom && !expressive) {
+            forYouViewModel.refresh()
+            tmdbHomeViewModel.refresh()
+            tmdbTopTenViewModel.refresh()
+            if (seerrEnabled) {
+                seerrRequestsViewModel.refresh()
+            }
+        }
         onStopOrDispose { }
     }
 
@@ -327,6 +341,22 @@ fun HomePage(
                     } else {
                         null
                     },
+                tmdbHomeState = tmdbHomeState,
+                onTmdbHomeFocus = tmdbHomeViewModel::submitBackdrop,
+                tmdbTopTenState = tmdbTopTenState,
+                onTmdbTopTenFocus = tmdbTopTenViewModel::submitBackdrop,
+                seerrRequestsState =
+                    if (seerrEnabled) {
+                        seerrRequestsState
+                    } else {
+                        SeerrRequestsViewModel.State.Hidden
+                    },
+                onSeerrFocus = seerrRequestsViewModel::submitBackdrop,
+                onFindTmdbInLibrary = { tmdb ->
+                    viewModel.navigationManager.navigateTo(
+                        Destination.Search(tmdb.displayTitle),
+                    )
+                },
                 modifier = modifier,
             )
             }

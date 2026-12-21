@@ -222,6 +222,8 @@ sealed class Destination(
     @Serializable
     data class MultiView(
         val mode: WallMode = WallMode.TWO_BY_TWO,
+        /** Live channels picked for the horizontal view, in carousel order. */
+        val channelIds: List<UUID> = emptyList(),
     ) : Destination(true)
 
     /**

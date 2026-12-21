@@ -144,7 +144,6 @@ fun UserList(
                 },
             onDismissRequest = { showDeleteDialog = null },
             dismissOnClick = true,
-            waitToLoad = true,
             properties = DialogProperties(),
         )
     }

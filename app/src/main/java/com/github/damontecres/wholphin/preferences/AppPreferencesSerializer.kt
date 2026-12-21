@@ -94,6 +94,7 @@ class AppPreferencesSerializer
                             .newBuilder()
                             .apply {
                                 playThemeSongs = AppPreference.PlayThemeMusic.defaultValue
+                                liquidGlass = AppPreference.LiquidGlass.defaultValue
                                 appThemeColors = AppPreference.ThemeColors.defaultValue
                                 navDrawerSwitchOnFocus =
                                     AppPreference.NavDrawerSwitchOnFocus.defaultValue

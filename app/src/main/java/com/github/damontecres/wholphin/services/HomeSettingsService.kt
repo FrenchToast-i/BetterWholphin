@@ -15,6 +15,7 @@ import com.github.damontecres.wholphin.preferences.DefaultUserConfiguration
 import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.formatTypeName
+import com.github.damontecres.wholphin.ui.main.settings.Library
 import com.github.damontecres.wholphin.ui.toServerString
 import com.github.damontecres.wholphin.ui.util.ResArgStringProvider
 import com.github.damontecres.wholphin.ui.util.ResProviderStringProvider
@@ -37,6 +38,7 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.userApi
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.UUID
+import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
 import timber.log.Timber
 import java.io.File
@@ -132,7 +134,22 @@ class HomeSettingsService
             return if (file.exists()) {
                 val fileContents = file.readText()
                 val jsonElement = jsonParser.parseToJsonElement(fileContents)
-                decode(jsonElement)
+                val decoded = decode(jsonElement)
+                if (decoded.version < SUPPORTED_HOME_PAGE_SETTINGS_VERSION) {
+                    // v1 stored only Continue Watching and one Recently Added row per
+                    // library. The renovated home folds those into its lead and New shelf,
+                    // so a v1 page showed a single shelf. Add the extra library rows once.
+                    val libraries = navDrawerService.getAllUserLibraries(userId, false)
+                    val migrated =
+                        HomePageSettings(
+                            withUsefulRows(decoded.rows, libraries),
+                            SUPPORTED_HOME_PAGE_SETTINGS_VERSION,
+                        )
+                    saveToLocal(userId, migrated)
+                    migrated
+                } else {
+                    decoded
+                }
             } else {
                 null
             }
@@ -174,7 +191,7 @@ class HomeSettingsService
             userId: UUID,
             source: HomePageSettingsSource,
         ): HomePageResolvedSettings? {
-            val (resolvedSource, settings) =
+            val (resolvedSource, rawSettings) =
                 when (source) {
                     HomePageSettingsSource.UNSET -> loadInOrder(userId)
                     HomePageSettingsSource.LOCAL -> source to loadFromLocal(userId)
@@ -182,6 +199,12 @@ class HomeSettingsService
                     HomePageSettingsSource.PLUGIN -> source to serverPluginApi.fetchHomePageSettings()
                     HomePageSettingsSource.DEFAULT -> source to createDefault(userId).asHomePageSettings()
                     HomePageSettingsSource.WEB_CONFIG -> source to parseFromWebConfig(userId)?.asHomePageSettings()
+                }
+            val settings =
+                if (rawSettings != null && rawSettings.version < SUPPORTED_HOME_PAGE_SETTINGS_VERSION) {
+                    migrateSettings(userId, rawSettings, resolvedSource)
+                } else {
+                    rawSettings
                 }
             Timber.i(
                 "fetch home settings: resolvedSource=%s, userId=%s, found=%s",
@@ -196,6 +219,41 @@ class HomeSettingsService
                     }
                 HomePageResolvedSettings(userId, resolvedSource, resolvedRows)
             }
+        }
+
+        /**
+         * Upgrades settings saved before the extra Home rows existed, whichever source they came
+         * from. Server-profile settings are saved back so the page does not need migrating again.
+         */
+        private suspend fun migrateSettings(
+            userId: UUID,
+            settings: HomePageSettings,
+            source: HomePageSettingsSource,
+        ): HomePageSettings {
+            val libraries =
+                try {
+                    navDrawerService.getAllUserLibraries(userId, false)
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Unable to list libraries to migrate home settings")
+                    return settings
+                }
+            val migrated =
+                HomePageSettings(
+                    withUsefulRows(settings.rows, libraries),
+                    SUPPORTED_HOME_PAGE_SETTINGS_VERSION,
+                )
+            try {
+                when (source) {
+                    HomePageSettingsSource.LOCAL -> saveToLocal(userId, migrated)
+                    HomePageSettingsSource.SERVER_PROFILE -> saveToServer(userId, migrated)
+                    else -> {}
+                }
+            } catch (ex: Exception) {
+                Timber.w(ex, "Unable to save migrated home settings")
+            }
+            return migrated
         }
 
         /**
@@ -317,8 +375,73 @@ class HomeSettingsService
                         config = HomeRowConfig.ContinueWatchingCombined(),
                     ),
                 )
-            val rowConfig = continueWatchingRow + includedIds
-            return HomePageResolvedSettings(userId, HomePageSettingsSource.DEFAULT, rowConfig)
+            val baseRows = continueWatchingRow + includedIds
+            val baseConfigs = baseRows.map { it.config }
+            val configs = withUsefulRows(baseConfigs, libraries)
+            val extraDisplays =
+                configs
+                    .drop(baseConfigs.size)
+                    .mapIndexed { offset, config ->
+                        resolve(baseRows.size + offset, config)
+                    }
+            return HomePageResolvedSettings(
+                userId,
+                HomePageSettingsSource.DEFAULT,
+                baseRows + extraDisplays,
+            )
+        }
+
+        /**
+         * Appends real, useful shelves for each library without repeating a row that is
+         * already configured: recently released titles and server suggestions for movie and
+         * show libraries, genre cards for movie libraries, and the viewer's favourites.
+         *
+         * Empty rows are hidden by the home page, so a row with nothing in it costs nothing.
+         */
+        private fun withUsefulRows(
+            rows: List<HomeRowConfig>,
+            libraries: List<Library>,
+        ): List<HomeRowConfig> {
+            val result = rows.toMutableList()
+            var hasMovieLibrary = false
+            var hasTvLibrary = false
+            libraries.forEach { library ->
+                val parentId = library.itemId
+                val viewOptions = viewOptionsForCollectionType(library.collectionType)
+                when (library.collectionType) {
+                    CollectionType.MOVIES -> {
+                        hasMovieLibrary = true
+                        if (result.none { it is HomeRowConfig.RecentlyReleased && it.parentId == parentId }) {
+                            result.add(HomeRowConfig.RecentlyReleased(parentId, viewOptions))
+                        }
+                        if (result.none { it is HomeRowConfig.Genres && it.parentId == parentId }) {
+                            result.add(HomeRowConfig.Genres(parentId))
+                        }
+                        if (result.none { it is HomeRowConfig.Suggestions && it.parentId == parentId }) {
+                            result.add(HomeRowConfig.Suggestions(parentId, viewOptions))
+                        }
+                    }
+
+                    CollectionType.TVSHOWS -> {
+                        hasTvLibrary = true
+                        if (result.none { it is HomeRowConfig.RecentlyReleased && it.parentId == parentId }) {
+                            result.add(HomeRowConfig.RecentlyReleased(parentId, viewOptions))
+                        }
+                        if (result.none { it is HomeRowConfig.Suggestions && it.parentId == parentId }) {
+                            result.add(HomeRowConfig.Suggestions(parentId, viewOptions))
+                        }
+                    }
+
+                    else -> {}
+                }
+            }
+            if (hasMovieLibrary && result.none { it is HomeRowConfig.Favorite && it.kind == BaseItemKind.MOVIE }) {
+                result.add(HomeRowConfig.Favorite(BaseItemKind.MOVIE))
+            }
+            if (hasTvLibrary && result.none { it is HomeRowConfig.Favorite && it.kind == BaseItemKind.SERIES }) {
+                result.add(HomeRowConfig.Favorite(BaseItemKind.SERIES))
+            }
+            return result
         }
 
         /**

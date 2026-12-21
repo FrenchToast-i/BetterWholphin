@@ -83,6 +83,8 @@ import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
 import com.github.damontecres.wholphin.ui.components.glassMenuRowColors
 import com.github.damontecres.wholphin.ui.components.glassMenuRowGlow
+import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
+import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import com.github.damontecres.wholphin.ui.components.glassMenuRowShape
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
@@ -863,6 +865,8 @@ fun <T> BottomDialog(
         Box(
             modifier =
                 Modifier
+                    .backdropOverlayGuard()
+                    .selectKeyPressGuard()
                     .wrapContentSize()
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
                     .padding(8.dp)

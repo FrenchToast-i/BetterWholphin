@@ -14,14 +14,21 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +47,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Glow
+import androidx.tv.material3.ListItem
+import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.surfaceColorAtElevation
@@ -47,6 +56,10 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.components.BasicDialog
+import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.components.glassMenuRowColors
+import com.github.damontecres.wholphin.ui.components.glassMenuRowGlow
+import com.github.damontecres.wholphin.ui.components.glassMenuRowShape
 import com.github.damontecres.wholphin.ui.multiview.SplitGamesPlanner.WallMode
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
@@ -54,6 +67,7 @@ import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.coroutines.delay
+import java.util.UUID
 
 /**
  * The "Watch multiple" chooser: three glass cards, each a miniature of the wall it opens.
@@ -279,6 +293,221 @@ private fun LayoutChoiceCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The horizontal view's step before watching: check up to [SplitGamesPlanner.HORIZONTAL_PICK_LIMIT]
+ * live games, then press Watch. The checked order is the carousel order.
+ */
+@Composable
+fun HorizontalGamePickerDialog(
+    games: List<MultiViewViewModel.WallGame>,
+    initialSelection: List<UUID> = emptyList(),
+    onWatch: (List<UUID>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val glass = LocalLiquidGlass.current
+    val limit = SplitGamesPlanner.HORIZONTAL_PICK_LIMIT
+    val gameIds = remember(games) { games.map { it.channelId }.toSet() }
+    var selected by remember(games) {
+        mutableStateOf(
+            initialSelection.distinct().filter { it in gameIds }.take(limit),
+        )
+    }
+    val listState = rememberLazyListState()
+    val rowFocus = remember(games.size) { List(games.size) { FocusRequester() } }
+    val watchFocus = remember { FocusRequester() }
+    LaunchedEffect(games) {
+        repeat(20) {
+            withFrameNanos { }
+            val target = rowFocus.firstOrNull() ?: watchFocus
+            if (target.tryRequestFocus("horizontal game picker")) {
+                return@LaunchedEffect
+            }
+            delay(32)
+        }
+    }
+    BasicDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        elevation = 3.dp,
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.width(680.dp).heightIn(max = 486.dp).padding(24.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.live_game_wall_pick_title),
+                style =
+                    if (glass) {
+                        GlassType.pageTitle
+                    } else {
+                        MaterialTheme.typography.headlineSmall
+                    },
+                color = if (glass) Color.White else LocalContentColor.current,
+                maxLines = 1,
+            )
+            Text(
+                text = stringResource(R.string.live_game_wall_pick_summary, limit),
+                style =
+                    if (glass) {
+                        GlassType.meta
+                    } else {
+                        MaterialTheme.typography.bodyMedium
+                    },
+                color =
+                    (if (glass) Color.White else LocalContentColor.current).copy(alpha = 0.74f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (games.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.live_game_wall_empty),
+                        style =
+                            if (glass) {
+                                GlassType.meta
+                            } else {
+                                MaterialTheme.typography.bodyMedium
+                            },
+                        color =
+                            (if (glass) Color.White else LocalContentColor.current).copy(alpha = 0.7f),
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                ) {
+                    itemsIndexed(games, key = { _, game -> game.channelId }) { index, game ->
+                        val checked = game.channelId in selected
+                        val order = selected.indexOf(game.channelId) + 1
+                        val supporting =
+                            game.channelName
+                                ?.takeIf { !it.equals(game.title, ignoreCase = true) }
+                                .orEmpty()
+                        ListItem(
+                            selected = false,
+                            onClick = {
+                                selected =
+                                    if (checked) {
+                                        selected - game.channelId
+                                    } else if (selected.size < limit) {
+                                        selected + game.channelId
+                                    } else {
+                                        selected
+                                    }
+                            },
+                            shape = glassMenuRowShape(),
+                            colors =
+                                if (LocalMaterialExpressive.current) {
+                                    ListItemDefaults.colors(
+                                        containerColor = Color.Transparent,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                        focusedContainerColor = MaterialTheme.colorScheme.secondary,
+                                        focusedContentColor = MaterialTheme.colorScheme.onSecondary,
+                                    )
+                                } else {
+                                    glassMenuRowColors()
+                                },
+                            glow = glassMenuRowGlow(),
+                            leadingContent = {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(
+                                                if (checked) {
+                                                    Color.White
+                                                } else {
+                                                    Color.White.copy(alpha = 0.12f)
+                                                },
+                                            ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (checked) {
+                                        Text(
+                                            text = order.toString(),
+                                            color = Color.Black,
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.labelLarge,
+                                        )
+                                    }
+                                }
+                            },
+                            headlineContent = {
+                                Text(
+                                    text = game.title,
+                                    style =
+                                        if (glass) {
+                                            GlassType.settingsTitle
+                                        } else {
+                                            MaterialTheme.typography.titleMedium
+                                        },
+                                    color = LocalContentColor.current,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent =
+                                if (supporting.isNotBlank()) {
+                                    {
+                                        Text(
+                                            text = supporting,
+                                            style =
+                                                if (glass) {
+                                                    GlassType.settingsSummary
+                                                } else {
+                                                    MaterialTheme.typography.bodySmall
+                                                },
+                                            color = LocalContentColor.current.copy(alpha = 0.72f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(rowFocus.getOrElse(index) { rowFocus.first() }),
+                        )
+                    }
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.live_game_wall_pick_count, selected.size, limit),
+                    style =
+                        if (glass) {
+                            GlassType.meta
+                        } else {
+                            MaterialTheme.typography.bodySmall
+                        },
+                    color = (if (glass) Color.White else LocalContentColor.current).copy(alpha = 0.72f),
+                    maxLines = 1,
+                )
+                Button(
+                    onClick = { onWatch(selected) },
+                    enabled = selected.isNotEmpty(),
+                    glassFilled = glass,
+                    modifier = Modifier.focusRequester(watchFocus),
+                ) {
+                    Text(text = stringResource(R.string.live_game_wall_pick_watch))
+                }
             }
         }
     }

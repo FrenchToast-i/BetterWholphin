@@ -1335,6 +1335,10 @@ class PlaybackViewModel
                         sourceId = mediaSource?.id,
                         enableDirectPlay = !forceTranscoding,
                         enableDirectStream = !forceTranscoding,
+                        // A live channel starts on the provider's own link when there is one,
+                        // the same fast path the multi-view tiles use, with automatic fallback
+                        // to the server relay if it fails.
+                        preferProviderDirect = isLiveTv,
                     )
                     player.prepare()
                     playbackStartedAtMs = SystemClock.elapsedRealtime()
@@ -1371,6 +1375,7 @@ class PlaybackViewModel
             maxBitrate: Long = this.state.value.maxBitrate,
             forceServer: Boolean = false,
             allowTranscoding: Boolean = transcodingAllowed,
+            preferProviderDirect: Boolean = false,
         ): Unit =
             withContext(WholphinDispatchers.IO) {
                 val itemId = item.id
@@ -1406,6 +1411,32 @@ class PlaybackViewModel
                     maxBitrate,
                 )
                 _state.update { it.copy(maxBitrate = maxBitrate) }
+
+                // Live channels take the provider's own playlist first when this device can open
+                // it. The multi-view tiles already do this, which is why they start so much
+                // sooner than the big player: no server encoder has to start, and no tuner is
+                // held by the relay. A failure falls back to the server relay in onPlayerError,
+                // and the deck's "Via Jellyfin" choice still forces the server path.
+                if (preferProviderDirect &&
+                    item.type == BaseItemKind.TV_CHANNEL &&
+                    enableDirectPlay &&
+                    !forceServer &&
+                    currentPlayer.value?.backend == PlayerBackend.EXO_PLAYER &&
+                    tryPlayProviderDirect(
+                        item = item,
+                        itemId = itemId,
+                        audioIndex = audioIndex,
+                        subtitleIndex = subtitleIndex,
+                        sourceId = sourceId,
+                        positionMs = positionMs,
+                        enableDirectPlay = enableDirectPlay,
+                        enableDirectStream = enableDirectStream,
+                        allowTranscoding = allowTranscoding,
+                        maxBitrate = maxBitrate,
+                    )
+                ) {
+                    return@withContext
+                }
 
                 // A live channel that was opened while the viewer looked at it is already
                 // running on the server: its first segments exist, so taking that answer removes
@@ -1459,7 +1490,10 @@ class PlaybackViewModel
                 source?.let { source ->
                     val directLiveUrl =
                         if (item.type == BaseItemKind.TV_CHANNEL) {
-                            PlaybackSourcePolicy.directLiveUrl(source)
+                            PlaybackSourcePolicy.resolveProviderUrl(
+                                PlaybackSourcePolicy.directLiveUrl(source),
+                                api.baseUrl,
+                            )
                         } else {
                             null
                         }
@@ -1673,6 +1707,139 @@ class PlaybackViewModel
             }
 
         /**
+         * Ask the server what provider link a live channel has and start it directly.
+         *
+         * The request keeps the server's live stream closed (autoOpenLiveStream = false): the
+         * tile-style fast path only needs the channel's source description. Returns false when
+         * there is no HTTP(S) provider link, letting the caller run the normal server-relay
+         * request that opens the stream. When true is returned the media item is already set on
+         * the player and the session state names the direct source, so a later error uses the
+         * existing automatic fallback to the relay.
+         */
+        private suspend fun tryPlayProviderDirect(
+            item: BaseItem,
+            itemId: UUID,
+            audioIndex: Int?,
+            subtitleIndex: Int?,
+            sourceId: String?,
+            positionMs: Long,
+            enableDirectPlay: Boolean,
+            enableDirectStream: Boolean,
+            allowTranscoding: Boolean,
+            maxBitrate: Long,
+        ): Boolean {
+            val response =
+                runCatching {
+                    api.mediaInfoApi.getPostedPlaybackInfo(
+                        itemId,
+                        PlaybackInfoDto(
+                            startTimeTicks = null,
+                            deviceProfile =
+                                deviceProfileService.getOrCreateDeviceProfile(
+                                    preferences.appPreferences,
+                                    serverRepository.currentServer?.serverVersion,
+                                ),
+                            maxAudioChannels = null,
+                            audioStreamIndex = audioIndex,
+                            subtitleStreamIndex = subtitleIndex,
+                            mediaSourceId = sourceId,
+                            alwaysBurnInSubtitleWhenTranscoding = false,
+                            maxStreamingBitrate =
+                                if (allowTranscoding) maxBitrate.toInt() else UNLIMITED_BITRATE,
+                            enableDirectPlay = enableDirectPlay,
+                            enableDirectStream = enableDirectStream,
+                            allowVideoStreamCopy = enableDirectStream,
+                            allowAudioStreamCopy = enableDirectStream,
+                            enableTranscoding = allowTranscoding,
+                            autoOpenLiveStream = false,
+                        ),
+                    ).content
+                }.getOrNull() ?: return false
+            if (response.errorCode != null) return false
+            val source = response.mediaSources.firstOrNull() ?: return false
+            val providerUrl =
+                PlaybackSourcePolicy.resolveProviderUrl(
+                    PlaybackSourcePolicy.directLiveUrl(source),
+                    api.baseUrl,
+                ) ?: return false
+            Timber.i("Live channel %s playing provider link first", itemId)
+            liveDirectUrl = providerUrl
+            liveStreamRetries = 0
+            _state.update {
+                it.copy(
+                    isLiveTv = true,
+                    liveDirectSource = true,
+                    liveDirectSourceAvailable = true,
+                    transcodingAllowed = allowTranscoding,
+                )
+            }
+            val mediaItem =
+                MediaItem
+                    .Builder()
+                    .setMediaId(itemId.toString())
+                    .setMediaMetadata(
+                        item.toMediaMetadata(
+                            imageUrlService.getItemImageUrl(
+                                item,
+                                ImageType.PRIMARY,
+                                useSeriesForPrimary = true,
+                            ),
+                        ),
+                    ).setUri(providerUrl.toUri())
+                    .apply {
+                        when {
+                            providerUrl.contains(".m3u8", ignoreCase = true) ->
+                                setMimeType(MimeTypes.APPLICATION_M3U8)
+
+                            source.container == Codec.Container.HLS ->
+                                setMimeType(MimeTypes.APPLICATION_M3U8)
+
+                            source.container == Codec.Container.DASH ->
+                                setMimeType(MimeTypes.APPLICATION_MPD)
+
+                            source.container == Codec.Container.TS ->
+                                setMimeType(MimeTypes.VIDEO_MP2T)
+                        }
+                    }.build()
+            val playback =
+                CurrentPlayback(
+                    item = item,
+                    tracks = listOf(),
+                    backend = currentPlayer.value!!.backend,
+                    playMethod = PlayMethod.DIRECT_PLAY,
+                    playSessionId = response.playSessionId,
+                    liveStreamId = source.liveStreamId,
+                    mediaSourceInfo = source,
+                    audioIndex = audioIndex ?: TrackIndex.DISABLED,
+                    subtitleIndex = subtitleIndex ?: TrackIndex.DISABLED,
+                )
+            requestDisplayMode(source)
+            withContext(WholphinDispatchers.Main) {
+                this@PlaybackViewModel.activityListener?.let {
+                    it.release()
+                    player.removeListener(it)
+                }
+                val playbackItemState = PlaybackItemState(playback)
+                val activityListener =
+                    TrackActivityPlaybackListener(
+                        api = api,
+                        player = player,
+                        getState = { playbackItemState },
+                    )
+                player.addListener(activityListener)
+                this@PlaybackViewModel.activityListener = activityListener
+                _state.update {
+                    it.copy(
+                        loading = LoadingState.Success,
+                        currentPlayback = playback,
+                    )
+                }
+                player.setMediaItem(mediaItem, positionMs)
+            }
+            return true
+        }
+
+        /**
          * Ask for the display mode this stream wants, without waiting for the panel.
          *
          * The switch can block for up to five seconds on the display listener plus a two second
@@ -1878,7 +2045,10 @@ class PlaybackViewModel
             if (direct) {
                 val url =
                     liveDirectUrl
-                        ?: PlaybackSourcePolicy.directLiveUrl(currentPlayback.mediaSourceInfo)
+                        ?: PlaybackSourcePolicy.resolveProviderUrl(
+                            PlaybackSourcePolicy.directLiveUrl(currentPlayback.mediaSourceInfo),
+                            api.baseUrl,
+                        )
                 if (url == null) {
                     showToast(
                         context,

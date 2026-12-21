@@ -227,6 +227,7 @@ class MultiViewViewModel
         private var availableSportsGames: List<LiveSportsService.SportsGame> = emptyList()
         private var rememberedSelection: List<UUID> = emptyList()
         private var rememberedFocus: UUID? = null
+        private var requestedSelection: List<UUID> = emptyList()
         private var screenKeptOn: Boolean = false
         private val deadChannels = mutableSetOf<UUID>()
         private var autoReplaceCount: Int = 0
@@ -239,16 +240,35 @@ class MultiViewViewModel
          * any stream is opened, and each stream then opens in its own coroutine. The grid modes
          * open every tile; the 1-2 carousel opens only the highlighted tile and its neighbours.
          */
-        fun load(mode: WallMode) {
+        fun load(
+            mode: WallMode,
+            selectedChannelIds: List<UUID> = emptyList(),
+        ) {
             if (loadJob?.isActive == true) return
+            val requested =
+                if (mode == WallMode.ONE_TO_TWO) {
+                    selectedChannelIds
+                        .distinct()
+                        .take(SplitGamesPlanner.HORIZONTAL_PICK_LIMIT)
+                } else {
+                    emptyList()
+                }
             val current = _state.value
-            if (!current.loading && current.mode == mode && current.tiles.isNotEmpty()) return
-            if (current.tiles.isNotEmpty() && current.mode != mode) {
+            if (!current.loading &&
+                current.mode == mode &&
+                current.tiles.isNotEmpty() &&
+                requested == requestedSelection
+            ) {
+                return
+            }
+            val selectionChanged = requested != requestedSelection
+            if (current.tiles.isNotEmpty() && (current.mode != mode || selectionChanged)) {
                 releaseAllSessions()
                 selectedGames = emptyList()
                 rememberedSelection = emptyList()
                 rememberedFocus = null
             }
+            requestedSelection = requested
             val generation = ++loadGeneration
             deadChannels.clear()
             autoReplaceCount = 0
@@ -260,16 +280,36 @@ class MultiViewViewModel
                         if (generation != loadGeneration) return@launch
                         val now = LocalDateTime.now()
                         val live = SplitGamesPlanner.liveGames(snapshot.games, now)
+                        // The horizontal view is a viewer-picked list: never fill its empty slots
+                        // from the rest of the live pool. Grids keep their auto-filled wall.
                         val selection =
-                            if (rememberedSelection.isNotEmpty()) {
-                                SplitGamesPlanner.restoreWall(
-                                    rememberedSelection,
-                                    live,
-                                    limit = mode.capacity,
-                                )
-                            } else {
-                                SplitGamesPlanner.initialWall(live, limit = mode.capacity)
+                            when {
+                                mode == WallMode.ONE_TO_TWO && requested.isNotEmpty() &&
+                                    (selectionChanged || rememberedSelection.isEmpty()) ->
+                                    SplitGamesPlanner.pickedWall(requested, live, limit = mode.capacity)
+
+                                rememberedSelection.isNotEmpty() && mode == WallMode.ONE_TO_TWO ->
+                                    SplitGamesPlanner.pickedWall(
+                                        rememberedSelection,
+                                        live,
+                                        limit = mode.capacity,
+                                    )
+
+                                rememberedSelection.isNotEmpty() ->
+                                    SplitGamesPlanner.restoreWall(
+                                        rememberedSelection,
+                                        live,
+                                        limit = mode.capacity,
+                                    )
+
+                                mode == WallMode.ONE_TO_TWO && requested.isNotEmpty() ->
+                                    SplitGamesPlanner.pickedWall(requested, live, limit = mode.capacity)
+
+                                else -> SplitGamesPlanner.initialWall(live, limit = mode.capacity)
                             }
+                        val userPicked =
+                            mode == WallMode.ONE_TO_TWO &&
+                                (requested.isNotEmpty() || rememberedSelection.isNotEmpty())
                         val available = live.map { it.toWallGame() }
                         availableSportsGames = live
                         selectedGames = selection
@@ -309,7 +349,7 @@ class MultiViewViewModel
                                     selection.map {
                                         it.toWallTile(
                                             initialStatus = initialStatus,
-                                            autoPicked = true,
+                                            autoPicked = !userPicked,
                                         )
                                     },
                                 focusedChannelId = focus,
@@ -524,6 +564,7 @@ class MultiViewViewModel
                         profile,
                         allowTranscoding,
                         openLiveStream = openLiveStream,
+                        maxBitrate = SplitGameStreamPolicy.tileCaps(_state.value.mode).maxBitrate,
                     )
                 api.mediaInfoApi
                     .getPostedPlaybackInfo(channelId, request)
@@ -567,7 +608,13 @@ class MultiViewViewModel
         ) {
             withContext(WholphinDispatchers.Main) {
                 if (!isCurrent(session)) return@withContext
-                val player = playerFactory.createStandaloneVideoPlayer()
+                val caps = SplitGameStreamPolicy.tileCaps(_state.value.mode)
+                val player =
+                    playerFactory.createStandaloneVideoPlayer(
+                        maxWidth = caps.maxWidth,
+                        maxHeight = caps.maxHeight,
+                        maxBitrate = caps.maxBitrate,
+                    )
                 session.player = player
                 updateTile(channelId) { it.copy(player = player, status = TileStatus.Connecting, retrying = false) }
                 player.addListener(session)

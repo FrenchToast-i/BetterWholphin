@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.components
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -9,12 +10,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -62,6 +66,7 @@ import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 
 /**
@@ -303,7 +308,8 @@ fun TmdbPosterShelf(
     onFocusItem: ((TmdbItem) -> Unit)? = null,
 ) {
     val glass = LocalLiquidGlass.current
-    val shown = items.take(if (singleRow) SINGLE_ROW_ITEMS else MAX_SHELF_ITEMS)
+    val limit = if (singleRow) SINGLE_ROW_ITEMS else MAX_SHELF_ITEMS
+    val shown = remember(items, limit) { items.take(limit) }
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = heading,
@@ -311,37 +317,32 @@ fun TmdbPosterShelf(
             color = Color.White,
         )
         TmdbAttribution(
-            modifier = Modifier.padding(top = 2.dp, bottom = if (singleRow) 10.dp else 14.dp),
+            modifier = Modifier.padding(top = 2.dp, bottom = if (singleRow) 10.dp else 12.dp),
         )
-        if (singleRow) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                shown.forEachIndexed { index, item ->
-                    TmdbPosterCard(
-                        item = item,
-                        onClick = { onSelect(item) },
-                        // Long-press is the same action as click: a dead long-press on a TV
-                        // remote reads as a broken card, and the dialog is all this shelf has.
-                        onLongClick = { onSelect(item) },
-                        modifier = if (index == 0 && firstFocusRequester != null) Modifier.focusRequester(firstFocusRequester) else Modifier,
-                        onFocus = onFocusItem?.let { callback -> { callback(item) } },
-                    )
-                }
-            }
-        } else {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                maxLines = 2,
-            ) {
-                shown.forEachIndexed { index, item ->
-                    TmdbPosterCard(
-                        item = item,
-                        onClick = { onSelect(item) },
-                        onLongClick = { onSelect(item) },
-                        modifier = if (index == 0 && firstFocusRequester != null) Modifier.focusRequester(firstFocusRequester) else Modifier,
-                        onFocus = onFocusItem?.let { callback -> { callback(item) } },
-                    )
-                }
+        // One scrollable shelf at the same poster size as the library's cards. The old wrapping
+        // FlowRow/plain Row drew posters larger than the library's grid, clipped the last
+        // card at the page edge and left later cards unreachable with the D-pad.
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(end = 24.dp),
+            modifier = Modifier.fillMaxWidth().focusGroup(),
+        ) {
+            itemsIndexed(shown, key = { _, item -> "${item.isMovie}_${item.id}" }) { index, item ->
+                TmdbPosterCard(
+                    item = item,
+                    onClick = { onSelect(item) },
+                    // Long-press is the same action as click: a dead long-press on a TV
+                    // remote reads as a broken card, and the dialog is all this shelf has.
+                    onLongClick = { onSelect(item) },
+                    width = TmdbShelfCardWidth,
+                    modifier =
+                        if (index == 0 && firstFocusRequester != null) {
+                            Modifier.focusRequester(firstFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    onFocus = onFocusItem?.let { callback -> { callback(item) } },
+                )
             }
         }
     }
@@ -405,7 +406,7 @@ fun TmdbDetailDialog(
         var primaryHasFocus by remember(item.id) { mutableStateOf(false) }
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.backdropOverlayGuard().selectKeyPressGuard().fillMaxSize(),
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -711,13 +712,17 @@ private fun tmdbRequestMessage(phase: TmdbRequestPhase): Int? =
     }
 
 private val TmdbCardWidth = 156.dp
+
+/** Shelf posters match the library grid's card width so search results read as one page. */
+private val TmdbShelfCardWidth = 142.dp
+
 private val TmdbDialogWidth = 720.dp
 
-/** Two rows of seven fill the page without a third row pushing the credit out of view. */
-private const val MAX_SHELF_ITEMS = 7
+/** A scrollable shelf keeps ten posters in memory, more than one screen shows. */
+private const val MAX_SHELF_ITEMS = 10
 
 /**
- * A single row has to fit the width once: five posters at 156dp plus the gaps clear a 960dp
- * television without the last card hanging off the edge.
+ * The "nothing matches" page keeps five posters in the shelf so the heading and credit stay on
+ * screen with the first focused poster.
  */
 private const val SINGLE_ROW_ITEMS = 5

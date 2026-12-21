@@ -41,6 +41,7 @@ import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.launchIO
+import com.github.damontecres.wholphin.ui.theme.BackdropOverlayGate
 import com.github.damontecres.wholphin.ui.theme.GlassBackdropWash
 import com.github.damontecres.wholphin.ui.theme.LocalBackdropLight
 import com.github.damontecres.wholphin.ui.theme.LocalBackdropLuminance
@@ -135,6 +136,7 @@ fun ApplicationContent(
                 liquidGlass &&
                     !reduceMotion &&
                     !inputGate.recentlyActive &&
+                    BackdropOverlayGate.openOverlays == 0 &&
                     topDestination !is Destination.Playback &&
                     topDestination !is Destination.Slideshow
             },
@@ -175,9 +177,11 @@ fun ApplicationContent(
                     // viewer moves across a shelf.
                     crossfadeDuration = if (liquidGlass) 400.milliseconds else 800.milliseconds,
                 )
-                if (liquidGlass) {
+                if (liquidGlass && backdrop.imageUrl != null) {
                     // The stock dynamic-colour backdrop, layered on top of the artwork: the frame
-                    // keeps taking its palette from whatever is focused.
+                    // keeps taking its palette from whatever is focused. With no artwork the
+                    // ambient scene already paints its own moving colours, so the wash would be
+                    // a second full-screen animated layer over it for no visible gain.
                     GlassBackdropWash(
                         primary = backdrop.primaryColor.orEmpty(),
                         secondary = backdrop.secondaryColor.orEmpty(),

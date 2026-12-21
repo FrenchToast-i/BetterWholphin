@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.preferences
 import android.content.Context
 import android.content.res.XmlResourceParser
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +27,7 @@ import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogPopupContent
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
+import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.SelectedLeadingContent
 import com.github.damontecres.wholphin.ui.launchDefault
@@ -33,6 +35,7 @@ import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
@@ -150,10 +153,16 @@ fun LocaleChoiceDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(),
     ) {
-        when (val st = state.loading) {
-            is LoadingState.Error -> {
-                ErrorMessage(st)
-            }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .backdropOverlayGuard()
+                .selectKeyPressGuard(),
+        ) {
+            when (val st = state.loading) {
+                is LoadingState.Error -> {
+                    ErrorMessage(st)
+                }
 
             LoadingState.Loading,
             LoadingState.Pending,
@@ -194,7 +203,6 @@ fun LocaleChoiceDialog(
                 DialogPopupContent(
                     title = stringResource(R.string.user_interface_language),
                     dialogItems = dialogItems,
-                    waiting = false,
                     onDismissRequest = onDismissRequest,
                     modifier =
                         Modifier
@@ -214,6 +222,7 @@ fun LocaleChoiceDialog(
                                 },
                             ),
                 )
+            }
             }
         }
     }

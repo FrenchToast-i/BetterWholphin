@@ -25,6 +25,33 @@ object SplitGamesPlanner {
         THREE_BY_THREE(9),
     }
 
+    /** Most games a viewer can check for the horizontal view's picked list. */
+    const val HORIZONTAL_PICK_LIMIT = 10
+
+    /**
+     * The horizontal view's picked list, in the viewer's own order.
+     *
+     * Unlike [restoreWall], this never fills empty slots from the live pool: the viewer chose
+     * exactly these games, so the carousel shows those (skipping ones whose game has ended).
+     */
+    fun pickedWall(
+        pickedChannelIds: List<UUID>,
+        live: List<LiveSportsService.SportsGame>,
+        limit: Int = HORIZONTAL_PICK_LIMIT,
+    ): List<LiveSportsService.SportsGame> {
+        val cap = limit.coerceAtLeast(0)
+        if (cap == 0) return emptyList()
+        val byChannel = live.associateBy { it.channelId }
+        val chosen = mutableListOf<LiveSportsService.SportsGame>()
+        val seen = mutableSetOf<UUID>()
+        for (channelId in pickedChannelIds) {
+            if (chosen.size >= cap) break
+            if (!seen.add(channelId)) continue
+            byChannel[channelId]?.let { chosen += it }
+        }
+        return chosen
+    }
+
     /**
      * Every game that is on air now, best candidates first.
      *

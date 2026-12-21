@@ -247,7 +247,6 @@ fun ExpandablePlayButtons(
             dialogItems = params.items,
             onDismissRequest = { chooseVersion = null },
             dismissOnClick = true,
-            waitToLoad = params.fromLongClick,
         )
     }
 }

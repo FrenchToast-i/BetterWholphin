@@ -245,7 +245,11 @@ class PlayerFactory
          * stack, extractors and audio attributes stay the app's, not a second configuration.
          */
         @OptIn(UnstableApi::class)
-        fun createStandaloneVideoPlayer(): ExoPlayer {
+        fun createStandaloneVideoPlayer(
+            maxWidth: Int = Int.MAX_VALUE,
+            maxHeight: Int = Int.MAX_VALUE,
+            maxBitrate: Int = Int.MAX_VALUE,
+        ): ExoPlayer {
             val mediaSourceFactory =
                 DefaultMediaSourceFactory(
                     ProviderHostDataSourceFactory(context) { api.baseUrl },
@@ -254,7 +258,15 @@ class PlayerFactory
             return ExoPlayer
                 .Builder(context)
                 .setMediaSourceFactory(mediaSourceFactory)
-                .setTrackSelector(createTrackSelector(disableAudioOffload = true))
+                .setTrackSelector(
+                    createTrackSelector(
+                        tunneling = false,
+                        disableAudioOffload = true,
+                        maxVideoWidth = maxWidth,
+                        maxVideoHeight = maxHeight,
+                        maxVideoBitrate = maxBitrate,
+                    ),
+                )
                 .build()
                 .apply {
                     // The wall plays four players at once. If each one took audio focus, every
@@ -319,6 +331,9 @@ class PlayerFactory
         private fun createTrackSelector(
             tunneling: Boolean? = null,
             disableAudioOffload: Boolean = false,
+            maxVideoWidth: Int = Int.MAX_VALUE,
+            maxVideoHeight: Int = Int.MAX_VALUE,
+            maxVideoBitrate: Int = Int.MAX_VALUE,
         ) = DefaultTrackSelector(context).apply {
             val offloadMode =
                 if (disableAudioOffload) {
@@ -330,6 +345,12 @@ class PlayerFactory
                 buildUponParameters()
                     .apply {
                         tunneling?.let { setTunnelingEnabled(tunneling) }
+                        if (maxVideoWidth != Int.MAX_VALUE || maxVideoHeight != Int.MAX_VALUE) {
+                            setMaxVideoSize(maxVideoWidth, maxVideoHeight)
+                        }
+                        if (maxVideoBitrate != Int.MAX_VALUE) {
+                            setMaxVideoBitrate(maxVideoBitrate)
+                        }
                     }.setAudioOffloadPreferences(
                         AudioOffloadPreferences
                             .Builder()

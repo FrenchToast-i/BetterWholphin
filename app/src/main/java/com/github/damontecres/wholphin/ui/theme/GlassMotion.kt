@@ -10,10 +10,12 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -257,15 +259,46 @@ fun Modifier.glassEnter(
 }
 
 /**
- * Cadence of the moving field behind glass, in nanoseconds (~24 fps).
+ * Cadence of the moving field behind glass, in nanoseconds (20 fps).
  *
  * Every change to the backdrop layer forces each glass pane to re-run its blur, lens and
- * highlight, so the ambient scene and the focused-artwork wash share one clock at 24 fps instead
- * of asking the display for a new frame every vsync. The motion is slow light, not action: at
- * 24 fps it still glides, and the glass pipeline does 2.5x less work. The ambient scene alone
- * keeps its 30 fps clock when glass is off.
+ * highlight, so the ambient scene and the focused-artwork wash share one clock instead of asking
+ * the display for a new frame every vsync. The motion is slow light, not action: at 20 fps it
+ * still glides, and the glass pipeline does 3x less work than at display rate. The ambient scene
+ * alone keeps its 25 fps clock when glass is off.
  */
-const val BackdropFrameIntervalNanos: Long = 41_666_667L
+const val BackdropFrameIntervalNanos: Long = 50_000_000L
+
+/**
+ * How many dialog windows are open above the app shell.
+ *
+ * A dialog lives in its own window and draws its own tinted fallback (no sampled backdrop), so
+ * re-recording the page layer and re-running glass optics behind its scrim is wasted work. The
+ * shell's clock checks this counter and holds the moving backdrop still until the last dialog
+ * closes.
+ */
+object BackdropOverlayGate {
+    var openOverlays by mutableIntStateOf(0)
+        private set
+
+    internal fun onOpened() {
+        openOverlays++
+    }
+
+    internal fun onClosed() {
+        openOverlays = (openOverlays - 1).coerceAtLeast(0)
+    }
+}
+
+/** Marks the surrounding dialog window as an open overlay for as long as it is composed. */
+@Composable
+fun Modifier.backdropOverlayGuard(): Modifier {
+    DisposableEffect(Unit) {
+        BackdropOverlayGate.onOpened()
+        onDispose { BackdropOverlayGate.onClosed() }
+    }
+    return this
+}
 
 /**
  * How long the backdrop stays still after the last remote-key press.

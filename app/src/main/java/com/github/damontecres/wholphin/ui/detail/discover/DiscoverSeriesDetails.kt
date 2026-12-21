@@ -174,7 +174,6 @@ fun DiscoverSeriesDetails(
             showDialog = true,
             title = params.title,
             dialogItems = params.items,
-            waitToLoad = params.fromLongClick,
             onDismissRequest = { seasonDialog = null },
         )
     }
@@ -185,7 +184,6 @@ fun DiscoverSeriesDetails(
             dialogItems = params.items,
             onDismissRequest = { moreDialog = null },
             dismissOnClick = true,
-            waitToLoad = params.fromLongClick,
         )
     }
     if (showRequestSeasonDialog) {
@@ -439,7 +437,6 @@ fun DiscoverSeriesDetailsContent(
             dialogItems = params.items,
             onDismissRequest = { moreDialog = null },
             dismissOnClick = true,
-            waitToLoad = params.fromLongClick,
         )
     }
 }

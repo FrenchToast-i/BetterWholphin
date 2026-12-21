@@ -23,6 +23,24 @@ object SplitGameStreamPolicy {
     /** Four pictures share the household's uplink and the server's encoder. */
     const val WALL_BITRATE = 3_000_000
 
+    /** Decode ceiling for one wall tile: a tile is much smaller than the television. */
+    data class TileCaps(
+        val maxWidth: Int,
+        val maxHeight: Int,
+        val maxBitrate: Int,
+    )
+
+    /**
+     * Wall tiles decode well below full-screen resolution so several players fit the GPU budget.
+     * The carousel shows one big picture, so it gets 1080p; the grids ask for 720p or 540p.
+     */
+    fun tileCaps(mode: SplitGamesPlanner.WallMode): TileCaps =
+        when (mode) {
+            SplitGamesPlanner.WallMode.ONE_TO_TWO -> TileCaps(1920, 1080, 6_000_000)
+            SplitGamesPlanner.WallMode.TWO_BY_TWO -> TileCaps(1280, 720, 3_000_000)
+            SplitGamesPlanner.WallMode.THREE_BY_THREE -> TileCaps(960, 540, 2_000_000)
+        }
+
     enum class StreamKind { DIRECT_PLAY, DIRECT_STREAM, TRANSCODE, UNAVAILABLE }
 
     /** What a tile should tell the viewer when no stream can be built. */
@@ -56,6 +74,7 @@ object SplitGameStreamPolicy {
         deviceProfile: DeviceProfile,
         allowTranscoding: Boolean,
         openLiveStream: Boolean = false,
+        maxBitrate: Int = WALL_BITRATE,
     ): PlaybackInfoDto =
         PlaybackInfoDto(
             startTimeTicks = null,
@@ -66,7 +85,7 @@ object SplitGameStreamPolicy {
             mediaSourceId = null,
             alwaysBurnInSubtitleWhenTranscoding = false,
             maxStreamingBitrate =
-                if (allowTranscoding) WALL_BITRATE else UNLIMITED_BITRATE,
+                if (allowTranscoding) maxBitrate else UNLIMITED_BITRATE,
             enableDirectPlay = true,
             enableDirectStream = true,
             allowVideoStreamCopy = true,

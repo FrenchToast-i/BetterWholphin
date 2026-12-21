@@ -11,10 +11,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ListItem
-import androidx.tv.material3.Switch
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.components.BasicDialog
+import com.github.damontecres.wholphin.ui.components.GlassToggle
 import com.github.damontecres.wholphin.ui.main.settings.TitleText
 import com.github.damontecres.wholphin.ui.preferences.SwitchColors
 import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
@@ -78,7 +78,7 @@ fun SearchTypeOptionsDialogContent(
                         Text(stringResource(searchableType.titleStringRes))
                     },
                     trailingContent = {
-                        Switch(
+                        GlassToggle(
                             checked = checked,
                             onCheckedChange = {},
                             colors = SwitchColors(),
@@ -114,7 +114,7 @@ fun SearchTypeOptionsDialogContent(
                             Text(stringResource(R.string.discover))
                         },
                         trailingContent = {
-                            Switch(
+                            GlassToggle(
                                 checked = discoverEnabled,
                                 onCheckedChange = {},
                                 colors = SwitchColors(),

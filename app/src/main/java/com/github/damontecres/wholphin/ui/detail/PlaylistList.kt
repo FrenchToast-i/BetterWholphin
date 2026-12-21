@@ -59,6 +59,8 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.PlaylistInfo
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
+import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
+import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
 import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
@@ -302,6 +304,8 @@ fun PlaylistDialog(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier =
                 Modifier
+                    .backdropOverlayGuard()
+                    .selectKeyPressGuard()
                     // The playlist picker is a dialog window with nothing behind it to sample, so
                     // in glass mode it takes the material's smoked fallback rather than the
                     // classic elevation slab.

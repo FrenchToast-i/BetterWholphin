@@ -275,7 +275,6 @@ fun ContextMenu(
         dialogItems = dialogItems,
         onDismissRequest = onDismissRequest,
         dismissOnClick = false,
-        waitToLoad = contextMenu.fromLongClick,
     )
     if (chooseVersion != null) {
         chooseVersion?.let { params ->
@@ -285,7 +284,6 @@ fun ContextMenu(
                 dialogItems = params.items,
                 onDismissRequest = { chooseVersion = null },
                 dismissOnClick = true,
-                waitToLoad = params.fromLongClick,
                 elevation = 3.dp,
             )
         }
@@ -322,7 +320,6 @@ fun ContextMenu(
             dialogItems = dialogItems,
             onDismissRequest = { showPlayWithDialog = false },
             dismissOnClick = true,
-            waitToLoad = false,
             elevation = 3.dp,
         )
     }
@@ -717,7 +714,6 @@ fun ContextMenu(
         dialogItems = dialogItems,
         onDismissRequest = onDismissRequest,
         dismissOnClick = true,
-        waitToLoad = item.fromLongClick,
     )
 }
 
@@ -741,7 +737,6 @@ fun ContextMenu(
         dialogItems = dialogItems,
         onDismissRequest = onDismissRequest,
         dismissOnClick = false,
-        waitToLoad = item.fromLongClick,
     )
     if (showDeleteDialog) {
         ConfirmDeleteDialog(
@@ -907,7 +902,6 @@ fun ContextMenu(
         dialogItems = dialogItems,
         onDismissRequest = onDismissRequest,
         dismissOnClick = false,
-        waitToLoad = item.fromLongClick,
     )
 }
 

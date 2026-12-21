@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -76,6 +78,7 @@ import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.delay
@@ -95,6 +98,49 @@ data class DialogParams(
     val title: String,
     val items: List<DialogItemEntry>,
 )
+
+private val SelectKeyCodes =
+    setOf(
+        KeyEvent.KEYCODE_ENTER,
+        KeyEvent.KEYCODE_DPAD_CENTER,
+        KeyEvent.KEYCODE_NUMPAD_ENTER,
+        KeyEvent.KEYCODE_BUTTON_A,
+    )
+
+/**
+ * Swallows a Select release that arrives in a dialog window without a matching press in it.
+ *
+ * Holding OK on a card opens a context menu on the first repeat while the key is still down.
+ * The new dialog window receives the rest of that hold and its final key-up, even though the
+ * focused row never saw the key-down. The row read the release as a click, so long-pressing a
+ * tile immediately chose the first menu item. This guard runs on the preview pass at the dialog
+ * root: only a Select key-down with repeatCount 0 (a fresh press inside this window) arms the
+ * release, and an unarmed release is consumed before any child sees it. Every dialog root uses
+ * this modifier, so the same rule covers menus, pickers and prompts app-wide.
+ */
+@Composable
+fun Modifier.selectKeyPressGuard(): Modifier {
+    val armed = remember { booleanArrayOf(false) }
+    return this.onPreviewKeyEvent { event ->
+        val native = event.nativeKeyEvent
+        if (native.keyCode !in SelectKeyCodes) return@onPreviewKeyEvent false
+        when (native.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (native.repeatCount == 0) armed[0] = true
+                false
+            }
+
+            KeyEvent.ACTION_UP -> {
+                val freshPress = armed[0]
+                armed[0] = false
+                // Consume the orphan release; let a release that matches a press here through.
+                !freshPress
+            }
+
+            else -> false
+        }
+    }
+}
 
 sealed interface DialogItemEntry
 
@@ -206,8 +252,6 @@ data class DialogItem(
 
 /**
  * Show a dialog with a list of entries.
- *
- * @param waitToLoad items start as disabled for about ~1s, which is useful if the dialog spawned from a long press
  */
 @Composable
 fun DialogPopup(
@@ -216,7 +260,6 @@ fun DialogPopup(
     dialogItems: List<DialogItemEntry>,
     onDismissRequest: () -> Unit,
     dismissOnClick: Boolean = true,
-    waitToLoad: Boolean = true,
     properties: DialogProperties = DialogProperties(),
     elevation: Dp = 1.dp,
     /**
@@ -226,20 +269,8 @@ fun DialogPopup(
      */
     listModifier: Modifier = Modifier,
 ) {
-    var waiting by remember { mutableStateOf(waitToLoad) }
+    // selectKeyPressGuard() below handles the long-press key-up itself, for holds of any length.
     if (showDialog) {
-        if (waitToLoad) {
-            LaunchedEffect(Unit) {
-                // This is a hack because a long click will propagate here and click the first list item
-                // So this disables the list items assuming the user will stop pressing when the dialog appears
-                // This is also bypassed in the code below if the user releases the enter/d-pad center button
-                waiting = true
-                delay(1000)
-                waiting = false
-            }
-        } else {
-            waiting = false
-        }
         Dialog(
             onDismissRequest = onDismissRequest,
             properties = properties,
@@ -257,26 +288,14 @@ fun DialogPopup(
             DialogPopupContent(
                 title = title,
                 dialogItems = dialogItems,
-                waiting = waiting,
                 onDismissRequest = onDismissRequest,
                 dismissOnClick = dismissOnClick,
                 listModifier = listModifier,
                 modifier =
                     Modifier
-                        .onKeyEvent { event ->
-                            val code = event.nativeKeyEvent.keyCode
-                            if (event.nativeKeyEvent.action == KeyEvent.ACTION_UP &&
-                                code in
-                                setOf(
-                                    KeyEvent.KEYCODE_ENTER,
-                                    KeyEvent.KEYCODE_DPAD_CENTER,
-                                    KeyEvent.KEYCODE_NUMPAD_ENTER,
-                                )
-                            ) {
-                                waiting = false
-                            }
-                            false
-                        }.then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
+                        .backdropOverlayGuard()
+                        .selectKeyPressGuard()
+                        .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
                         .glassDialogSurface(shape = shape, classicElevation = elevation)
                         .padding(PaddingValues(if (glass) 20.dp else 24.dp)),
             )
@@ -288,7 +307,6 @@ fun DialogPopup(
 fun DialogPopupContent(
     title: String,
     dialogItems: List<DialogItemEntry>,
-    waiting: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     dismissOnClick: Boolean = true,
@@ -324,7 +342,7 @@ fun DialogPopupContent(
                         val focused by interactionSource.collectIsFocusedAsState()
                         ListItem(
                             selected = item.selected,
-                            enabled = !waiting && item.enabled,
+                            enabled = item.enabled,
                             shape = glassMenuRowShape(),
                             colors = glassMenuRowColors(),
                             glow = glassMenuRowGlow(),
@@ -346,7 +364,7 @@ fun DialogPopupContent(
                                     // A disabled row is information, not an action. Leaving it
                                     // focusable put a dead stop between Refresh and Close and
                                     // drew a focus ring around a row that could not be activated.
-                                    .focusProperties { canFocus = item.enabled && !waiting }
+                                    .focusProperties { canFocus = item.enabled }
                                     .lazyListWrapScrolling(
                                         listState,
                                         focused,
@@ -373,7 +391,6 @@ fun DialogPopup(
     listModifier: Modifier = Modifier,
 ) = DialogPopup(
     showDialog = true,
-    waitToLoad = params.fromLongClick,
     title = params.title,
     dialogItems = params.items,
     onDismissRequest = onDismissRequest,
@@ -430,6 +447,8 @@ fun ScrollableDialog(
                 content = content,
                 modifier =
                     Modifier
+                        .backdropOverlayGuard()
+                        .selectKeyPressGuard()
                         .width(width)
                         .heightIn(max = maxHeight)
                         .focusable()
@@ -481,6 +500,8 @@ fun BasicDialog(
         Box(
             modifier =
                 Modifier
+                    .backdropOverlayGuard()
+                    .selectKeyPressGuard()
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
                     .glassDialogSurface(shape = shape, classicElevation = elevation),
         ) {

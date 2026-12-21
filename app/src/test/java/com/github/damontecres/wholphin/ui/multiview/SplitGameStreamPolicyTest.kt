@@ -251,6 +251,26 @@ class SplitGameStreamPolicyTest {
     }
 
     @Test
+    fun `wall tiles cap decode size and bitrate lower as the wall grows`() {
+        val carousel = SplitGameStreamPolicy.tileCaps(SplitGamesPlanner.WallMode.ONE_TO_TWO)
+        val twoByTwo = SplitGameStreamPolicy.tileCaps(SplitGamesPlanner.WallMode.TWO_BY_TWO)
+        val threeByThree = SplitGameStreamPolicy.tileCaps(SplitGamesPlanner.WallMode.THREE_BY_THREE)
+        assertEquals(SplitGameStreamPolicy.TileCaps(1920, 1080, 6_000_000), carousel)
+        assertEquals(SplitGameStreamPolicy.TileCaps(1280, 720, 3_000_000), twoByTwo)
+        assertEquals(SplitGameStreamPolicy.TileCaps(960, 540, 2_000_000), threeByThree)
+        assertTrue(threeByThree.maxWidth < twoByTwo.maxWidth && twoByTwo.maxWidth < carousel.maxWidth)
+        assertTrue(threeByThree.maxBitrate < twoByTwo.maxBitrate && twoByTwo.maxBitrate < carousel.maxBitrate)
+    }
+
+    @Test
+    fun `playback info uses the wall mode bitrate`() {
+        val dto = SplitGameStreamPolicy.playbackInfo(profile, allowTranscoding = true, maxBitrate = 2_000_000)
+        assertEquals(2_000_000, dto.maxStreamingBitrate)
+        val noTranscode = SplitGameStreamPolicy.playbackInfo(profile, allowTranscoding = false, maxBitrate = 2_000_000)
+        assertEquals(UNLIMITED_BITRATE, noTranscode.maxStreamingBitrate)
+    }
+
+    @Test
     fun `retry follows the main player's live retry rules`() {
         assertTrue(
             SplitGameStreamPolicy.shouldRetry(

@@ -39,7 +39,9 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.LiveSportsService
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.multiview.HorizontalGamePickerDialog
 import com.github.damontecres.wholphin.ui.multiview.MultiViewLayoutDialog
+import com.github.damontecres.wholphin.ui.multiview.MultiViewViewModel
 import com.github.damontecres.wholphin.ui.multiview.SplitGamesPlanner
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
@@ -73,6 +75,7 @@ fun LiveTvSportsPage(
     var filters by remember { mutableStateOf(LiveTvFilters()) }
     var showFilters by remember { mutableStateOf(false) }
     var showWallChooser by remember { mutableStateOf(false) }
+    var showHorizontalPicker by remember { mutableStateOf(false) }
     var programActions by remember { mutableStateOf<TvProgram?>(null) }
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -138,16 +141,17 @@ fun LiveTvSportsPage(
     // The pill follows the same rules as the wall itself: one programme per channel, one
     // channel per fixture, real games before filler. A simulcast on two channels would leave
     // the wall with a single game, so it does not count as two games here.
-    val liveWallGameCount =
-        remember(sports, now) {
+    val liveWallGames =
+        remember(sports, channelsById, now) {
             val games =
                 sports.map { program ->
+                    val channel = channelsById[program.channelId]
                     LiveSportsService.SportsGame(
                         programId = program.id,
                         channelId = program.channelId,
                         title = program.name.orEmpty(),
-                        channelName = null,
-                        channelNumber = null,
+                        channelName = channel?.name,
+                        channelNumber = channel?.number,
                         start = program.start,
                         end = program.end,
                         imageUrl = program.imageUrl,
@@ -155,9 +159,19 @@ fun LiveTvSportsPage(
                     )
                 }
             SplitGamesPlanner
-                .initialWall(SplitGamesPlanner.liveGames(games, now))
-                .size
+                .liveGames(games, now)
+                .map { game ->
+                    MultiViewViewModel.WallGame(
+                        channelId = game.channelId,
+                        title = game.title,
+                        channelName = game.channelName,
+                        channelNumber = game.channelNumber,
+                        start = game.start,
+                        end = game.end,
+                    )
+                }
         }
+    val liveWallGameCount = liveWallGames.size
     val upcoming = sports.count { it.start.isAfter(now) }
 
     fun openProgram(program: TvProgram) {
@@ -206,8 +220,34 @@ fun LiveTvSportsPage(
             onDismiss = { showWallChooser = false },
             onSelect = { mode ->
                 showWallChooser = false
-                viewModel.navigationManager.navigateTo(Destination.MultiView(mode))
+                if (mode == SplitGamesPlanner.WallMode.ONE_TO_TWO) {
+                    showHorizontalPicker = true
+                } else {
+                    viewModel.navigationManager.navigateTo(Destination.MultiView(mode))
+                }
             },
+        )
+    }
+
+    if (showHorizontalPicker) {
+        HorizontalGamePickerDialog(
+            games = liveWallGames,
+            initialSelection =
+                liveWallGames
+                    .take(2)
+                    .map { it.channelId },
+            onWatch = { selected ->
+                showHorizontalPicker = false
+                if (selected.isNotEmpty()) {
+                    viewModel.navigationManager.navigateTo(
+                        Destination.MultiView(
+                            mode = SplitGamesPlanner.WallMode.ONE_TO_TWO,
+                            channelIds = selected,
+                        ),
+                    )
+                }
+            },
+            onDismiss = { showHorizontalPicker = false },
         )
     }
 

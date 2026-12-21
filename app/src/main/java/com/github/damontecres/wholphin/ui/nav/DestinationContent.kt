@@ -389,6 +389,7 @@ fun DestinationContent(
             MultiViewPage(
                 preferences = preferences,
                 mode = destination.mode,
+                channelIds = destination.channelIds,
                 modifier = modifier,
             )
         }

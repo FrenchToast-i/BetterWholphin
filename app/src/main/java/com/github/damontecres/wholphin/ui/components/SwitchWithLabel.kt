@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Switch
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
@@ -109,11 +108,11 @@ fun SwitchWithLabel(
         )
 
         Spacer(modifier = Modifier.padding(start = 8.dp))
-        Switch(
+        GlassToggle(
             checked = checked,
             enabled = enabled,
             onCheckedChange = {
-                onStateChange(!checked)
+                onStateChange(it)
             },
         )
     }

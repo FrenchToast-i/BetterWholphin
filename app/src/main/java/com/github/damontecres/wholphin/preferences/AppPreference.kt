@@ -603,7 +603,7 @@ sealed interface AppPreference<Pref, T> {
         val LiquidGlass =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.liquid_glass_mode,
-                defaultValue = false,
+                defaultValue = true,
                 getter = { it.interfacePreferences.liquidGlass },
                 setter = { prefs, value ->
                     prefs.updateInterfacePreferences {

@@ -64,6 +64,7 @@ import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
+import com.github.damontecres.wholphin.services.TmdbItem
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.cards.ItemRow
@@ -143,6 +144,16 @@ internal fun RenovatedHomeContent(
     forYouEnabled: Boolean = true,
     /** Optional My List shelf, drawn below New and hidden by the shelf itself when empty. */
     myListShelf: (@Composable () -> Unit)? = null,
+    /** "Because you're watching ..." from TMDB; hidden when there is no key or no seed. */
+    tmdbHomeState: TmdbHomeViewModel.State = TmdbHomeViewModel.State.Hidden,
+    onTmdbHomeFocus: (TmdbItem) -> Unit = {},
+    /** TMDB's weekly Top 10; hidden when there is no key. */
+    tmdbTopTenState: TmdbTopTenViewModel.State = TmdbTopTenViewModel.State.Hidden,
+    onTmdbTopTenFocus: (TmdbItem) -> Unit = {},
+    /** Seerr requests still being fetched; hidden when Seerr is not connected or idle. */
+    seerrRequestsState: SeerrRequestsViewModel.State = SeerrRequestsViewModel.State.Hidden,
+    onSeerrFocus: (TmdbItem) -> Unit = {},
+    onFindTmdbInLibrary: (TmdbItem) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalLiquidGlass.current
@@ -361,6 +372,29 @@ internal fun RenovatedHomeContent(
                 }
             }
 
+            if (tmdbHomeState is TmdbHomeViewModel.State.Ready) {
+                item(key = "tmdb_home") {
+                    TmdbHomeShelf(
+                        state = tmdbHomeState,
+                        onFindInLibrary = onFindTmdbInLibrary,
+                        onFocusItem = onTmdbHomeFocus,
+                        onFocusSeed = { item -> item?.let(onUpdateBackdrop) },
+                        modifier = Modifier.fillMaxWidth().then(homeItemMotion()),
+                    )
+                }
+            }
+
+            if (seerrRequestsState is SeerrRequestsViewModel.State.Ready) {
+                item(key = "seerr_requests") {
+                    SeerrRequestShelf(
+                        state = seerrRequestsState,
+                        onFindInLibrary = onFindTmdbInLibrary,
+                        onFocusItem = onSeerrFocus,
+                        modifier = Modifier.fillMaxWidth().then(homeItemMotion()),
+                    )
+                }
+            }
+
             if (feed.library.isNotEmpty()) {
                 item(key = "library_label") {
                     HomeSectionHeader(
@@ -383,6 +417,17 @@ internal fun RenovatedHomeContent(
                         onUpdateBackdrop = onUpdateBackdrop,
                         onClickViewMore = onClickViewMore,
                         modifier = homeItemMotion(),
+                    )
+                }
+            }
+
+            if (tmdbTopTenState is TmdbTopTenViewModel.State.Ready) {
+                item(key = "tmdb_top_ten") {
+                    TmdbTopTenShelf(
+                        state = tmdbTopTenState,
+                        onFindInLibrary = onFindTmdbInLibrary,
+                        onFocusItem = onTmdbTopTenFocus,
+                        modifier = Modifier.fillMaxWidth().then(homeItemMotion()),
                     )
                 }
             }

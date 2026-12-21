@@ -39,6 +39,12 @@ a setting it never opens.
   condensed operating notes.
 - Preference is `InterfacePreferences.liquid_glass` (proto field 16), surfaced as
   `AppPreference.LiquidGlass` in the Interface group and read anywhere via `LocalLiquidGlass`.
+  New installs default to glass (`AppPreference.LiquidGlass.defaultValue = true`, and
+  `AppPreferencesSerializer.defaultValue` copies it); existing installs keep their saved value.
+- Toggles go through `GlassToggle` (`ui/components/GlassToggle.kt`): LiquidKit's iOS-style
+  `LiquidToggle` (`io.github.androidpoet:liquidkit:0.1.0`) in glass mode and the tv-material
+  `Switch` in classic/Expressive. Do not call `Switch` directly in a new preference row, and keep
+  the toggle unfocusable (`canFocus = false`) so the enclosing row stays the D-pad target.
 - The material library is KMPLiquidGlass, published as `io.github.kashif-mehmood-km:backdrop`
   (`0.0.1-alpha02`); there is no `kmpliquidglass` artifact. It ships Modifier extensions
   (`drawBackdrop`, `layerBackdrop`, `rememberLayerBackdrop`), not a composable wrapper.
@@ -342,14 +348,17 @@ a setting it never opens.
 - On the TV emulator the home backdrop artwork can take ~20s to appear after a cold start; glass
   looks art-less and washed out until Coil/Jellyfin deliver it. Not a layout bug.
 - **Performance (full contract in `docs/liquid-glass.md` §14):** continuous motion behind glass
-  or in the sampled page samples the shared ~24fps `BackdropFrameClock` (`LocalBackdropClock`,
+  or in the sampled page samples the shared 20fps `BackdropFrameClock` (`LocalBackdropClock`,
   `rememberBackdropFrameClock`, whose only state is accumulated `elapsedNanos`) in draw lambdas —
   ambient, wash, `LivePulseDot`, `Snowfall`, `ChristmasLights` (glass branches only) and the
   focused-label scroll (`glassMarquee`, selected by `enableMarquee`, which draws the primary and
   wrapped copies like stock; stock `basicMarquee` runs three display-rate passes, about 15–20s of
   60fps page-layer and bar re-rendering per long-title focus move). Rare state changes and
   non-glass paths are not on this clock. Do not add `rememberInfiniteTransition`, `basicMarquee`
-  or vsync loops in glass; classic and Expressive keep their own.
+  or vsync loops in glass; classic and Expressive keep their own. `BackdropFrameIntervalNanos`
+  is 20 fps, `AMBIENT_FRAME_NANOS` is 25 fps for the standalone ambient scene, the shell stops
+  the clock while any `backdropOverlayGuard()` dialog window is open (`BackdropOverlayGate`), and
+  `GlassBackdropWash` is skipped when `backdrop.imageUrl == null`.
 - The shell and setup attach `BackdropInteractionGate` (`Modifier.backdropInputGate`, 900ms hold
   after the last key-down); while hot the clock stops, so the live wallpaper, live effects and
   marquee hold still during navigation. Pass the clock's active condition as a lambda: it is
@@ -508,7 +517,8 @@ a setting it never opens.
   not an edge case.
 - `ui/components/TmdbCard.kt` owns the poster, dialog, attribution and `TmdbPosterShelf` shared
   by both surfaces. Do not fork a second TMDB card — or a second titled shelf — for a new
-  surface; the shelves have to be the same object.
+  surface; the shelves have to be the same object. The shelf is a scrollable `LazyRow` of 142dp
+  cards showing up to 10 items (5 when `singleRow` is true).
 - Discovery participates in the focus model. A TMDB title is not in the library, so it has no
   item id and cannot go through `BackdropService.submit(BaseItem)`; the shelf reports the focused
   poster through `onFocusItem` and both TMDB ViewModels submit `TmdbService.imageUrl(backdropPath,
@@ -518,11 +528,13 @@ a setting it never opens.
   before anything is focused. Library results follow the same rule through
   `SearchViewModel.updateBackdrop`, which is why `SearchCombinedResults` takes both focus
   callbacks.
-- The library is asked first, and `TmdbSearchSection` ("Also on TMDB") answers a query the
-  library owns nothing for, so a search that came back empty still ends somewhere the viewer can
-  act. It is drawn only when every searchable type finished empty, it is debounced by hand
-  (`collectLatest` + `delay`) because a TV keyboard types one character at a time, and it stays
-  silent without a key so the page keeps exactly the empty state it had before.
+- The library is asked first, and `TmdbSearchSection` ("Also on TMDB") now shows beside the
+  library results whenever the query is non-blank, not only when the library has no matches. In
+  per-type search it follows the library rows; in combined search it sits under the library grid
+  through `SearchGrid(footer = …)`, and in the empty-library branch it stays below the message
+  with `singleRow = true` and the focus handoff. It is debounced by hand (`collectLatest` +
+  `delay`) because a TV keyboard types one character at a time, and it stays silent without a key
+  so the page keeps its old look.
 - That shelf is the only focusable thing on an otherwise empty results page, so the search
   action (`searchClicked` in `SearchPage`) hands it focus through `firstFocusRequester`.
   Without the handoff the request targets result row 0, which drew nothing, and focus ends up
@@ -672,14 +684,25 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
 
 - **Split games is the live-sport multi-view wall** (`Destination.MultiView(mode)`,
   `ui/multiview`). The Sports page's **Watch multiple** pill opens a Liquid Glass chooser
-  (`MultiViewLayoutDialog`) with three previews: **1–2 games** (one large rounded game with
-  the next peeking in), **2×2** and **3×3**. One live game is enough to open the chooser; the
-  wall never shows one channel twice.
-- **Layout follows the chosen mode and tile count:** the 1–2 carousel is a horizontal row of
-  large rounded cards (up to 12 live games, at most three players open around the focused
-  tile); 2×2 holds up to four games and 3×3 up to nine in three columns. Fewer tiles fall
-  back to the adaptive layouts (one full, two side by side, three feature-left). Tiles keep
-  the full picture with letterboxing; never crop a live game to fill a tile.
+  (`MultiViewLayoutDialog`) with three previews: **Horizontal view**, **2×2** and **3×3**. One
+  live game is enough to open the chooser; the wall never shows one channel twice. The enum name
+  `WallMode.ONE_TO_TWO` is kept for serialization even though the card says Horizontal view.
+- **Horizontal view shows a picked list.** Choosing it opens `HorizontalGamePickerDialog`, a
+  checklist of live games capped at `SplitGamesPlanner.HORIZONTAL_PICK_LIMIT` (10), and **Watch**
+  opens the carousel with exactly the checked games in that order. The picked channel ids ride on
+  `Destination.MultiView.channelIds`; picked tiles are manual, so the auto-pick never replaces
+  them. A wall opened with no picked list still auto-fills from the live snapshot.
+- **Layout follows the chosen mode and tile count:** the Horizontal view carousel is a
+  horizontal row of large rounded cards (at most three players open around the focused tile);
+  2×2 holds up to four games and 3×3 up to nine in three columns. Fewer tiles fall back to the
+  adaptive layouts (one full, two side by side, three feature-left). Tiles keep the full picture
+  with letterboxing; never crop a live game to fill a tile.
+- **Tile decode and bitrate caps follow the layout** (`SplitGameStreamPolicy.tileCaps`):
+  Horizontal view 1080p / 6 Mbps, 2×2 720p / 3 Mbps, 3×3 540p / 2 Mbps. Wall players are created
+  with those caps and `tunneling=false`; the fallback PlaybackInfo requests the same cap. The
+  full-screen player takes the same provider-first path for live channels
+  (`changeStreams(..., preferProviderDirect = isLiveTv)` in `PlaybackViewModel`), falling back to
+  the Jellyfin relay with the toast "Direct stream failed; using Jellyfin".
 - **Idle chrome hides itself.** After 3.5 s without input the wall shows only the streams: no
   header, live counter, badges, titles or outlines. Any key, focus move or picker close shows
   the focused tile's outline, title, score/channel and sound mark, plus a small top hint, then
@@ -728,6 +751,15 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
   `values/strings_live_extra.xml`.
 - **Tests:** `SplitGamesPlannerTest`, `SplitGameStreamPolicyTest` and `ContinuityPolicyTest`
   cover wall selection, layouts, stream choices, retries and provider URL handling.
+
+## Dialog keys
+
+- **A long press must not click the menu it opens.** Every dialog root carries
+  `Modifier.selectKeyPressGuard()` (`ui/components/Dialogs.kt`): a Select key-up with no matching
+  key-down inside that dialog window is ignored. Do not add a raw `Dialog` without it and do not
+  bring back `waitToLoad`/`waiting` timing hacks. The guard is on `BasicDialog`, `DialogPopup`,
+  `DialogPopupContent` and every hand-rolled `Dialog` root (including all branches of
+  `LocaleChoiceDialog`).
 
 ## Live TV details worth keeping
 
@@ -1016,6 +1048,22 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
 - The page opens on the viewer's own rows: Continue watching, Watch live, Recently added. The
   `Watch live` row is a configured `HomeRowConfig` row and already draws the tuner's live games as
   16:9 cards, so sport is one shelf from the top without a second data path.
+
+## Home rows, December 2026 pass
+
+- **Why Home looked empty:** `HomeFeed` consumes the watch rows, `TvPrograms` and every
+  `RecentlyAdded` row into the lead, ON NOW, Keep going and New shelves. Under the default
+  settings no library row was left to draw below them, so Home showed one section.
+- `HomeSettingsService.withUsefulRows` appends real library rows without repeating configured
+  ones: **Recently released** and **Suggestions** for Movies and Shows, **Genres** for Movies, and
+  **Favorite** rows for MOVIE / SERIES. Empty rows are hidden by the page, so they cost nothing.
+- `SUPPORTED_HOME_PAGE_SETTINGS_VERSION` is 2. v1 settings are migrated on load from any source
+  (`loadFromLocal` and `migrateSettings` in `fetchSettingsFor`), and saved back for LOCAL and
+  SERVER_PROFILE. Keep the migration when adding row types.
+- Home now wires the discovery shelves back in: TMDB **Because you're watching**
+  (`TmdbHomeShelf`), the Seerr requests rail (`SeerrRequestShelf`, only when
+  `preferences.seerrEnabled`) and TMDB Top 10 (`TmdbTopTenShelf`), each hidden while its state is
+  not `Ready`. `HomePage` refreshes them on `LifecycleStartEffect(seerrEnabled)`.
 
 ## Backdrops follow focus everywhere
 

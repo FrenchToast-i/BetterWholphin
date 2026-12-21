@@ -7,6 +7,8 @@ import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
 import com.github.damontecres.wholphin.ui.components.glassMenuRowColors
 import com.github.damontecres.wholphin.ui.components.glassMenuRowShape
+import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
+import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import android.view.Gravity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -359,6 +361,8 @@ fun PlaybackDialog(
                 Box(
                     modifier =
                         Modifier
+                            .backdropOverlayGuard()
+                            .selectKeyPressGuard()
                             .wrapContentSize()
                             .then(
                                 if (LocalLiquidGlass.current) {
@@ -484,6 +488,8 @@ fun SubtitleChoiceBottomDialog(
         Box(
             modifier =
                 Modifier
+                    .backdropOverlayGuard()
+                    .selectKeyPressGuard()
                     .wrapContentSize()
                     .padding(8.dp)
                     .playbackPopupSurface(),
@@ -647,6 +653,8 @@ fun StreamChoiceBottomDialog(
         Box(
             modifier =
                 Modifier
+                    .backdropOverlayGuard()
+                    .selectKeyPressGuard()
                     .wrapContentSize()
                     .padding(8.dp)
                     .playbackPopupSurface(),

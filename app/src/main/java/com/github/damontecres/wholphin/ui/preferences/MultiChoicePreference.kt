@@ -15,9 +15,9 @@ import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.tv.material3.Switch
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.components.DialogItem
+import com.github.damontecres.wholphin.ui.components.GlassToggle
 import com.github.damontecres.wholphin.ui.components.DialogParams
 import com.github.damontecres.wholphin.ui.components.DialogPopup
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
@@ -72,7 +72,7 @@ fun <T> MultiChoicePreference(
                                 headlineContent = { valueDisplay.invoke(index, item) },
                                 supportingContent = { subtitleDisplay.invoke(index, item) },
                                 trailingContent = {
-                                    Switch(
+                                    GlassToggle(
                                         checked = selectedValues.contains(item),
                                         onCheckedChange = {
                                             onClick.invoke(item)
@@ -113,7 +113,6 @@ fun <T> MultiChoicePreference(
                 title = it.title,
                 dialogItems = it.items,
                 onDismissRequest = { dialogParams = null },
-                waitToLoad = false,
                 dismissOnClick = false,
             )
         }

@@ -122,7 +122,6 @@ fun RequestMovie(
                     DialogPopupContent(
                         title = movie.title + " (${movie.releaseDate ?: ""})",
                         dialogItems = items,
-                        waiting = false,
                         onDismissRequest = {},
                         dismissOnClick = false,
                         modifier = modifier.focusRequester(focusRequester),

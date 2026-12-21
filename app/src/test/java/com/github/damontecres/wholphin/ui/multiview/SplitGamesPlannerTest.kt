@@ -163,6 +163,33 @@ class SplitGamesPlannerTest {
     }
 
     @Test
+    fun `picked wall keeps the viewer's order skips missing channels and caps the list`() {
+        val a = game("A game", -1, 2)
+        val b = game("B game", -1, 2)
+        val c = game("C game", -1, 2)
+        val live = listOf(a, b, c)
+        val picked =
+            SplitGamesPlanner.pickedWall(
+                pickedChannelIds =
+                    listOf(
+                        c.channelId,
+                        UUID.randomUUID(),
+                        a.channelId,
+                        c.channelId,
+                        b.channelId,
+                    ),
+                live = live,
+            )
+        assertEquals(listOf(c, a, b), picked)
+        assertEquals(
+            listOf(c, a),
+            SplitGamesPlanner.pickedWall(listOf(c.channelId, a.channelId, b.channelId), live, limit = 2),
+        )
+        assertEquals(emptyList<LiveSportsService.SportsGame>(), SplitGamesPlanner.pickedWall(listOf(a.channelId), live, limit = 0))
+        assertEquals(emptyList<LiveSportsService.SportsGame>(), SplitGamesPlanner.pickedWall(emptyList(), live))
+    }
+
+    @Test
     fun `wall modes set how many live games they pick`() {
         assertEquals(12, SplitGamesPlanner.WallMode.ONE_TO_TWO.capacity)
         assertEquals(4, SplitGamesPlanner.WallMode.TWO_BY_TWO.capacity)

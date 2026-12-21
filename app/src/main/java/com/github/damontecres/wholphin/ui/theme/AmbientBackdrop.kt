@@ -31,8 +31,8 @@ import kotlin.random.Random
 
 private const val TAU = 6.2831855f
 
-/** About 30 fps: the scene drifts slowly, so half the redraws look the same on a television. */
-private const val AMBIENT_FRAME_NANOS = 33_000_000L
+/** About 25 fps: the scene drifts slowly, so fewer redraws look the same on a television. */
+private const val AMBIENT_FRAME_NANOS = 40_000_000L
 
 /**
  * The kind of moving scene a theme gets.

@@ -365,12 +365,13 @@ class PlaybackViewModelTests {
         }
 
     @Test
-    fun `Live channel can switch to the provider link`() =
+    fun `Live channel starts on the provider link and can switch back to the relay`() =
         runTest(testDispatcher) {
             setupPreferences { allowTranscoding = false }
             val channel = tvChannel()
             val providerUrl = "http://provider.example/live/channel.m3u8"
-            val liveSource = mediaSource.copy(path = providerUrl)
+            val liveSource =
+                mediaSource.copy(path = providerUrl, liveStreamId = "opened-live-stream")
             coEvery { mockUserLibraryApi.getItem(channel.id) } returns successResponse(channel)
             coEvery { mockMediaInfoApi.getPostedPlaybackInfo(any(), any()) } returns
                 successResponse(
@@ -379,12 +380,22 @@ class PlaybackViewModelTests {
                         playSessionId = playSessionId,
                     ),
                 )
+            every {
+                mockVideosApi.getVideoStreamUrl(
+                    itemId = any(),
+                    mediaSourceId = liveSource.id,
+                    liveStreamId = liveSource.liveStreamId,
+                    static = true,
+                    tag = liveSource.eTag,
+                    playSessionId = playSessionId,
+                )
+            } returns videoStreamUrl
 
             val viewModel = createViewModel(Destination.Playback(channel.id, 0L))
 
             Assert.assertTrue(viewModel.state.value.isLiveTv)
             Assert.assertTrue(viewModel.state.value.liveDirectSourceAvailable)
-            Assert.assertFalse(viewModel.state.value.liveDirectSource)
+            Assert.assertTrue(viewModel.state.value.liveDirectSource)
             Assert.assertNotNull(viewModel.state.value.currentPlayback)
             Assert.assertEquals(
                 org.jellyfin.sdk.model.api.BaseItemKind.TV_CHANNEL,
@@ -399,19 +410,30 @@ class PlaybackViewModelTests {
                 viewModel.state.value.currentPlayback?.mediaSourceInfo?.path,
             )
 
-            Assert.assertTrue(viewModel.applyLiveSource(true))
+            // Opening the channel already used the provider link, without opening a server
+            // live stream and without asking for a transcode.
+            verify(exactly = 1) { mockPlayer.setMediaItem(any<MediaItem>(), any<Long>()) }
+            coVerify(exactly = 1) { mockMediaInfoApi.getPostedPlaybackInfo(any(), any()) }
+
+            // The Jellyfin relay is still one choice away.
+            Assert.assertTrue(viewModel.applyLiveSource(false))
             testScheduler.advanceUntilIdle()
 
-            val directItem = slot<MediaItem>()
-            verify(exactly = 1) { mockPlayer.setMediaItem(capture(directItem)) }
-            Assert.assertEquals(providerUrl, directItem.captured.localConfiguration?.uri.toString())
-            Assert.assertTrue(viewModel.state.value.liveDirectSource)
+            Assert.assertFalse(viewModel.state.value.liveDirectSource)
+            val playedItems = mutableListOf<MediaItem>()
+            verify(exactly = 2) { mockPlayer.setMediaItem(capture(playedItems), any<Long>()) }
+            Assert.assertEquals(providerUrl, playedItems[0].localConfiguration?.uri.toString())
+            Assert.assertEquals(videoStreamUrl, playedItems[1].localConfiguration?.uri.toString())
 
-            // The server was asked for a source that cannot transcode, so the relay is a plain
-            // stream rather than a conversion.
-            val dto = slot<PlaybackInfoDto>()
-            coVerify(exactly = 1) { mockMediaInfoApi.getPostedPlaybackInfo(any(), capture(dto)) }
-            Assert.assertFalse(dto.captured.enableTranscoding == true)
+            // The first request used the provider link without opening a server live stream or
+            // transcoding; the relay request opened the server stream, still without transcoding
+            // because the household has Allow transcoding off.
+            val dtos = mutableListOf<PlaybackInfoDto>()
+            coVerify(exactly = 2) { mockMediaInfoApi.getPostedPlaybackInfo(any(), capture(dtos)) }
+            Assert.assertFalse(dtos[0].autoOpenLiveStream == true)
+            Assert.assertFalse(dtos[0].enableTranscoding == true)
+            Assert.assertTrue(dtos[1].autoOpenLiveStream == true)
+            Assert.assertFalse(dtos[1].enableTranscoding == true)
         }
 
     @Test

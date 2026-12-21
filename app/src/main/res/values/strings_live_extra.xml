@@ -4,9 +4,14 @@
     <string name="live_game_bar_next">Next: %1$s</string>
     <string name="live_game_wall_open">Watch multiple</string>
     <string name="live_game_wall_choose_title">Watch multiple</string>
-    <string name="live_game_wall_choose_summary">Choose how many games to watch at once.</string>
-    <string name="live_game_wall_mode_one">1–2 games</string>
-    <string name="live_game_wall_mode_one_hint">One big game, the next peeks in</string>
+    <string name="live_game_wall_choose_summary">Choose a view, then pick the games to watch.</string>
+    <string name="live_game_wall_mode_one">Horizontal view</string>
+    <string name="live_game_wall_mode_one_hint">Pick up to 10 games and scroll through them</string>
+    <string name="live_game_wall_pick_title">Pick games</string>
+    <string name="live_game_wall_pick_summary">Check up to %1$d live games, then press Watch.</string>
+    <string name="live_game_wall_pick_count">%1$d of %2$d selected</string>
+    <string name="live_game_wall_pick_limit">Up to %1$d games. Uncheck one to pick another.</string>
+    <string name="live_game_wall_pick_watch">Watch</string>
     <string name="live_game_wall_mode_two">2×2</string>
     <string name="live_game_wall_mode_two_hint">Four games at once</string>
     <string name="live_game_wall_mode_three">3×3</string>

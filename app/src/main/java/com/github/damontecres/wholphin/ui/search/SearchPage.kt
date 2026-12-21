@@ -455,6 +455,12 @@ fun SearchPage(
                             } else {
                                 SearchResult.NoQuery
                             },
+                        tmdbFocusRequester = tmdbShelfFocusRequester,
+                        onFindInLibrary = { item ->
+                            viewModel.navigationManager.navigateTo(
+                                Destination.Search(item.displayTitle),
+                            )
+                        },
                         focusRequester = focusRequesters[COMBINED_ROW],
                         onClickItem = onClickItem,
                         onLongClickItem = { index, item ->
@@ -595,6 +601,22 @@ fun SearchPage(
                                 )
                             }
                         }
+                        // TMDB matches sit beside the library results, not only when the
+                        // library has none: an owned title does not make the other matches
+                        // uninteresting. Same shelf shape, same poster size, scrollable.
+                        if (!allTypesEmpty) {
+                            item(key = "tmdb_search_shelf") {
+                                TmdbSearchSection(
+                                    query = query,
+                                    onFindInLibrary = { item ->
+                                        viewModel.navigationManager.navigateTo(
+                                            Destination.Search(item.displayTitle),
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -669,6 +691,10 @@ fun SearchCombinedResults(
     result: SearchResult,
     query: String = "",
     focusRequester: FocusRequester,
+    /** Where focus lands on the TMDB shelf when the library has no matches. */
+    tmdbFocusRequester: FocusRequester? = null,
+    /** Turns a TMDB match into a library search for its title. */
+    onFindInLibrary: ((com.github.damontecres.wholphin.services.TmdbItem) -> Unit)? = null,
     /**
      * What Seerr has for the same query. It is drawn as its own shelf above the library grid,
      * never merged into it: a title the household does not own is a request, and mixing the two
@@ -724,6 +750,15 @@ fun SearchCombinedResults(
                             },
                         modifier = Modifier.padding(16.dp),
                     )
+                    if (query.isNotBlank()) {
+                        TmdbSearchSection(
+                            query = query,
+                            firstFocusRequester = tmdbFocusRequester,
+                            singleRow = true,
+                            onFindInLibrary = onFindInLibrary,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
                     // The library has nothing, but Seerr may be able to fetch it: keeping the
                     // shelf here turns a dead end into a request instead of a sentence.
                     SeerrSearchShelf(
@@ -745,6 +780,18 @@ fun SearchCombinedResults(
                             onFocusDiscoverItem = onFocusDiscoverItem,
                             firstFocusRequester = discoveryShelfFocus,
                         )
+                    },
+                    // The library grid comes first, so the TMDB shelf sits under it here too,
+                    // matching the per-type search where it follows the library rows.
+                    footer = {
+                        if (query.isNotBlank()) {
+                            TmdbSearchSection(
+                                query = query,
+                                firstFocusRequester = tmdbFocusRequester,
+                                onFindInLibrary = onFindInLibrary,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
                     },
                     onClickItem = onClickItem,
                     onLongClickItem = onLongClickItem,
@@ -819,6 +866,7 @@ private fun <T : CardGridItem> SearchGrid(
     positionCallback: (columns: Int, position: Int) -> Unit,
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -827,25 +875,28 @@ private fun <T : CardGridItem> SearchGrid(
         header?.invoke()
         ItemRowTitle(stringResource(R.string.results))
 
-        CardGrid(
-            pager = items,
-            onClickItem = { index, item ->
-                onClickPosition.invoke(RowColumn(COMBINED_ROW, index))
-                onClickItem.invoke(index, item)
-            },
-            onLongClickItem = onLongClickItem,
-            onClickPlay = { index, item ->
-                onClickPosition.invoke(RowColumn(COMBINED_ROW, index))
-                onPlayItem.invoke(index, item)
-            },
-            letterPosition = { -1 },
-            gridFocusRequester = focusRequester,
-            showJumpButtons = false,
-            showLetterButtons = false,
-            positionCallback = positionCallback,
-            modifier = Modifier.fillMaxSize(),
-            cardContent = cardContent,
-        )
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            CardGrid(
+                pager = items,
+                onClickItem = { index, item ->
+                    onClickPosition.invoke(RowColumn(COMBINED_ROW, index))
+                    onClickItem.invoke(index, item)
+                },
+                onLongClickItem = onLongClickItem,
+                onClickPlay = { index, item ->
+                    onClickPosition.invoke(RowColumn(COMBINED_ROW, index))
+                    onPlayItem.invoke(index, item)
+                },
+                letterPosition = { -1 },
+                gridFocusRequester = focusRequester,
+                showJumpButtons = false,
+                showLetterButtons = false,
+                positionCallback = positionCallback,
+                modifier = Modifier.fillMaxSize(),
+                cardContent = cardContent,
+            )
+        }
+        footer?.invoke()
     }
 }
 

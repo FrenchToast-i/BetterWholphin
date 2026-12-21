@@ -87,7 +87,6 @@ fun <T> ChoicePreference(
                 title = it.title,
                 dialogItems = it.items,
                 onDismissRequest = { dialogParams = null },
-                waitToLoad = false,
                 dismissOnClick = false,
             )
         }
