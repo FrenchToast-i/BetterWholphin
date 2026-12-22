@@ -77,10 +77,10 @@ import java.util.UUID
 /**
  * Display a list of users plus option to add a new one or switch servers.
  *
- * Glass mode is a vertical sheet: profiles are rows beneath each other in a pane anchored to the
- * top-right of the setup screen, which is the layout a television viewer expects from a profile
- * picker and the one this fork asked for. The classic UI keeps the horizontal strip it has always
- * had, because that layout is also what the non-glass themes are shaped around.
+ * Every look uses the same vertical sheet: profiles are rows beneath each other in a pane anchored
+ * to the top-right of the setup screen. It used to branch on [LocalLiquidGlass] and draw an older
+ * horizontal strip before the account's look preference had loaded, which made the login screen
+ * flash a broken layout first. One layout in every theme removes that flicker.
  */
 @Composable
 fun UserList(
@@ -94,27 +94,15 @@ fun UserList(
 ) {
     var showDeleteDialog by remember { mutableStateOf<JellyfinUserAndImage?>(null) }
 
-    if (LocalLiquidGlass.current) {
-        GlassUserList(
-            users = users,
-            currentUser = currentUser,
-            onSwitchUser = onSwitchUser,
-            onAddUser = onAddUser,
-            onLongClickUser = { showDeleteDialog = it },
-            onSwitchServer = onSwitchServer,
-            modifier = modifier,
-        )
-    } else {
-        ClassicUserList(
-            users = users,
-            currentUser = currentUser,
-            onSwitchUser = onSwitchUser,
-            onAddUser = onAddUser,
-            onLongClickUser = { showDeleteDialog = it },
-            onSwitchServer = onSwitchServer,
-            modifier = modifier,
-        )
-    }
+    GlassUserList(
+        users = users,
+        currentUser = currentUser,
+        onSwitchUser = onSwitchUser,
+        onAddUser = onAddUser,
+        onLongClickUser = { showDeleteDialog = it },
+        onSwitchServer = onSwitchServer,
+        modifier = modifier,
+    )
 
     showDeleteDialog?.let { user ->
         DialogPopup(
@@ -178,6 +166,9 @@ private fun GlassUserList(
                 .width(392.dp)
                 .glassSurface(
                     shape = GlassTokens.panelShape,
+                    // The profile sheet is the glass layout in every look. Non-glass themes get
+                    // the material's translucent fallback pane instead of the bare wallpaper.
+                    enabled = true,
                     tint = GlassTokens.sheetTint,
                     scrim = GlassTokens.SHEET_SCRIM,
                     elevation = GlassTokens.dialogElevation,
@@ -423,197 +414,6 @@ private fun GlassServerRow(
 }
 
 @Composable
-private fun ClassicUserList(
-    users: List<JellyfinUserAndImage>,
-    currentUser: JellyfinUser?,
-    onSwitchUser: (JellyfinUser) -> Unit,
-    onAddUser: () -> Unit,
-    onLongClickUser: (JellyfinUserAndImage) -> Unit,
-    onSwitchServer: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            val focusRequester = remember { FocusRequester() }
-            val firstFocusRequester = remember { FocusRequester() }
-            if (users.isNotEmpty()) {
-                LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
-            }
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp),
-                modifier =
-                    Modifier
-                        .wrapContentWidth()
-                        .focusRestorer(firstFocusRequester)
-                        .focusRequester(focusRequester),
-            ) {
-                itemsIndexed(users) { index, user ->
-                    UserIconCard(
-                        user = user,
-                        isCurrentUser = user.user.id == currentUser?.id,
-                        onClick = { onSwitchUser.invoke(user.user) },
-                        onLongClick = { onLongClickUser.invoke(user) },
-                        modifier = if (index == 0) Modifier.focusRequester(firstFocusRequester) else Modifier,
-                    )
-                }
-                item {
-                    AddUserCard(onClick = { onAddUser.invoke() })
-                }
-            }
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-        ) {
-            Button(
-                onClick = { onSwitchServer.invoke() },
-                glass = false,
-                contentHeight = 44.dp,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.fa_arrow_left_arrow_right),
-                        fontFamily = FontAwesome,
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.switch_servers),
-                        style = MaterialTheme.typography.labelLarge,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UserIconCard(
-    user: JellyfinUserAndImage,
-    isCurrentUser: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val userColor = rememberIdColor(user.user.id)
-    val expressive = LocalMaterialExpressive.current
-    val cardShape = if (expressive) ExpressiveTokens.cardShape else CircleShape
-
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (expressive) 16.dp else 24.dp),
-    ) {
-        Surface(
-            onClick = onClick,
-            onLongClick = onLongClick,
-            interactionSource = interactionSource,
-            modifier =
-                Modifier
-                    .size(Cards.serverUserCircle)
-                    .then(
-                        if (expressive) {
-                            Modifier.expressiveScale(
-                                interactionSource = interactionSource,
-                                focusedScale = 1.06f,
-                                pressedScale = ExpressiveTokens.pressScale,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
-            shape = ClickableSurfaceDefaults.shape(shape = cardShape),
-            colors =
-                if (expressive) {
-                    ClickableSurfaceDefaults.colors(
-                        containerColor =
-                            if (isCurrentUser) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            },
-                        focusedContainerColor = MaterialTheme.colorScheme.secondary,
-                        focusedContentColor = MaterialTheme.colorScheme.onSecondary,
-                    )
-                } else {
-                    ClickableSurfaceDefaults.colors(
-                        containerColor = userColor.copy(alpha = if (isCurrentUser) 0.7f else 0.5f),
-                        focusedContainerColor = userColor.copy(alpha = if (isCurrentUser) 0.9f else 0.7f),
-                    )
-                },
-            border =
-                ClickableSurfaceDefaults.border(
-                    focusedBorder =
-                        Border(
-                            border =
-                                BorderStroke(
-                                    if (expressive) 2.dp else 3.dp,
-                                    if (expressive) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                ),
-                            shape = cardShape,
-                        ),
-                ),
-            scale =
-                if (expressive) {
-                    ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
-                } else {
-                    ClickableSurfaceDefaults.scale(focusedScale = 1.2f)
-                },
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                UserIconCardImage(
-                    id = user.user.id,
-                    name = user.user.name,
-                    imageUrl = user.imageUrl,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .then(if (expressive) Modifier.padding(10.dp) else Modifier),
-                )
-            }
-        }
-
-        Text(
-            text = user.user.name ?: user.user.id.toString(),
-            style = if (expressive) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-            fontWeight = if (expressive) FontWeight.SemiBold else FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier =
-                Modifier
-                    .width(Cards.serverUserCircle)
-                    .padding(horizontal = 4.dp),
-        )
-    }
-}
-
-@Composable
 fun UserIconCardImage(
     id: UUID,
     name: String?,
@@ -674,106 +474,3 @@ fun UserIconCardImagePreview() {
     }
 }
 
-@Composable
-private fun AddUserCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val addUserColor = MaterialTheme.colorScheme.surfaceVariant
-    val cardSize = Cards.height2x3 * 0.75f
-    val expressive = LocalMaterialExpressive.current
-    val cardShape = if (expressive) ExpressiveTokens.panelShape else CircleShape
-
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (expressive) 16.dp else 24.dp),
-    ) {
-        Surface(
-            onClick = onClick,
-            interactionSource = interactionSource,
-            modifier =
-                Modifier
-                    .size(cardSize)
-                    .then(
-                        if (expressive) {
-                            Modifier.expressiveScale(
-                                interactionSource = interactionSource,
-                                focusedScale = ExpressiveTokens.cardFocusScale,
-                                pressedScale = ExpressiveTokens.pressScale,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
-            shape = ClickableSurfaceDefaults.shape(shape = cardShape),
-            colors =
-                if (expressive) {
-                    ClickableSurfaceDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        focusedContainerColor = MaterialTheme.colorScheme.secondary,
-                        focusedContentColor = MaterialTheme.colorScheme.onSecondary,
-                    )
-                } else {
-                    ClickableSurfaceDefaults.colors(
-                        containerColor = addUserColor.copy(alpha = 0.4f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        focusedContainerColor = addUserColor.copy(alpha = 0.6f),
-                        focusedContentColor = MaterialTheme.colorScheme.onSurface,
-                    )
-                },
-            border =
-                ClickableSurfaceDefaults.border(
-                    focusedBorder =
-                        Border(
-                            border =
-                                BorderStroke(
-                                    if (expressive) 2.dp else 3.dp,
-                                    if (expressive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                ),
-                            shape = cardShape,
-                        ),
-                ),
-            scale =
-                if (expressive) {
-                    ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
-                } else {
-                    ClickableSurfaceDefaults.scale(focusedScale = 1.2f)
-                },
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = stringResource(R.string.add_user),
-                    tint = Color.Unspecified,
-                    modifier = Modifier.size(cardSize * 0.4f),
-                )
-            }
-        }
-
-        Text(
-            text = stringResource(R.string.add_user),
-            style =
-                if (expressive) {
-                    MaterialTheme.typography.titleMedium
-                } else {
-                    MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier =
-                Modifier
-                    .width(cardSize)
-                    .padding(horizontal = 4.dp),
-        )
-    }
-}

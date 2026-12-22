@@ -6,17 +6,24 @@ import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.data.model.TmdbRequestStatus
 import com.github.damontecres.wholphin.data.model.TmdbRequestUiState
 import com.github.damontecres.wholphin.services.NavigationManager
-import com.github.damontecres.wholphin.services.TmdbItem
+import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.StreamResult
 import com.github.damontecres.wholphin.services.StreamServerService
+import com.github.damontecres.wholphin.services.TmdbItem
 import com.github.damontecres.wholphin.services.TmdbRequestService
+import com.github.damontecres.wholphin.ui.detail.discover.streamTmdbItem
+import com.github.damontecres.wholphin.ui.detail.discover.toDiscoverItem
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
 import javax.inject.Inject
@@ -37,9 +44,18 @@ class TmdbRequestViewModel
         private val requestService: TmdbRequestService,
         private val navigationManager: NavigationManager,
         private val streamServerService: StreamServerService,
+        private val seerrServerRepository: SeerrServerRepository,
     ) : ViewModel() {
         private val _state = MutableStateFlow(TmdbRequestUiState())
         val state: StateFlow<TmdbRequestUiState> = _state
+
+        /** Whether Seerr is connected, so poster selection can open the full Seerr detail page. */
+        val seerrActive: StateFlow<Boolean> =
+            seerrServerRepository.active.stateIn(
+                viewModelScope,
+                SharingStarted.Eagerly,
+                seerrServerRepository.isActive,
+            )
 
         private var loadJob: Job? = null
 
@@ -153,6 +169,25 @@ class TmdbRequestViewModel
                     handledUrls = sources.map { it.url },
                 ),
             )
+        }
+
+        /**
+         * Open the unified Seerr detail page for [item], then close the discovery dialog.
+         *
+         * Navigation happens at once with the TMDB data the poster already carries; the detail
+         * page reads the current Seerr status itself. Waiting for a status call here would make
+         * the press look dead on a slow connection. [onOpened] runs on the main thread.
+         */
+        fun open(
+            item: TmdbItem,
+            onOpened: () -> Unit,
+        ) {
+            loadJob?.cancel()
+            loadJob =
+                viewModelScope.launchIO {
+                    navigationManager.navigateTo(Destination.DiscoveredItem(item.toDiscoverItem()))
+                    withContext(WholphinDispatchers.Main) { onOpened() }
+                }
         }
 
         /** Open a title the server already has, in the library rather than in TMDB. */

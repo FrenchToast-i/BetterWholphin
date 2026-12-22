@@ -60,6 +60,10 @@ class SeerrServerRepository
         val active: Flow<Boolean> =
             connection.map { it.connection is SeerrConnectionStatus.Success && seerrApi.active }
 
+        /** Synchronous snapshot of [active], for initial Flow state. */
+        val isActive: Boolean
+            get() = _connection.value.connection is SeerrConnectionStatus.Success && seerrApi.active
+
         fun clear() {
             _connection.update { SeerrState() }
             seerrApi.update("", null)

@@ -82,6 +82,7 @@ import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
@@ -407,7 +408,9 @@ fun <T : CardGridItem> CardGrid(
                                                 },
                                     )
                                 }
-                            cardContent.invoke(details)
+                            Box(Modifier.fillMaxWidth().expressiveAnimateItem(this)) {
+                                cardContent.invoke(details)
+                            }
                         }
                     }
                     if (pager.isEmpty()) {

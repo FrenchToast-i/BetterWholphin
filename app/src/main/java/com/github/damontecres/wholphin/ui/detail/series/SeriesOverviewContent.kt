@@ -64,6 +64,7 @@ import com.github.damontecres.wholphin.ui.formatSeasonNumber
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.logTab
 import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
+import com.github.damontecres.wholphin.ui.onFocusEnter
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
@@ -240,20 +241,20 @@ fun SeriesOverviewContent(
                             episodeRowFocusRequester.tryRequestFocus()
                         },
                         favoriteOnClick = favoriteOnClick,
-                        buttonOnFocusChanged = {
-                            if (it.isFocused) {
-                                scope.launch {
-                                    bringIntoViewRequester.bringIntoView()
-                                }
-                            }
-                        },
+                        buttonOnFocusChanged = {},
                         canDelete = canDelete.invoke(ep),
                         onConfirmDelete = { onConfirmDelete.invoke(ep) },
                         onChooseVersion = { onChooseVersion.invoke(ep, it) },
                         modifier =
                             Modifier
                                 .padding(top = 4.dp)
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .focusGroup()
+                                .onFocusEnter {
+                                    scope.launch {
+                                        bringIntoViewRequester.bringIntoView()
+                                    }
+                                },
                     )
                 }
 
@@ -286,6 +287,11 @@ fun SeriesOverviewContent(
                                     .focusRestorer(episodeRowFocusRequester)
 //                                    .focusRequester(episodeRowFocusRequester)
                                     .onFocusChanged {
+                                        if (it.hasFocus && !cardRowHasFocus) {
+                                            scope.launch {
+                                                bringIntoViewRequester.bringIntoView()
+                                            }
+                                        }
                                         cardRowHasFocus = it.hasFocus
                                     },
                         ) {
@@ -349,12 +355,6 @@ fun SeriesOverviewContent(
                                                     } else {
                                                         1f
                                                     }
-                                            }.onFocusChanged {
-                                                if (it.isFocused) {
-                                                    scope.launch {
-                                                        bringIntoViewRequester.bringIntoView()
-                                                    }
-                                                }
                                             }.onKeyEvent {
                                                 if (episode != null && isPlayKeyUp(it)) {
                                                     onClick.invoke(episode)

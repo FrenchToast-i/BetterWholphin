@@ -137,10 +137,9 @@ fun LiveTvSportsPage(
             DateUtils.getRelativeTimeSpanString(it.toEpochMilli()).toString()
         }
     val sports = remember(sportPrograms) { sportPrograms }
-    val liveCount = sports.count { it.isLiveAt(now) }
-    // The pill follows the same rules as the wall itself: one programme per channel, one
-    // channel per fixture, real games before filler. A simulcast on two channels would leave
-    // the wall with a single game, so it does not count as two games here.
+    // The wall follows one rule: one programme per channel, one channel per fixture, real games
+    // before filler. A simulcast on two channels would leave the wall with a single game, so it
+    // does not count as two games here.
     val liveWallGames =
         remember(sports, channelsById, now) {
             val games =
@@ -172,7 +171,6 @@ fun LiveTvSportsPage(
                 }
         }
     val liveWallGameCount = liveWallGames.size
-    val upcoming = sports.count { it.start.isAfter(now) }
 
     fun openProgram(program: TvProgram) {
         programActions = program
@@ -181,8 +179,6 @@ fun LiveTvSportsPage(
 
     Column(modifier.fillMaxSize()) {
         SportsPageHeader(
-            liveCount = liveCount,
-            upcoming = upcoming,
             activeFilterCount = filters.activeCount,
             onFilters = { showFilters = true },
             onWatchMultiple =
@@ -317,8 +313,6 @@ fun LiveTvSportsPage(
 
 @Composable
 private fun SportsPageHeader(
-    liveCount: Int,
-    upcoming: Int,
     activeFilterCount: Int,
     onFilters: () -> Unit,
     onWatchMultiple: (() -> Unit)? = null,
@@ -326,7 +320,6 @@ private fun SportsPageHeader(
 ) {
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
-    val quiet = if (glass) Color.White.copy(alpha = 0.66f) else MaterialTheme.colorScheme.onSurfaceVariant
     val pillShape = if (expressive) ExpressiveTokens.pillShape else GlassTokens.barShape
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -349,45 +342,6 @@ private fun SportsPageHeader(
                 },
             color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
         )
-        if (liveCount > 0) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                modifier =
-                    Modifier
-                        .background(
-                            if (expressive) {
-                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
-                            } else {
-                                LiveRed.copy(alpha = 0.16f)
-                            },
-                            pillShape,
-                        ).padding(horizontal = 11.dp, vertical = 5.dp),
-            ) {
-                if (expressive) {
-                    LiveMaterialShape(Modifier.size(10.dp))
-                } else {
-                    Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
-                }
-                Text(
-                    text = stringResource(R.string.live_tv_header_live, liveCount),
-                    style = if (glass) GlassType.meta else MaterialTheme.typography.labelMedium,
-                    color =
-                        when {
-                            glass -> Color.White
-                            expressive -> MaterialTheme.colorScheme.onErrorContainer
-                            else -> MaterialTheme.colorScheme.onSurface
-                        },
-                )
-            }
-        }
-        if (upcoming > 0) {
-            Text(
-                text = stringResource(R.string.live_tv_sports_upcoming_count, upcoming),
-                style = if (glass) GlassType.meta else MaterialTheme.typography.labelMedium,
-                color = quiet,
-            )
-        }
         Spacer(Modifier.weight(1f))
         onWatchMultiple?.let { watchMultiple ->
             // The pill opens the view chooser; the chooser picks how many games share the wall.

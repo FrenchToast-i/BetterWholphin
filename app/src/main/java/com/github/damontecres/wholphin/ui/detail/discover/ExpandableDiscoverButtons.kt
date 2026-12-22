@@ -24,6 +24,14 @@ import com.github.damontecres.wholphin.ui.components.TrailerButton
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlin.time.Duration
 
+/**
+ * The action row on a Seerr detail page.
+ *
+ * Request is the lit action while nothing has been asked for. When a personal stream server is
+ * configured, a quieter Stream button sits beside it, and an in-flight request turns the main
+ * button into Stream until the library copy lands. When the title is available, the main button
+ * resumes as Play or Go to.
+ */
 @Composable
 fun ExpandableDiscoverButtons(
     canRequest: Boolean,
@@ -39,8 +47,17 @@ fun ExpandableDiscoverButtons(
     buttonOnFocusChanged: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
     pendingOnClick: () -> Unit = {},
+    /** Set when a personal stream server is configured and this title can be streamed now. */
+    streamOnClick: (() -> Unit)? = null,
+    streaming: Boolean = false,
+    inWatchlist: Boolean = false,
+    onToggleWatchlist: (() -> Unit)? = null,
 ) {
     val firstFocus = remember { FocusRequester() }
+    val streamInFlight =
+        streamOnClick != null &&
+            (availability == SeerrAvailability.PENDING || availability == SeerrAvailability.PROCESSING)
+    val canDefaultStream = streamOnClick != null && availability == SeerrAvailability.UNKNOWN
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(8.dp),
@@ -50,80 +67,81 @@ fun ExpandableDiscoverButtons(
                 .focusRestorer(firstFocus),
     ) {
         val text =
-            when (availability) {
-                SeerrAvailability.UNKNOWN -> R.string.request
+            when {
+                streamInFlight -> if (streaming) R.string.loading else R.string.tmdb_stream
 
-                SeerrAvailability.PENDING,
-                SeerrAvailability.PROCESSING,
-                -> R.string.pending
+                availability == SeerrAvailability.UNKNOWN -> R.string.request
 
-                SeerrAvailability.PARTIALLY_AVAILABLE -> R.string.go_to
+                availability == SeerrAvailability.PARTIALLY_AVAILABLE -> R.string.go_to
 
-                SeerrAvailability.AVAILABLE -> availableTextRes
+                availability == SeerrAvailability.AVAILABLE -> availableTextRes
 
-                // TODO
-                SeerrAvailability.DELETED -> R.string.delete
+                availability == SeerrAvailability.DELETED -> R.string.delete
 
-                // TODO Blocklist
-                SeerrAvailability.BLOCKLISTED -> R.string.unavailable
+                availability == SeerrAvailability.BLOCKLISTED -> R.string.unavailable
+
+                // PENDING or PROCESSING without a stream server: request is still in flight.
+                else -> R.string.pending
             }
         val icon =
-            when (availability) {
-                SeerrAvailability.UNKNOWN -> R.string.fa_download
+            when {
+                streamInFlight -> if (streaming) R.string.fa_clock else R.string.fa_play
 
-                SeerrAvailability.PENDING,
-                SeerrAvailability.PROCESSING,
-                -> R.string.fa_clock
+                availability == SeerrAvailability.UNKNOWN -> R.string.fa_download
 
-                SeerrAvailability.PARTIALLY_AVAILABLE,
-                SeerrAvailability.AVAILABLE,
-                -> R.string.fa_play
+                availability == SeerrAvailability.PARTIALLY_AVAILABLE ||
+                    availability == SeerrAvailability.AVAILABLE -> R.string.fa_play
 
-                SeerrAvailability.DELETED -> R.string.fa_video
+                availability == SeerrAvailability.DELETED -> R.string.fa_video
 
-                // TODO
-                SeerrAvailability.BLOCKLISTED -> R.string.fa_xmark
+                availability == SeerrAvailability.BLOCKLISTED -> R.string.fa_xmark
+
+                else -> R.string.fa_clock
             }
+        val enabled =
+            when {
+                streamInFlight -> !streaming
+
+                availability == SeerrAvailability.UNKNOWN -> canRequest
+
+                availability == SeerrAvailability.PENDING ||
+                    availability == SeerrAvailability.PROCESSING ||
+                    availability == SeerrAvailability.PARTIALLY_AVAILABLE ||
+                    availability == SeerrAvailability.AVAILABLE -> true
+
+                else -> false
+            }
+        val prominent =
+            streamInFlight ||
+                (availability == SeerrAvailability.UNKNOWN && canRequest) ||
+                availability == SeerrAvailability.PARTIALLY_AVAILABLE ||
+                availability == SeerrAvailability.AVAILABLE
         item("first") {
             ExpandableFaButton(
                 title = text,
                 iconStringRes = icon,
-                enabled =
-                    when (availability) {
-                        SeerrAvailability.UNKNOWN -> canRequest
-
-                        SeerrAvailability.PENDING,
-                        SeerrAvailability.PROCESSING,
-                        SeerrAvailability.PARTIALLY_AVAILABLE,
-                        SeerrAvailability.AVAILABLE,
-                        -> true
-
-                        SeerrAvailability.BLOCKLISTED,
-                        SeerrAvailability.DELETED,
-                        -> false
-                    },
+                enabled = enabled,
+                prominent = prominent,
                 onClick = {
-                    when (availability) {
-                        SeerrAvailability.UNKNOWN -> {
+                    when {
+                        streamInFlight -> streamOnClick?.invoke()
+
+                        availability == SeerrAvailability.UNKNOWN -> {
                             requestOnClick.invoke()
                         }
 
-                        SeerrAvailability.PENDING,
-                        SeerrAvailability.PROCESSING,
-                        -> {
+                        availability == SeerrAvailability.PENDING ||
+                            availability == SeerrAvailability.PROCESSING -> {
                             pendingOnClick.invoke()
                         }
 
-                        SeerrAvailability.PARTIALLY_AVAILABLE,
-                        SeerrAvailability.AVAILABLE,
-                        -> {
+                        availability == SeerrAvailability.PARTIALLY_AVAILABLE ||
+                            availability == SeerrAvailability.AVAILABLE -> {
                             goToOnClick.invoke()
                         }
 
-                        SeerrAvailability.DELETED,
-                        SeerrAvailability.BLOCKLISTED,
-                        -> {
-                            // TODO
+                        else -> {
+                            // DELETED / BLOCKLISTED: disabled.
                         }
                     }
                 },
@@ -132,6 +150,17 @@ fun ExpandableDiscoverButtons(
                         .focusRequester(firstFocus)
                         .onFocusChanged(buttonOnFocusChanged),
             )
+        }
+        if (canDefaultStream) {
+            item("stream") {
+                ExpandableFaButton(
+                    title = if (streaming) R.string.loading else R.string.tmdb_stream,
+                    iconStringRes = R.string.fa_play,
+                    enabled = !streaming,
+                    onClick = { streamOnClick?.invoke() },
+                    modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
+                )
+            }
         }
         if (availability == SeerrAvailability.PARTIALLY_AVAILABLE) {
             item("request_partial") {
@@ -172,6 +201,17 @@ fun ExpandableDiscoverButtons(
                 TrailerButton(
                     trailers = trailers,
                     trailerOnClick = trailerOnClick,
+                    modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
+                )
+            }
+        }
+
+        if (onToggleWatchlist != null) {
+            item("watchlist") {
+                ExpandableFaButton(
+                    title = if (inWatchlist) R.string.tmdb_watchlist_saved else R.string.tmdb_watchlist_add,
+                    iconStringRes = R.string.fa_bookmark,
+                    onClick = onToggleWatchlist,
                     modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
                 )
             }

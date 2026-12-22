@@ -52,7 +52,7 @@ import com.github.damontecres.wholphin.ui.components.EditTextBox
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.TextButton
-import com.github.damontecres.wholphin.ui.dimAndBlur
+import com.github.damontecres.wholphin.ui.dimBehindDialog
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.serverSupportedMessage
@@ -142,7 +142,7 @@ fun SwitchUserContent(
         LoadingState.Success -> {
             val expressive = LocalMaterialExpressive.current
             Box(
-                modifier = modifier.dimAndBlur(showAddUser || switchUserWithPin != null),
+                modifier = modifier.dimBehindDialog(showAddUser || switchUserWithPin != null),
             ) {
                 // One layout, in every theme. This screen used to keep the classic centred list
                 // behind a `LocalLiquidGlass` branch, and because that local is only known once

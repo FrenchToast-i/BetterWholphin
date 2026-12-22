@@ -16,4 +16,19 @@ class AppPreferencesDefaultTest {
         assertEquals(AppPreference.LiquidGlass.defaultValue, defaults.interfacePreferences.liquidGlass)
         assertTrue(AppPreference.LiquidGlass.defaultValue)
     }
+
+    @Test
+    fun `serializer default matches the Christmas decoration preferences`() {
+        val defaults = AppPreferencesSerializer().defaultValue
+        assertEquals(
+            AppPreference.ChristmasLights.defaultValue,
+            defaults.interfacePreferences.christmasLights,
+        )
+        assertEquals(
+            AppPreference.ChristmasSnow.defaultValue,
+            defaults.interfacePreferences.christmasSnow,
+        )
+        assertTrue(AppPreference.ChristmasLights.defaultValue)
+        assertEquals(ChristmasSnowLevel.CHRISTMAS_SNOW_MEDIUM, AppPreference.ChristmasSnow.defaultValue)
+    }
 }

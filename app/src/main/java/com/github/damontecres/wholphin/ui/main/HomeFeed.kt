@@ -241,6 +241,38 @@ private fun BaseItem.isAiringAt(now: LocalDateTime): Boolean {
     return !now.isBefore(start) && now.isBefore(end)
 }
 
+/** One title in the full-screen Home carousel. */
+internal data class HomeCarouselSlide(
+    val item: BaseItem,
+    val kind: HomeLeadKind,
+    val waitingForYou: Boolean = false,
+)
+
+internal const val MAX_CAROUSEL_SLIDES = 6
+
+/**
+ * Choose the titles the full-screen carousel rotates through.
+ *
+ * The order is the page's own editorial priority: shows with an episode waiting, then the feed's
+ * lead (live, resume, new, or the first library title), then Keep Going, live programmes and new
+ * arrivals. One slide per series, as everywhere else on this page.
+ */
+internal fun buildCarouselSlides(
+    feed: HomeFeed,
+    waitingShows: List<WaitingForYouPlanner.WaitingShow>,
+): List<HomeCarouselSlide> =
+    buildList {
+        waitingShows.forEach { show ->
+            add(HomeCarouselSlide(show.item, HomeLeadKind.START, waitingForYou = true))
+        }
+        feed.lead?.let { add(HomeCarouselSlide(it.item, feed.leadKind)) }
+        feed.keepGoing.forEach { add(HomeCarouselSlide(it.item, HomeLeadKind.CONTINUE)) }
+        feed.live.forEach { add(HomeCarouselSlide(it.item, HomeLeadKind.LIVE)) }
+        feed.newItems.forEach { add(HomeCarouselSlide(it.item, HomeLeadKind.NEW)) }
+    }
+        .distinctBy { it.item.data.seriesId ?: it.item.id }
+        .take(MAX_CAROUSEL_SLIDES)
+
 private const val MAX_LIVE = 6
 private const val MAX_KEEP_GOING = 10
 private const val MAX_NEW = 8

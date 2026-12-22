@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.detail.discover
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.MediaInfo
 import com.github.damontecres.wholphin.api.seerr.model.RelatedVideo
 import com.github.damontecres.wholphin.api.seerr.model.RequestPostRequest
@@ -20,6 +21,9 @@ import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
+import com.github.damontecres.wholphin.services.StreamServerService
+import com.github.damontecres.wholphin.services.TmdbItem
+import com.github.damontecres.wholphin.services.isInFlight
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
@@ -38,6 +42,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +51,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
@@ -61,6 +67,7 @@ class DiscoverSeriesViewModel
         val serverRepository: ServerRepository,
         val seerrService: SeerrService,
         private val seerrServerRepository: SeerrServerRepository,
+        private val streamServerService: StreamServerService,
         @Assisted val item: DiscoverItem,
     ) : ViewModel() {
         @AssistedFactory
@@ -71,6 +78,8 @@ class DiscoverSeriesViewModel
         private val _state = MutableStateFlow(DiscoverSeriesState())
         val state: StateFlow<DiscoverSeriesState> = _state
 
+        private var statusPoll: Job? = null
+
         val userConfig = seerrServerRepository.current.map { it?.config }
         val requestEnabled =
             seerrServerRepository.current
@@ -79,6 +88,10 @@ class DiscoverSeriesViewModel
         val request4kEnabled =
             seerrServerRepository.current
                 .map { it?.request4kTvEnabled ?: false }
+                .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+        val streamConfigured: StateFlow<Boolean> =
+            streamServerService.baseUrlFlow
+                .map { it != null }
                 .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
         init {
@@ -110,6 +123,7 @@ class DiscoverSeriesViewModel
 
                     updateSeasonStatus(tv)
                     updateAvailability()
+                    startStatusPolling()
 
                     viewModelScope.launchIO {
                         val rating =
@@ -302,40 +316,89 @@ class DiscoverSeriesViewModel
             }
         }
 
-        private suspend fun updateAvailability() {
+        private suspend fun computeAvailability(tv: TvDetails): SeerrAvailability {
             val user = userConfig.firstOrNull()
+            val overallStatus =
+                SeerrAvailability.from(tv.mediaInfo?.status) ?: SeerrAvailability.UNKNOWN
+            return if (overallStatus == SeerrAvailability.UNKNOWN) {
+                val userRequests =
+                    tv.mediaInfo
+                        ?.requests
+                        ?.filter { it.requestedBy?.id == user?.id }
+                        .orEmpty()
+                if (userRequests.any { RequestStatus.from(it.status) == RequestStatus.PENDING }) {
+                    SeerrAvailability.PENDING
+                } else if (userRequests.any { RequestStatus.from(it.status) == RequestStatus.APPROVED }) {
+                    SeerrAvailability.PROCESSING
+                } else {
+                    SeerrAvailability.UNKNOWN
+                }
+            } else {
+                overallStatus
+            }
+        }
+
+        private suspend fun updateAvailability() {
+            val tv = state.value.tvSeries.successValue
             val canCancel =
                 canUserCancelRequest(
-                    user,
-                    state.value.tvSeries.successValue
-                        ?.mediaInfo
-                        ?.requests,
+                    userConfig.firstOrNull(),
+                    tv?.mediaInfo?.requests,
                 )
-            val status =
-                state.value.tvSeries.successValue?.let { tv ->
-                    val overallStatus = SeerrAvailability.from(tv.mediaInfo?.status)
-                    if (overallStatus == SeerrAvailability.UNKNOWN) {
-                        val userRequests =
-                            tv.mediaInfo
-                                ?.requests
-                                ?.filter { it.requestedBy?.id == user?.id }
-                                .orEmpty()
-                        if (userRequests.any { RequestStatus.from(it.status) == RequestStatus.PENDING }) {
-                            SeerrAvailability.PENDING
-                        } else if (userRequests.any { RequestStatus.from(it.status) == RequestStatus.APPROVED }) {
-                            SeerrAvailability.PROCESSING
-                        } else {
-                            SeerrAvailability.UNKNOWN
-                        }
-                    } else {
-                        overallStatus
-                    }
-                }
+            val status = tv?.let { computeAvailability(it) } ?: SeerrAvailability.UNKNOWN
             _state.update {
                 it.copy(
                     canCancelRequest = canCancel,
-                    availability = status ?: SeerrAvailability.UNKNOWN,
+                    availability = status,
                 )
+            }
+        }
+
+        /**
+         * Re-read the show while a request is in flight, so the page switches to the library copy
+         * (and the Stream button turns into Go to) the moment the download lands.
+         */
+        private fun startStatusPolling() {
+            statusPoll?.cancel()
+            if (!state.value.availability.isInFlight) return
+            statusPoll =
+                viewModelScope.launchIO {
+                    while (isActive) {
+                        delay(REQUEST_STATUS_POLL_MS)
+                        val current = state.value.availability
+                        if (!current.isInFlight) return@launchIO
+                        try {
+                            val refreshed = seerrService.api.tvApi.tvTvIdGet(tvId = item.id)
+                            val refreshedAvailability = computeAvailability(refreshed)
+                            if (refreshedAvailability != current) {
+                                _state.update { it.copy(tvSeries = DataLoadingState.Success(refreshed)) }
+                                updateSeasonStatus(refreshed)
+                                updateAvailability()
+                            }
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            Timber.w("Could not refresh request state: %s", ex.javaClass.simpleName)
+                        }
+                    }
+                }
+        }
+
+        /** Stops the request poll while the page is not on screen. */
+        fun stopStatusPolling() {
+            statusPoll?.cancel()
+        }
+
+        /** Play from the personal stream server while the library copy is not ready. */
+        fun stream(item: TmdbItem) {
+            if (_state.value.streaming) return
+            _state.update { it.copy(streaming = true) }
+            viewModelScope.launchIO {
+                val started = streamTmdbItem(item, streamServerService, navigationManager)
+                _state.update { it.copy(streaming = false) }
+                if (!started) {
+                    showToast(context, context.getString(R.string.tmdb_stream_unavailable))
+                }
             }
         }
 
@@ -362,6 +425,8 @@ class DiscoverSeriesViewModel
         }
 
         fun request(request: TvRequest) {
+            // Switch the primary action to Stream at once; the round trip must not delay it.
+            _state.update { it.copy(availability = SeerrAvailability.PENDING) }
             viewModelScope.launchIO {
                 state.value.tvSeries.successValue?.let { tv ->
                     val currentUserId = seerrServerRepository.currentUserId.first()
@@ -370,6 +435,7 @@ class DiscoverSeriesViewModel
                             it.status == RequestStatus.PENDING.status &&
                                 it.requestedBy?.id == currentUserId
                         }
+                    var requested = false
                     try {
                         if (currentRequest != null) {
                             Timber.v("User has pending request, will update")
@@ -410,6 +476,7 @@ class DiscoverSeriesViewModel
                                 ),
                             )
                         }
+                        requested = true
                     } catch (ex: CancellationException) {
                         throw ex
                     } catch (ex: Exception) {
@@ -417,10 +484,16 @@ class DiscoverSeriesViewModel
                         showToast(context, "An error occurred")
                     }
 
-                    fetchAndSetItem().await()?.let {
-                        updateSeasonStatus(it)
+                    val refreshed = fetchAndSetItem().await()
+                    if (refreshed != null) {
+                        updateSeasonStatus(refreshed)
                         updateAvailability()
                     }
+                    if (requested && refreshed != null && state.value.availability == SeerrAvailability.UNKNOWN) {
+                        // Seerr may lag behind the POST; keep Stream and let polling confirm.
+                        _state.update { it.copy(availability = SeerrAvailability.PENDING) }
+                    }
+                    startStatusPolling()
                 }
             }
         }
@@ -442,6 +515,7 @@ class DiscoverSeriesViewModel
                         updateSeasonStatus(it)
                         updateAvailability()
                     }
+                    startStatusPolling()
                 }
             }
         }
@@ -460,4 +534,5 @@ data class DiscoverSeriesState(
     val profileLoading: LoadingState = LoadingState.Pending,
     val requestData: SeerrRequestData = SeerrRequestData(),
     val availability: SeerrAvailability = SeerrAvailability.UNKNOWN,
+    val streaming: Boolean = false,
 )

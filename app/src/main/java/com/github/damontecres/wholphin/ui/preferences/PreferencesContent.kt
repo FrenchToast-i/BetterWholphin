@@ -74,7 +74,6 @@ import com.github.damontecres.wholphin.preferences.ScreensaverPreference
 import com.github.damontecres.wholphin.preferences.SkipSegmentPreferences
 import com.github.damontecres.wholphin.preferences.advancedPreferences
 import com.github.damontecres.wholphin.preferences.basicPreferences
-import com.github.damontecres.wholphin.preferences.expressiveBasicPreferences
 import com.github.damontecres.wholphin.preferences.experimentalPreferences
 import com.github.damontecres.wholphin.preferences.lazyListWrapScrolling
 import com.github.damontecres.wholphin.preferences.screensaverPreferences
@@ -220,7 +219,7 @@ fun PreferencesContent(
     val expressive = LocalMaterialExpressive.current
     val prefList =
         when (preferenceScreenOption) {
-            PreferenceScreenOption.BASIC -> if (expressive) expressiveBasicPreferences else basicPreferences
+            PreferenceScreenOption.BASIC -> basicPreferences
             PreferenceScreenOption.ADVANCED -> advancedPreferences
             PreferenceScreenOption.EXO_PLAYER -> ExoPlayerPreferences
             PreferenceScreenOption.MPV -> MpvPreferences
@@ -305,8 +304,13 @@ fun PreferencesContent(
         // The update offer and the server warning describe the build, not whichever setting the
         // viewer is editing. On the two-pane sheet they sit at the top of About; on the single
         // list they stay above the first group, where the version is about to be shown anyway.
-        val aboutGroupIndex = remember(prefList) { prefList.indexOfFirst { it.title == R.string.about } }
-        val atAbout = !glass || selectedGroup == aboutGroupIndex
+        val aboutGroupIndex =
+            remember(prefList) {
+                prefList.indexOfFirst { group ->
+                    group.preferences.contains(AppPreference.InstalledVersion)
+                }
+            }
+        val atAbout = !twoPane || selectedGroup == aboutGroupIndex
         Column(
             // In glass mode the sheet itself is the surface, so painting a theme colour here
             // would cover it with an opaque slab.
@@ -548,13 +552,7 @@ fun PreferencesContent(
                                     .glassPreferenceRow(
                                         first = prefIndex == 0,
                                         last = prefIndex == groupPreferences.lastIndex,
-                                    ).then(
-                                        if (expressive) {
-                                            Modifier.expressiveAnimateItem(this)
-                                        } else {
-                                            Modifier
-                                        },
-                                    ).ifElse(
+                                    ).then(Modifier.expressiveAnimateItem(this)).ifElse(
                                         groupIndex == focusedIndex.first && prefIndex == focusedIndex.second,
                                         Modifier.focusRequester(focusRequester),
                                     ).lazyListWrapScrolling(

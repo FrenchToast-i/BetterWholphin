@@ -1151,7 +1151,6 @@ private fun MarqueeStage(
                 }
             }
             if (focused) {
-                FocusSheenOverlay(Modifier.matchParentSize())
                 Box(
                     Modifier
                         .matchParentSize()
@@ -2203,7 +2202,6 @@ private fun MarqueePillButton(
                 )
             }
             if (focused) {
-                FocusSheenOverlay(Modifier.matchParentSize())
             }
         }
     }

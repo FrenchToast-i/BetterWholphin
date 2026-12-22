@@ -404,6 +404,8 @@ fun ExpandableFaButton(
     size: Dp = MinButtonSize,
     glass: Boolean = false,
     expandLabel: Boolean = true,
+    /** The page's main action, drawn as the lit capsule rather than a smoked disc. */
+    prominent: Boolean = false,
 ) {
     val isFocused = interactionSource.collectIsFocusedAsState().value
     val liquidGlass = LocalLiquidGlass.current
@@ -415,14 +417,16 @@ fun ExpandableFaButton(
             modifier.requiredSizeIn(
                 minWidth = size,
                 minHeight = size,
-                maxHeight = size,
+                maxHeight = if (liquidGlass && prominent) 44.dp else size,
             ),
-        contentPadding = DefaultButtonPadding,
+        contentPadding = if (liquidGlass && prominent) PaddingValues(horizontal = 18.dp) else DefaultButtonPadding,
+        contentHeight = if (liquidGlass && prominent) 44.dp else MinButtonSize,
         interactionSource = interactionSource,
         glass = glass,
+        glassProminent = liquidGlass && prominent,
         // Outside an existing pane, a bare glyph on artwork is unreadable. The smoked disc is
         // the secondary action's material, matching the hero's Details button.
-        glassFilled = liquidGlass && !glass,
+        glassFilled = liquidGlass && !glass && !prominent,
     ) {
         Box(
             modifier =
@@ -440,7 +444,7 @@ fun ExpandableFaButton(
             )
         }
         AnimatedVisibility(
-            visible = isFocused && expandLabel,
+            visible = (isFocused || (liquidGlass && prominent)) && expandLabel,
             enter =
                 if (expressive) {
                     fadeIn(animationSpec = expressiveEffectsSpec()) +

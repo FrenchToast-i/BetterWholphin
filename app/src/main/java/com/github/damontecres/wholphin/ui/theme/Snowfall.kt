@@ -7,16 +7,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -24,8 +17,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -58,23 +49,29 @@ fun Snowfall(
     front: Float = 1f,
 ) {
     val flakes = rememberFlakes(count, seed)
-    // Liquid Glass: snow is painted inside the page layer the top bar samples, so a private
-    // display-rate animation would keep every glass capsule re-rendering at 60 fps on Home and
-    // Now Playing. Riding the shared backdrop clock keeps it on the clock's slow tick and freezes
-    // it with the rest of the moving backdrop while the viewer is navigating. Reduced motion draws
-    // one still field. Classic and Expressive keep their own loop unchanged.
-    val glassClock = if (LocalLiquidGlass.current) LocalBackdropClock.current else null
-    if (glassClock != null) {
-        val reduced = LocalReduceMotion.current
+    // When the shell provides a shared backdrop clock (Glass, and every look while the app-wide
+    // Christmas dressing is on), snow samples its accumulated time inside the draw lambda so it
+    // ticks at the clock's slow cadence and freezes with the rest of the moving backdrop during
+    // remote input and open dialogs. A standalone preview without a clock keeps the local loop
+    // below. Reduced motion draws one still field.
+    val reduced = LocalReduceMotion.current
+    val clock = LocalBackdropClock.current
+    if (clock != null) {
         Canvas(modifier = modifier) {
-            val elapsed = glassClock.elapsedNanos
+            val elapsed = clock.elapsedNanos
             val progress = if (reduced) 0.17f else glassLoopProgress(elapsed, frame)
             val twinkle = if (reduced) 0.5f else glassReverseLoopProgress(elapsed, 4_000)
             drawSnow(flakes, progress, color.copy(alpha = alpha), glow = glow, twinkle = twinkle, front = front)
         }
         return
     }
-    // No windows or lights on the front panel: one loop, one field, and the greeting intact.
+    if (reduced) {
+        Canvas(modifier = modifier) {
+            drawSnow(flakes, 0.17f, color.copy(alpha = alpha), glow = glow, twinkle = 0.5f, front = front)
+        }
+        return
+    }
+    // Standalone fallback (no shared clock): one local loop for the field.
     val transition = rememberInfiniteTransition(label = "snow")
     val progress by
         transition.animateFloat(
@@ -99,43 +96,6 @@ fun Snowfall(
         )
     Canvas(modifier = modifier) {
         drawSnow(flakes, progress, color.copy(alpha = alpha), glow = glow, twinkle = twinkle, front = front)
-    }
-}
-
-/**
- * The warm halo a window makes on a dark December frame.
- *
- * Two brushes, not a picture: a broad oval of candle-gold, and a cooler moonlight wash along the
- * bottom that grounds the cards sitting on it. It is the light the snow falls through, so the
- * flakes read as falling into the room rather than onto a poster.
- */
-@Composable
-fun WindowLight(
-    modifier: Modifier = Modifier,
-    warm: Color = Color(0xFFE9C46A),
-    cool: Color = Color(0xFF9AD6B2),
-    strength: Float = 1f,
-) {
-    Canvas(modifier = modifier) {
-        // Off to the right, the way a window is placed in a room rather than centred on a poster.
-        val glowCenter = Offset(size.width * 0.72f, size.height * 0.42f)
-        drawCircle(
-            brush =
-                Brush.radialGradient(
-                    colors = listOf(warm.copy(alpha = 0.26f * strength), Color.Transparent),
-                    center = glowCenter,
-                    radius = size.maxDimension * 0.55f,
-                ),
-            radius = size.maxDimension * 0.55f,
-            center = glowCenter,
-        )
-        drawRect(
-            brush =
-                Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, cool.copy(alpha = 0.10f * strength)),
-                ),
-            size = size,
-        )
     }
 }
 
@@ -253,77 +213,6 @@ internal fun DrawScope.drawSnow(
             )
         }
         drawCircle(color = flakeColor, radius = radius, center = offset)
-    }
-}
-
-/**
- * The season's front panel: the lights, the window light, the snow over it, and the greeting.
- *
- * The one place in the app that is dressed for the season rather than tinted by it. [subtitle] is
- * the quiet second line (what is on the shelf below, or how many sleeps). The lights hang from the
- * top edge inside the panel, so the panel needs a rounded clip from the caller as before.
- */
-@Composable
-fun ChristmasScene(
-    greeting: String,
-    subtitle: String,
-    modifier: Modifier = Modifier,
-    count: Int = 64,
-) {
-    val glass = LocalLiquidGlass.current
-    val expressive = LocalMaterialExpressive.current
-    Box(
-        modifier =
-            modifier
-                .background(
-                    Brush.linearGradient(
-                        colors =
-                            listOf(
-                                Color(0xFF0B1712),
-                                Color(0xFF143126),
-                            ),
-                    ),
-                ),
-    ) {
-        WindowLight(modifier = Modifier.fillMaxSize())
-        Snowfall(
-            modifier = Modifier.fillMaxSize(),
-            count = count,
-            alpha = if (glass) 0.85f else 0.72f,
-            front = 0.6f,
-        )
-        ChristmasLights(
-            modifier =
-                Modifier
-                    .fillMaxSize(),
-            bulbCount = 16,
-            height = 34.dp,
-        )
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier =
-                Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 12.dp, top = 18.dp),
-        ) {
-            Text(
-                text = greeting,
-                style = if (expressive && !glass) MaterialTheme.typography.displaySmall else GlassType.hero,
-                color = MaterialTheme.colorScheme.secondary,
-                maxLines = 2,
-            )
-            Text(
-                text = subtitle,
-                style = if (expressive && !glass) MaterialTheme.typography.bodyMedium else GlassType.meta,
-                color =
-                    if (expressive && !glass) {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
-                    } else {
-                        Color.White.copy(alpha = 0.72f)
-                    },
-                maxLines = 1,
-            )
-        }
     }
 }
 

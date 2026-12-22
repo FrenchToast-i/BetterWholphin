@@ -78,7 +78,7 @@ import com.github.damontecres.wholphin.ui.components.EditTextBox
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.TextButton
-import com.github.damontecres.wholphin.ui.dimAndBlur
+import com.github.damontecres.wholphin.ui.dimBehindDialog
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
 import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
@@ -130,7 +130,7 @@ private fun SwitchServerContentInternal(
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
     Box(
-        modifier = modifier.dimAndBlur(showAddServer || showDeleteDialog != null),
+        modifier = modifier.dimBehindDialog(showAddServer || showDeleteDialog != null),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

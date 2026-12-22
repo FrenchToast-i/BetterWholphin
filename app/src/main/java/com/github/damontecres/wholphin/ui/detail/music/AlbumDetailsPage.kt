@@ -57,7 +57,9 @@ import com.github.damontecres.wholphin.services.MusicService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.services.UserPreferencesService
+import androidx.compose.foundation.focusGroup
 import com.github.damontecres.wholphin.ui.AspectRatios
+import com.github.damontecres.wholphin.ui.onFocusEnter
 import com.github.damontecres.wholphin.ui.ItemRowFields
 import com.github.damontecres.wholphin.ui.SlimItemFields
 import com.github.damontecres.wholphin.ui.cards.BannerCardWithTitle
@@ -465,13 +467,13 @@ fun AlbumDetailsPage(
                                 buttonOnFocusChanged = {
                                     if (it.isFocused) {
                                         position = RowColumn(HEADER_ROW, 0)
-                                        scope.launch { bringIntoViewRequester.bringIntoView() }
                                     }
                                 },
                                 modifier =
                                     Modifier
-                                        .onFocusChanged {
-                                            if (it.hasFocus) scope.launch { bringIntoViewRequester.bringIntoView() }
+                                        .focusGroup()
+                                        .onFocusEnter {
+                                            scope.launch { bringIntoViewRequester.bringIntoView() }
                                         }.focusRequester(focusRequesters[HEADER_ROW]),
                             )
                         }

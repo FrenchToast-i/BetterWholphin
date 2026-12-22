@@ -255,9 +255,9 @@ class SplitGameStreamPolicyTest {
         val carousel = SplitGameStreamPolicy.tileCaps(SplitGamesPlanner.WallMode.ONE_TO_TWO)
         val twoByTwo = SplitGameStreamPolicy.tileCaps(SplitGamesPlanner.WallMode.TWO_BY_TWO)
         val threeByThree = SplitGameStreamPolicy.tileCaps(SplitGamesPlanner.WallMode.THREE_BY_THREE)
-        assertEquals(SplitGameStreamPolicy.TileCaps(1920, 1080, 6_000_000), carousel)
-        assertEquals(SplitGameStreamPolicy.TileCaps(1280, 720, 3_000_000), twoByTwo)
-        assertEquals(SplitGameStreamPolicy.TileCaps(960, 540, 2_000_000), threeByThree)
+        assertEquals(SplitGameStreamPolicy.TileCaps(1280, 720, 3_000_000), carousel)
+        assertEquals(SplitGameStreamPolicy.TileCaps(960, 540, 1_500_000), twoByTwo)
+        assertEquals(SplitGameStreamPolicy.TileCaps(640, 360, 1_000_000), threeByThree)
         assertTrue(threeByThree.maxWidth < twoByTwo.maxWidth && twoByTwo.maxWidth < carousel.maxWidth)
         assertTrue(threeByThree.maxBitrate < twoByTwo.maxBitrate && twoByTwo.maxBitrate < carousel.maxBitrate)
     }

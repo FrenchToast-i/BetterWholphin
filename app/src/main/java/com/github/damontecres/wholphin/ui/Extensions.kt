@@ -15,11 +15,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -33,6 +33,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.data.RowColumn
 import com.github.damontecres.wholphin.ui.data.RowColumnSaver
 import com.github.damontecres.wholphin.ui.theme.LocalBackdropClock
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.glassMarquee
 import com.github.damontecres.wholphin.util.ExceptionHandler
@@ -91,6 +92,30 @@ fun FocusRequester.tryRequestFocus(tag: String? = null): Boolean =
         Timber.w(ex, "Failed to request focus, tag=%s", tag)
         false
     }
+
+/**
+ * Runs [onEnter] only when focus enters this component or one of its children from outside.
+ *
+ * Moving focus between children inside the same row keeps `hasFocus` true, so the callback does
+ * not fire again. Use this for bring-into-view on an action row: per-button callbacks make the
+ * page scroll every time the viewer moves sideways.
+ */
+@Composable
+fun Modifier.onFocusEnter(onEnter: () -> Unit): Modifier {
+    // Remembered so a recomposition while focus stays inside the row does not re-arm the callback.
+    val state = remember { FocusEnterState() }
+    val currentOnEnter = rememberUpdatedState(onEnter)
+    return onFocusChanged {
+        if (it.hasFocus && !state.hasFocus) {
+            currentOnEnter.value()
+        }
+        state.hasFocus = it.hasFocus
+    }
+}
+
+private class FocusEnterState {
+    var hasFocus: Boolean = false
+}
 
 /**
  * Used to apply modifiers conditionally.
@@ -199,13 +224,14 @@ fun Modifier.enableMarquee(focused: Boolean): Modifier {
     // caption was hard-clipped mid-letter ("Ant-Man Collectic", "The Avengers Col") instead of
     // ending in one. Applying it only while scrolling keeps the mark.
     if (!focused) return this
-    val clock = LocalBackdropClock.current
+    val clock = if (LocalLiquidGlass.current) LocalBackdropClock.current else null
     if (clock != null) {
         // Liquid Glass: a scrolling title sits in the page layer the top bar samples, so a
         // display-rate marquee kept every glass capsule re-rendering for the whole scroll (three
         // passes, 15-20 s in all). Ride the shared backdrop clock instead, which freezes the
         // scroll with the rest of the moving backdrop while the viewer is pressing keys;
-        // reduced motion keeps the label still. Classic and Expressive keep the stock marquee.
+        // reduced motion keeps the label still. Classic and Expressive keep the stock marquee even
+        // when the shared clock is provided for the app-wide Christmas dressing.
         return if (LocalReduceMotion.current) this else Modifier.glassMarquee(clock)
     }
     return this.basicMarquee(
@@ -429,12 +455,17 @@ fun logTab(
 
 suspend fun <T> onMain(block: suspend CoroutineScope.() -> T) = withContext(WholphinDispatchers.Main, block)
 
-fun Modifier.dimAndBlur(enabled: Boolean) =
+/**
+ * Quiets the page behind an open dialog.
+ *
+ * A plain dim only: the old implementation also applied a 16dp blur, which was the stock blur
+ * look rather than Liquid Glass and forced an expensive offscreen pass on a television. Glass
+ * dialogs paint their own material over the dimmed page.
+ */
+fun Modifier.dimBehindDialog(enabled: Boolean) =
     this.ifElse(
         enabled,
-        Modifier
-            .alpha(.5f)
-            .blur(16.dp),
+        Modifier.alpha(.5f),
     )
 
 fun Response<BaseItemDtoQueryResult>.toBaseItems(

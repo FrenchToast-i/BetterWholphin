@@ -259,41 +259,6 @@ fun LiveTvSportsTab(
 }
 
 /**
- * The page's own heading, and the count that makes it worth a glance.
- *
- * The tab strip above says "Sports"; this says how much sport there is, which is the question a
- * viewer opens the tab with. "3 live · 14 coming up" is one line and saves scanning every shelf.
- */
-@Composable
-private fun SportsHeader(
-    liveCount: Int,
-    upcomingCount: Int,
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.padding(start = pageStartPadding()),
-    ) {
-        Text(
-            text = stringResource(R.string.sports),
-            style = if (LocalLiquidGlass.current) GlassType.pageTitle else MaterialTheme.typography.headlineSmall,
-            color = copyColor(1f),
-        )
-        if (liveCount > 0 || upcomingCount > 0) {
-            Text(
-                text =
-                    if (liveCount > 0) {
-                        stringResource(R.string.live_tv_sports_summary_live, liveCount, upcomingCount)
-                    } else {
-                        stringResource(R.string.live_tv_sports_summary_next, upcomingCount)
-                    },
-                style = if (LocalLiquidGlass.current) GlassType.meta else MaterialTheme.typography.bodyMedium,
-                color = copyColor(0.72f),
-            )
-        }
-    }
-}
-
-/**
  * The one game worth the biggest tile: live now if anything is, otherwise the next kickoff.
  *
  * A page of equal-sized cards makes the viewer read the whole page to find the thing that is

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -139,6 +140,16 @@ class LiveTvGuideShotTest {
                                 filters = LiveTvFilters(),
                                 now = start.plusMinutes(48),
                                 onOpenFilters = {},
+                                // The real slot is the Hilt-backed live preview; a bare Compose
+                                // render keeps the same empty box so the header layout is identical.
+                                preview = {
+                                    Box(
+                                        Modifier
+                                            .width(168.dp)
+                                            .height(94.dp)
+                                            .background(GuideEpg.preview),
+                                    )
+                                },
                             )
                             Box(Modifier.fillMaxWidth().weight(1f)) {
                                 TvGuideGridContent(

@@ -65,7 +65,7 @@ fun CollectionViewOptionsDialog(
                     onViewOptionsChange.invoke(viewOptions.copy(cardViewOptions = newCardViewOptions))
                 },
                 interactionSource = interactionSource,
-                modifier = Modifier.expressiveAnimateItem(this, keepClassicAnimation = true),
+                modifier = Modifier.expressiveAnimateItem(this),
                 onClickPreference = { pref ->
                     if (pref == ViewOptionsReset) {
                         onViewOptionsChange.invoke(defaultViewOptions)

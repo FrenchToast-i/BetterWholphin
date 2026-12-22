@@ -60,6 +60,9 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.ui.theme.ExpressiveContrast
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.UiLook
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
@@ -196,19 +199,20 @@ internal fun LookSelectorPreference(
     onSelectTheme: (AppThemeColors) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val glass = LocalLiquidGlass.current
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(
             text = stringResource(R.string.look),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = if (glass) GlassType.settingsTitle else MaterialTheme.typography.titleMedium,
+            color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = stringResource(R.string.look_summary),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = if (glass) GlassType.settingsSummary else MaterialTheme.typography.bodyMedium,
+            color = if (glass) Color.White.copy(alpha = 0.62f) else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -236,8 +240,8 @@ internal fun LookSelectorPreference(
         LookPreviewStrip(currentLook = currentLook, selectedTheme = selectedTheme)
         Text(
             text = stringResource(R.string.app_theme),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = if (glass) GlassType.settingsTitle.copy(fontSize = 15.sp) else MaterialTheme.typography.titleSmall,
+            color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
         )
         PaletteSwatches(selectedTheme = selectedTheme, onSelectTheme = onSelectTheme)
         Spacer(Modifier.height(2.dp))
@@ -251,22 +255,36 @@ private fun LookOptionPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val glass = LocalLiquidGlass.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    val shape = ExpressiveTokens.pillShape
+    val shape = if (glass) GlassTokens.barShape else ExpressiveTokens.pillShape
     val container =
-        when {
-            selected && focused -> MaterialTheme.colorScheme.primary
-            selected -> MaterialTheme.colorScheme.primaryContainer
-            focused -> MaterialTheme.colorScheme.secondaryContainer
-            else -> MaterialTheme.colorScheme.surfaceVariant
+        if (glass) {
+            when {
+                selected && focused -> Color.White.copy(alpha = 0.92f)
+                selected -> Color.White.copy(alpha = 0.22f)
+                focused -> Color.White.copy(alpha = 0.16f)
+                else -> Color.White.copy(alpha = 0.08f)
+            }
+        } else {
+            when {
+                selected && focused -> MaterialTheme.colorScheme.primary
+                selected -> MaterialTheme.colorScheme.primaryContainer
+                focused -> MaterialTheme.colorScheme.secondaryContainer
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            }
         }
     val content =
-        when {
-            selected && focused -> MaterialTheme.colorScheme.onPrimary
-            selected -> MaterialTheme.colorScheme.onPrimaryContainer
-            focused -> MaterialTheme.colorScheme.onSecondaryContainer
-            else -> MaterialTheme.colorScheme.onSurface
+        if (glass) {
+            if (selected && focused) Color.Black else Color.White.copy(alpha = if (selected) 1f else 0.82f)
+        } else {
+            when {
+                selected && focused -> MaterialTheme.colorScheme.onPrimary
+                selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                focused -> MaterialTheme.colorScheme.onSecondaryContainer
+                else -> MaterialTheme.colorScheme.onSurface
+            }
         }
     Surface(
         onClick = onClick,
@@ -279,7 +297,13 @@ private fun LookOptionPill(
                     interactionSource = interactionSource,
                     focusedScale = 1.06f,
                     pressedScale = ExpressiveTokens.pressScale,
-                ).wholphinFocusRim(focused, selected = selected, shape = shape),
+                ).then(
+                    when {
+                        !glass -> Modifier.wholphinFocusRim(focused, selected = selected, shape = shape)
+                        focused -> Modifier.border(1.5.dp, Color.White.copy(alpha = 0.75f), shape)
+                        else -> Modifier
+                    },
+                ),
         scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
         glow = ClickableSurfaceDefaults.glow(Glow.None, Glow.None, Glow.None),
         colors =
@@ -288,8 +312,8 @@ private fun LookOptionPill(
                 contentColor = content,
                 focusedContainerColor = container,
                 focusedContentColor = content,
-                pressedContainerColor = MaterialTheme.colorScheme.primary,
-                pressedContentColor = MaterialTheme.colorScheme.onPrimary,
+                pressedContainerColor = if (glass) Color.White.copy(alpha = 0.32f) else MaterialTheme.colorScheme.primary,
+                pressedContentColor = if (glass) Color.White else MaterialTheme.colorScheme.onPrimary,
             ),
     ) {
         Row(
@@ -307,7 +331,7 @@ private fun LookOptionPill(
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = if (glass) GlassType.button else MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 maxLines = 1,
             )
@@ -323,6 +347,7 @@ private fun LookPreviewStrip(
     modifier: Modifier = Modifier,
 ) {
     val colors = getThemeColors(selectedTheme).darkSchemeMaterial
+    val glass = LocalLiquidGlass.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.fillMaxWidth(),
@@ -349,9 +374,17 @@ private fun LookPreviewStrip(
                                 },
                             ).then(
                                 if (active) {
-                                    Modifier.border(2.dp, colors.primary, frameShape)
+                                    Modifier.border(
+                                        2.dp,
+                                        if (glass) Color.White.copy(alpha = 0.9f) else colors.primary,
+                                        frameShape,
+                                    )
                                 } else {
-                                    Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.5f), frameShape)
+                                    Modifier.border(
+                                        1.dp,
+                                        if (glass) Color.White.copy(alpha = 0.24f) else colors.outlineVariant.copy(alpha = 0.5f),
+                                        frameShape,
+                                    )
                                 },
                             ).padding(7.dp),
                 ) {
@@ -465,7 +498,9 @@ private fun LookPreviewStrip(
                         ),
                     style = MaterialTheme.typography.bodySmall,
                     color =
-                        if (active) {
+                        if (glass) {
+                            if (active) Color.White else Color.White.copy(alpha = 0.62f)
+                        } else if (active) {
                             MaterialTheme.colorScheme.onSurface
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -495,6 +530,7 @@ private fun PaletteSwatches(
             val focused by interactionSource.collectIsFocusedAsState()
             val selected = theme == selectedTheme
             val scheme = remember(theme) { getThemeColors(theme).darkSchemeMaterial }
+            val glass = LocalLiquidGlass.current
             val shape = RoundedCornerShape(14.dp)
             val label = labels.getOrNull(index) ?: theme.name.lowercase()
             Column(
@@ -513,19 +549,41 @@ private fun PaletteSwatches(
                                 interactionSource = interactionSource,
                                 focusedScale = 1.08f,
                                 pressedScale = 0.96f,
-                            ).wholphinFocusRim(focused, selected = selected, shape = shape),
+                            ).then(
+                                when {
+                                    !glass -> Modifier.wholphinFocusRim(focused, selected = selected, shape = shape)
+                                    focused -> Modifier.border(1.5.dp, Color.White.copy(alpha = 0.8f), shape)
+                                    else -> Modifier
+                                },
+                            ),
                     scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
                     glow = ClickableSurfaceDefaults.glow(Glow.None, Glow.None, Glow.None),
                     colors =
                         ClickableSurfaceDefaults.colors(
                             containerColor =
-                                if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                if (glass) {
+                                    if (selected) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.07f)
+                                } else if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
                             contentColor =
-                                if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            focusedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            focusedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            pressedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                if (glass) {
+                                    Color.White
+                                } else if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            focusedContainerColor =
+                                if (glass) Color.White.copy(alpha = 0.16f) else MaterialTheme.colorScheme.secondaryContainer,
+                            focusedContentColor =
+                                if (glass) Color.White else MaterialTheme.colorScheme.onSecondaryContainer,
+                            pressedContainerColor =
+                                if (glass) Color.White.copy(alpha = 0.30f) else MaterialTheme.colorScheme.primaryContainer,
+                            pressedContentColor =
+                                if (glass) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
                         ),
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -539,14 +597,16 @@ private fun PaletteSwatches(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = if (glass) Color.Black else Color.White,
                                 modifier =
                                     Modifier
                                         .align(Alignment.BottomEnd)
                                         .padding(2.dp)
                                         .size(14.dp)
-                                        .background(MaterialTheme.colorScheme.primary, CircleShape)
-                                        .padding(1.dp),
+                                        .background(
+                                            if (glass) Color.White else MaterialTheme.colorScheme.primary,
+                                            CircleShape,
+                                        ).padding(1.dp),
                             )
                         }
                     }
@@ -557,7 +617,9 @@ private fun PaletteSwatches(
                     fontSize = 10.sp,
                     lineHeight = 12.sp,
                     color =
-                        if (selected) {
+                        if (glass) {
+                            if (selected) Color.White else Color.White.copy(alpha = 0.62f)
+                        } else if (selected) {
                             MaterialTheme.colorScheme.onSurface
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -621,19 +683,20 @@ internal fun ContrastPreference(
     onSelect: (ExpressiveContrast) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val glass = LocalLiquidGlass.current
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(
             text = stringResource(R.string.contrast_level),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = if (glass) GlassType.settingsTitle else MaterialTheme.typography.titleMedium,
+            color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = stringResource(R.string.contrast_summary),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = if (glass) GlassType.settingsSummary else MaterialTheme.typography.bodyMedium,
+            color = if (glass) Color.White.copy(alpha = 0.62f) else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -660,20 +723,37 @@ private fun ContrastPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val glass = LocalLiquidGlass.current
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
-    val shape = ExpressiveTokens.pillShape
+    val shape = if (glass) GlassTokens.barShape else ExpressiveTokens.pillShape
     val container =
-        when {
-            selected -> MaterialTheme.colorScheme.primary
-            focused -> MaterialTheme.colorScheme.secondaryContainer
-            else -> MaterialTheme.colorScheme.surfaceVariant
+        if (glass) {
+            when {
+                selected -> Color.White.copy(alpha = if (focused) 0.92f else 0.22f)
+                focused -> Color.White.copy(alpha = 0.16f)
+                else -> Color.White.copy(alpha = 0.08f)
+            }
+        } else {
+            when {
+                selected -> MaterialTheme.colorScheme.primary
+                focused -> MaterialTheme.colorScheme.secondaryContainer
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            }
         }
     val content =
-        when {
-            selected -> MaterialTheme.colorScheme.onPrimary
-            focused -> MaterialTheme.colorScheme.onSecondaryContainer
-            else -> MaterialTheme.colorScheme.onSurface
+        if (glass) {
+            when {
+                selected && focused -> Color.Black
+                focused -> Color.White
+                else -> Color.White.copy(alpha = if (selected) 1f else 0.82f)
+            }
+        } else {
+            when {
+                selected -> MaterialTheme.colorScheme.onPrimary
+                focused -> MaterialTheme.colorScheme.onSecondaryContainer
+                else -> MaterialTheme.colorScheme.onSurface
+            }
         }
     Surface(
         onClick = onClick,
@@ -686,7 +766,13 @@ private fun ContrastPill(
                     interactionSource = interactionSource,
                     focusedScale = 1.06f,
                     pressedScale = ExpressiveTokens.pressScale,
-                ).wholphinFocusRim(focused, selected = selected, shape = shape),
+                ).then(
+                    when {
+                        !glass -> Modifier.wholphinFocusRim(focused, selected = selected, shape = shape)
+                        focused -> Modifier.border(1.5.dp, Color.White.copy(alpha = 0.75f), shape)
+                        else -> Modifier
+                    },
+                ),
         scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
         glow = ClickableSurfaceDefaults.glow(Glow.None, Glow.None, Glow.None),
         colors =
@@ -695,13 +781,15 @@ private fun ContrastPill(
                 contentColor = content,
                 focusedContainerColor = container,
                 focusedContentColor = content,
-                pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                pressedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                pressedContainerColor =
+                    if (glass) Color.White.copy(alpha = 0.30f) else MaterialTheme.colorScheme.primaryContainer,
+                pressedContentColor =
+                    if (glass) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
             ),
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = if (glass) GlassType.button else MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1,
             textAlign = TextAlign.Center,

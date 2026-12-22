@@ -586,6 +586,38 @@ sealed interface AppPreference<Pref, T> {
                 valueToIndex = { if (it != AppThemeColors.UNRECOGNIZED) it.number else 0 },
             )
 
+        /** Snowfall strength across the app while the Christmas theme is active. */
+        val ChristmasSnow =
+            AppChoicePreference<AppPreferences, ChristmasSnowLevel>(
+                title = R.string.christmas_snow,
+                defaultValue = ChristmasSnowLevel.CHRISTMAS_SNOW_MEDIUM,
+                getter = { it.interfacePreferences.christmasSnow },
+                setter = { prefs, value ->
+                    prefs.updateInterfacePreferences { christmasSnow = value }
+                },
+                displayValues = R.array.christmas_snow_levels,
+                indexToValue = { ChristmasSnowLevel.forNumber(it) ?: ChristmasSnowLevel.CHRISTMAS_SNOW_MEDIUM },
+                valueToIndex = {
+                    if (it != ChristmasSnowLevel.UNRECOGNIZED) {
+                        it.number
+                    } else {
+                        ChristmasSnowLevel.CHRISTMAS_SNOW_MEDIUM.number
+                    }
+                },
+            )
+
+        /** The string of bulbs along the top of the app while the Christmas theme is active. */
+        val ChristmasLights =
+            AppSwitchPreference<AppPreferences>(
+                title = R.string.christmas_lights,
+                defaultValue = true,
+                getter = { it.interfacePreferences.christmasLights },
+                setter = { prefs, value ->
+                    prefs.updateInterfacePreferences { christmasLights = value }
+                },
+                summary = R.string.christmas_lights_summary,
+            )
+
         val MaterialExpressive =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.material_expressive_mode,
@@ -1380,116 +1412,15 @@ sealed interface AppPreference<Pref, T> {
     }
 }
 
+/**
+ * The main settings sections, in the same order for every look.
+ *
+ * One list keeps the television layout predictable: Watch, Live TV, Look & Feel, Home, Household,
+ * Discovery and System. The old split gave Glass and Classic fewer sections than Expressive, which
+ * hid Live TV settings entirely unless Expressive was on and made the same setting sit in a
+ * different place depending on the look.
+ */
 val basicPreferences =
-    listOf(
-        PreferenceGroup(
-            // Who you are, before how the app looks. Every row here applies to this profile and
-            // nothing else, which is why signing in automatically and the home layout belong
-            // together rather than sitting in two different sections.
-            title = R.string.profile,
-            description = R.string.settings_group_profile,
-            preferences =
-                listOf(
-                    AppPreference.UserProfileSettings,
-                    AppPreference.ProtectProfilePreference,
-                    AppPreference.SignInAuto,
-                    AppPreference.UserInterfaceLanguage,
-                    AppPreference.CustomizeHome,
-                    AppPreference.UserPinnedNavDrawerItems,
-                ),
-        ),
-        PreferenceGroup(
-            title = R.string.ui_interface,
-            description = R.string.settings_group_interface,
-            preferences =
-                listOf(
-                    AppPreference.Look,
-                    AppPreference.ThemeColors,
-                    // What the television is for, beside how it looks: a viewer who wants a calmer
-                    // app is already in this group changing the theme.
-                    AppPreference.LivingRoom,
-                    // These three shape every page, so they belong where a viewer looking for
-                    // "make it look right" will find them, not behind Advanced.
-                    AppPreference.ShowLogos,
-                    AppPreference.BackdropStylePref,
-                    AppPreference.DisplayTogglesPref,
-                    AppPreference.RememberSelectedTab,
-                ),
-            conditionalPreferences =
-                listOf(
-                    ConditionalPreferences(
-                        condition = { it.interfacePreferences.liquidGlass },
-                        preferences =
-                            listOf(
-                                AppPreference.TopBarHome,
-                                AppPreference.TopBarNowPlaying,
-                                AppPreference.TopBarSearch,
-                                AppPreference.TopBarSettings,
-                                AppPreference.TopBarProfile,
-                            ),
-                    ),
-                ),
-        ),
-        PreferenceGroup(
-            title = R.string.playback,
-            description = R.string.settings_group_playback,
-            preferences =
-                listOf(
-                    AppPreference.SkipForward,
-                    AppPreference.SkipBack,
-                    AppPreference.SkipBackOnResume,
-                    AppPreference.PlayThemeMusic,
-                    AppPreference.AllowTranscoding,
-                    AppPreference.SubtitleStyle,
-                    AppPreference.ScreensaverSettings,
-                ),
-        ),
-        PreferenceGroup(
-            title = R.string.next_up,
-            description = R.string.settings_group_next_up,
-            preferences =
-                listOf(
-                    AppPreference.ShowNextUpTiming,
-                    AppPreference.AutoPlayNextUp,
-                    AppPreference.AutoPlayNextDelay,
-                    AppPreference.PassOutProtection,
-                ),
-        ),
-        // Discovery is in the name: Seerr and TMDB are the only rows that reach outside the
-        // server, and they sit below everything that plays what is already here.
-        PreferenceGroup(
-            title = R.string.discovery,
-            description = R.string.settings_group_discovery,
-            preferences =
-                buildList {
-                    if (BuildConfig.DISCOVER_ENABLED) {
-                        add(AppPreference.SeerrEnabled)
-                        add(AppPreference.SeerrIntegration)
-                    }
-                    add(AppPreference.TmdbApiKey)
-                    add(AppPreference.StreamServerUrl)
-                },
-        ),
-        PreferenceGroup(
-            title = R.string.about,
-            description = R.string.settings_group_about,
-            preferences =
-                // The install card above the group is the offer; a second Update row inside it
-                // would be the same action twice on one screen.
-                listOf(AppPreference.InstalledVersion),
-        ),
-        PreferenceGroup(
-            title = R.string.more,
-            description = R.string.settings_group_more,
-            preferences =
-                listOf(
-                    AppPreference.BugReports,
-                    AppPreference.AdvancedSettings,
-                ),
-        ),
-    )
-
-val expressiveBasicPreferences =
     listOf(
         PreferenceGroup(
             title = R.string.settings_watch,
@@ -1526,13 +1457,13 @@ val expressiveBasicPreferences =
             preferences =
                 listOf(
                     AppPreference.Look,
-                    AppPreference.Contrast,
                     AppPreference.ThemeColors,
                     AppPreference.LivingRoom,
                     AppPreference.ShowLogos,
                     AppPreference.BackdropStylePref,
                     AppPreference.DisplayTogglesPref,
                     AppPreference.RememberSelectedTab,
+                    AppPreference.ShowClock,
                 ),
             conditionalPreferences =
                 listOf(
@@ -1547,6 +1478,30 @@ val expressiveBasicPreferences =
                                 AppPreference.TopBarProfile,
                             ),
                     ),
+                    // Contrast only drives the theme tables in the Expressive look, so it is
+                    // hidden in Glass and Classic instead of offering a setting that does nothing.
+                    ConditionalPreferences(
+                        condition = { it.interfacePreferences.materialExpressive },
+                        preferences = listOf(AppPreference.Contrast),
+                    ),
+                    // App-wide snow and lights are part of the Christmas theme only.
+                    ConditionalPreferences(
+                        condition = { it.interfacePreferences.appThemeColors == AppThemeColors.CHRISTMAS },
+                        preferences =
+                            listOf(
+                                AppPreference.ChristmasSnow,
+                                AppPreference.ChristmasLights,
+                            ),
+                    ),
+                ),
+        ),
+        PreferenceGroup(
+            title = R.string.home,
+            description = R.string.settings_group_home,
+            preferences =
+                listOf(
+                    AppPreference.CustomizeHome,
+                    AppPreference.UserPinnedNavDrawerItems,
                 ),
         ),
         PreferenceGroup(
@@ -1558,10 +1513,10 @@ val expressiveBasicPreferences =
                     AppPreference.ProtectProfilePreference,
                     AppPreference.SignInAuto,
                     AppPreference.UserInterfaceLanguage,
-                    AppPreference.CustomizeHome,
-                    AppPreference.UserPinnedNavDrawerItems,
                 ),
         ),
+        // Discovery is in the name: Seerr and TMDB are the only rows that reach outside the
+        // server, and they sit below everything that plays what is already here.
         PreferenceGroup(
             title = R.string.discovery,
             description = R.string.settings_group_discovery,
@@ -1660,7 +1615,6 @@ val advancedPreferences =
                 title = R.string.ui_interface,
                 preferences =
                     listOf(
-                        AppPreference.ShowClock,
                         AppPreference.ManageMedia,
                         // Temporarily disabled, see https://github.com/damontecres/Wholphin/pull/127#issuecomment-3478058418
 //                    AppPreference.NavDrawerSwitchOnFocus,

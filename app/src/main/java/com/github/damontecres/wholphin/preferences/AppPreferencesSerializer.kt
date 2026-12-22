@@ -96,6 +96,8 @@ class AppPreferencesSerializer
                                 playThemeSongs = AppPreference.PlayThemeMusic.defaultValue
                                 liquidGlass = AppPreference.LiquidGlass.defaultValue
                                 appThemeColors = AppPreference.ThemeColors.defaultValue
+                                christmasLights = AppPreference.ChristmasLights.defaultValue
+                                christmasSnow = AppPreference.ChristmasSnow.defaultValue
                                 navDrawerSwitchOnFocus =
                                     AppPreference.NavDrawerSwitchOnFocus.defaultValue
                                 showClock = AppPreference.ShowClock.defaultValue

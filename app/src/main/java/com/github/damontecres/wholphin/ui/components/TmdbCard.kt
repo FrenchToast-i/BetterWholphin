@@ -657,9 +657,18 @@ fun TmdbDetailDialogHost(
     // A profile with Seerr switched off should not see a request button, and should not make a
     // request-status call just to be told it cannot ask. The dialog is otherwise unchanged.
     val seerrEnabled = LocalUserPreferences.current?.seerrEnabled ?: true
-    LaunchedEffect(item.id, item.isMovie, seerrEnabled) {
-        if (seerrEnabled) viewModel.load(item)
+    // With Seerr connected, a poster opens the same detail page as the Seerr grids instead of
+    // this custom dialog. The dialog stays for viewers without Seerr.
+    val seerrActive by viewModel.seerrActive.collectAsStateWithLifecycle()
+    val useSeerrPage = seerrActive && seerrEnabled
+    LaunchedEffect(item.id, item.isMovie, seerrEnabled, useSeerrPage) {
+        if (useSeerrPage) {
+            viewModel.open(item) { onDismissRequest() }
+        } else if (seerrEnabled) {
+            viewModel.load(item)
+        }
     }
+    if (useSeerrPage) return
     val requestState by viewModel.state.collectAsStateWithLifecycle()
     val watchlist by watchlistViewModel.items.collectAsStateWithLifecycle()
     TmdbDetailDialog(

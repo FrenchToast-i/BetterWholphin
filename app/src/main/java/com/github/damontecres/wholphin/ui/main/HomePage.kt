@@ -107,7 +107,6 @@ import java.time.LocalDate
 import java.util.UUID
 import com.github.damontecres.wholphin.ui.theme.ChristmasMode
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
-import com.github.damontecres.wholphin.ui.theme.Snowfall
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import kotlin.time.Duration
 
@@ -628,25 +627,6 @@ fun HomePageContent(
                         )
                     }
                 header.invoke(focusedItem)
-            }
-
-            // Snow over the header only, faded so the greeting and the artwork stay readable.
-            // It is the same field as the home front panel, one layer thicker on the taller
-            // television header.
-            if (greeting != null) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(if (showHeader) 360.dp else 0.dp),
-                ) {
-                    Snowfall(
-                        modifier = Modifier.fillMaxSize(),
-                        count = 80,
-                        alpha = 0.62f,
-                        glow = false,
-                    )
-                }
             }
 
             val density = LocalDensity.current

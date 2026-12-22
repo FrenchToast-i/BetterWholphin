@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.main
 
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
+import com.github.damontecres.wholphin.ui.data.RowColumn
 import com.github.damontecres.wholphin.ui.util.StringStringProvider
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -332,5 +333,82 @@ class HomeFeedTest {
 
         assertEquals(first.id, result.lead?.item?.id)
         assertTrue(result.keepGoing.isEmpty())
+    }
+
+    @Test
+    fun `carousel puts waiting shows first then lead keep going live and new`() {
+        val liveConfig = HomeRowConfig.TvPrograms()
+        val watchConfig = HomeRowConfig.ContinueWatchingCombined()
+        val newConfig = HomeRowConfig.RecentlyAdded(id(100))
+        val libraryConfig = HomeRowConfig.ByParent(id(101))
+        val live = program(1)
+        val resume = episode(2, series = 50)
+        val keep = movie(3)
+        val new = movie(4)
+        val library = movie(5)
+        val waiting = episode(20, series = 60)
+        val result =
+            feed(
+                listOf(
+                    success(liveConfig, listOf(live)),
+                    success(watchConfig, listOf(resume, keep)),
+                    success(newConfig, listOf(new)),
+                    success(libraryConfig, listOf(library)),
+                ),
+                listOf(liveConfig, watchConfig, newConfig, libraryConfig),
+            )
+        val waitingShow =
+            WaitingForYouPlanner.WaitingShow(
+                seriesId = id(60),
+                title = "Show 60",
+                episode = null,
+                item = waiting,
+                position = RowColumn(0, 0),
+            )
+
+        val slides = buildCarouselSlides(result, listOf(waitingShow))
+
+        assertEquals(listOf(waiting.id, live.id, resume.id, keep.id, new.id), slides.map { it.item.id })
+        assertEquals(
+            listOf(
+                HomeLeadKind.START,
+                HomeLeadKind.LIVE,
+                HomeLeadKind.CONTINUE,
+                HomeLeadKind.CONTINUE,
+                HomeLeadKind.NEW,
+            ),
+            slides.map { it.kind },
+        )
+        assertTrue(slides.first().waitingForYou)
+        assertTrue(slides.drop(1).none { it.waitingForYou })
+    }
+
+    @Test
+    fun `carousel keeps one slide per series and caps at six titles`() {
+        val newConfig = HomeRowConfig.RecentlyAdded(id(100))
+        val waitingEpisode = episode(10, series = 77)
+        val duplicateEpisode = episode(11, series = 77)
+        val movies = (20..26).map { movie(it) }
+        val result =
+            feed(
+                listOf(success(newConfig, listOf(duplicateEpisode) + movies)),
+                listOf(newConfig),
+            )
+        val waitingShow =
+            WaitingForYouPlanner.WaitingShow(
+                seriesId = id(77),
+                title = "Show 77",
+                episode = null,
+                item = waitingEpisode,
+                position = RowColumn(0, 0),
+            )
+
+        val slides = buildCarouselSlides(result, listOf(waitingShow))
+
+        assertEquals(MAX_CAROUSEL_SLIDES, slides.size)
+        assertEquals(waitingEpisode.id, slides.first().item.id)
+        assertTrue(slides.none { it.item.id == duplicateEpisode.id })
+        val keys = slides.map { it.item.data.seriesId ?: it.item.id }
+        assertEquals(keys.size, keys.distinct().size)
     }
 }

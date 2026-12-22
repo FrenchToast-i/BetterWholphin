@@ -10,46 +10,48 @@ import org.junit.Test
  * Guards the ambient background table.
  *
  * The background is selected by the theme alone, with no user setting to fall back on, so a new
- * theme must get its own complete scene. Copying the purple style into a new enum entry would look
- * like the theme setting did nothing.
+ * theme must get its own complete palette and its own online wallpaper. Copying the purple entry
+ * into a new enum entry would look like the theme setting did nothing.
  */
 class AmbientBackdropTest {
     private val themes = AppThemeColors.entries.filterNot { it == AppThemeColors.UNRECOGNIZED }
 
     @Test
-    fun everyThemeHasItsOwnScene() {
-        val scenes = themes.map { ambientStyle(it).scene }
-        assertEquals(themes.size, scenes.toSet().size)
-        assertEquals(themes.size, AmbientScene.entries.size)
+    fun everyThemeHasItsOwnPalette() {
+        val bases = themes.map { ambientPalette(it).base }
+        assertEquals(themes.size, bases.toSet().size)
+        val wallpapers = themes.map { ambientWallpaper(it) }
+        assertEquals(themes.size, wallpapers.toSet().size)
     }
 
     @Test
-    fun everyStyleIsComplete() {
+    fun everyThemeHasItsOwnWallpaper() {
+        for (url in themes.map { ambientWallpaper(it) }) {
+            assertTrue("wallpaper is not https: $url", url.startsWith("https://"))
+            assertTrue("wallpaper is not a sized 16:9 crop: $url", url.contains("w=1920") && url.contains("h=1080"))
+        }
+    }
+
+    @Test
+    fun everyPaletteIsComplete() {
         for (theme in themes) {
-            val style = ambientStyle(theme)
-            assertTrue("${theme.name} base is too bright", style.base.luminance() < 0.12f)
-            assertTrue("${theme.name} deep is brighter than base", style.deep.luminance() <= style.base.luminance())
-            assertTrue("${theme.name} loop is too fast", style.durationMillis in 30_000..90_000)
-            val colors =
-                listOf(
-                    style.glowA,
-                    style.glowB,
-                    style.glowC,
-                    style.ribbonA,
-                    style.ribbonB,
-                    style.ribbonC,
-                    style.accent,
-                    style.highlight,
-                )
-            assertTrue("${theme.name} has a transparent accent", colors.all { it.alpha == 1f })
+            val palette = ambientPalette(theme)
+            assertTrue("${theme.name} base is too bright", palette.base.luminance() < 0.12f)
+            assertTrue("${theme.name} deep is brighter than base", palette.deep.luminance() <= palette.base.luminance())
+            assertTrue("${theme.name} glowA is transparent", palette.glowA.alpha == 1f)
+            assertTrue("${theme.name} glowB is transparent", palette.glowB.alpha == 1f)
         }
     }
 
     @Test
     fun unrecognizedFallsBackToPurple() {
         assertEquals(
-            ambientStyle(AppThemeColors.PURPLE),
-            ambientStyle(AppThemeColors.UNRECOGNIZED),
+            ambientPalette(AppThemeColors.PURPLE),
+            ambientPalette(AppThemeColors.UNRECOGNIZED),
+        )
+        assertEquals(
+            ambientWallpaper(AppThemeColors.PURPLE),
+            ambientWallpaper(AppThemeColors.UNRECOGNIZED),
         )
     }
 }

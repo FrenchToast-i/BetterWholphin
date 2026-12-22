@@ -89,6 +89,7 @@ import com.github.damontecres.wholphin.ui.discover.DiscoverRow
 import com.github.damontecres.wholphin.ui.discover.DiscoverRowData
 import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.onFocusEnter
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
@@ -407,7 +408,11 @@ fun SeriesDetailsContent(
                                 .focusRequester(focusRequesters[HEADER_ROW])
                                 .focusRestorer(playFocusRequester)
                                 .focusGroup()
-                                .padding(bottom = 16.dp),
+                                .onFocusEnter {
+                                    scope.launch(ExceptionHandler()) {
+                                        bringIntoViewRequester.bringIntoView()
+                                    }
+                                }.padding(bottom = 16.dp),
                     ) {
                         ExpandablePlayButton(
                             title = R.string.play,
@@ -417,16 +422,7 @@ fun SeriesDetailsContent(
                                 position = HEADER_ROW
                                 playOnClick.invoke(false)
                             },
-                            modifier =
-                                Modifier
-                                    .focusRequester(playFocusRequester)
-                                    .onFocusChanged {
-                                        if (it.isFocused) {
-                                            scope.launch(ExceptionHandler()) {
-                                                bringIntoViewRequester.bringIntoView()
-                                            }
-                                        }
-                                    },
+                            modifier = Modifier.focusRequester(playFocusRequester),
                         )
                         ExpandableFaButton(
                             title = R.string.shuffle,
@@ -435,53 +431,21 @@ fun SeriesDetailsContent(
                                 position = HEADER_ROW
                                 playOnClick.invoke(true)
                             },
-                            modifier =
-                                Modifier.onFocusChanged {
-                                    if (it.isFocused) {
-                                        scope.launch(ExceptionHandler()) {
-                                            bringIntoViewRequester.bringIntoView()
-                                        }
-                                    }
-                                },
                         )
                         ExpandableFaButton(
                             title = if (played) R.string.mark_unwatched else R.string.mark_watched,
                             iconStringRes = if (played) R.string.fa_eye else R.string.fa_eye_slash,
                             onClick = watchOnClick,
-                            modifier =
-                                Modifier.onFocusChanged {
-                                    if (it.isFocused) {
-                                        scope.launch(ExceptionHandler()) {
-                                            bringIntoViewRequester.bringIntoView()
-                                        }
-                                    }
-                                },
                         )
                         ExpandableFaButton(
                             title = if (favorite) R.string.remove_favorite else R.string.add_favorite,
                             iconStringRes = R.string.fa_heart,
                             onClick = favoriteOnClick,
                             iconColor = if (favorite) Color.Red else Color.Unspecified,
-                            modifier =
-                                Modifier.onFocusChanged {
-                                    if (it.isFocused) {
-                                        scope.launch(ExceptionHandler()) {
-                                            bringIntoViewRequester.bringIntoView()
-                                        }
-                                    }
-                                },
                         )
                         TrailerButton(
                             trailers = trailers,
                             trailerOnClick = trailerOnClick,
-                            modifier =
-                                Modifier.onFocusChanged {
-                                    if (it.isFocused) {
-                                        scope.launch(ExceptionHandler()) {
-                                            bringIntoViewRequester.bringIntoView()
-                                        }
-                                    }
-                                },
                         )
                         if (canDelete) {
                             DeleteButton(
@@ -490,15 +454,6 @@ fun SeriesDetailsContent(
                                     position = HEADER_ROW
                                     actions.onDeleteItem.invoke(series)
                                 },
-                                modifier =
-                                    Modifier
-                                        .onFocusChanged {
-                                            if (it.isFocused) {
-                                                scope.launch(ExceptionHandler()) {
-                                                    bringIntoViewRequester.bringIntoView()
-                                                }
-                                            }
-                                        },
                             )
                         }
                         val expressiveDiscover = LocalMaterialExpressive.current
@@ -529,14 +484,6 @@ fun SeriesDetailsContent(
                                 title = R.string.discover,
                                 iconStringRes = R.string.fa_magnifying_glass_plus,
                                 onClick = onClickDiscoverSeries,
-                                modifier =
-                                    Modifier.onFocusChanged {
-                                        if (it.isFocused) {
-                                            scope.launch(ExceptionHandler()) {
-                                                bringIntoViewRequester.bringIntoView()
-                                            }
-                                        }
-                                    },
                             )
                         }
                     }

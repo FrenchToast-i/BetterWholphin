@@ -109,8 +109,6 @@ fun ExpressiveLiveTvHub(
     val context = LocalContext.current
     val sportPrograms = remember(state.sportFixtures, state.programs.programs) { state.sportPrograms }
     val sportCount = sportPrograms.size
-    val liveSportCount = remember(sportPrograms, now) { sportPrograms.count { it.isLiveAt(now) } }
-    val liveCount = liveById.size
     val tabs = LiveTab.entries
     var chosenTab by rememberSaveable { mutableStateOf<LiveTab?>(null) }
     val tab = chosenTab ?: if (sportCount > 0) LiveTab.Sports else LiveTab.OnNow
@@ -136,27 +134,7 @@ fun ExpressiveLiveTvHub(
                 color = scheme.onSurface,
                 maxLines = 1,
             )
-            if (liveCount > 0) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier =
-                        Modifier
-                            .height(32.dp)
-                            .clip(ExpressiveTokens.pillShape)
-                            .background(tokens.color.live)
-                            .padding(horizontal = 12.dp),
-                ) {
-                    Box(Modifier.size(7.dp).background(tokens.color.onLive, CircleShape))
-                    Text(
-                        text = stringResource(R.string.live_hub_live_count, liveCount),
-                        style = ExpressiveType.cardMeta,
-                        color = tokens.color.onLive,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-            if (liveCount == 0) {
+            if (liveById.isEmpty()) {
                 Text(
                     text =
                         if (nextStartLabel != null) {
@@ -168,24 +146,6 @@ fun ExpressiveLiveTvHub(
                     color = scheme.onSurfaceVariant,
                     maxLines = 1,
                 )
-            }
-            if (liveSportCount > 0) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier =
-                        Modifier
-                            .height(32.dp)
-                            .clip(ExpressiveTokens.pillShape)
-                            .background(scheme.tertiaryContainer)
-                            .padding(horizontal = 12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.live_hub_sport_count, liveSportCount),
-                        style = ExpressiveType.cardMeta,
-                        color = scheme.onTertiaryContainer,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
             }
             Spacer(Modifier.weight(1f))
             if (lastChannel != null) {

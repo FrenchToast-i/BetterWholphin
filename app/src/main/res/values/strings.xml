@@ -555,10 +555,6 @@
     <string name="live_tv_sports_next_up">Next up</string>
     <string name="live_tv_sports_today">Today</string>
     <string name="live_tv_sports_tomorrow">Tomorrow</string>
-    <string name="live_tv_sports_summary_live">%1$d live · %2$d coming up</string>
-    <string name="live_tv_header_live">%1$d live now</string>
-    <string name="live_tv_header_sports">%1$d games</string>
-    <string name="live_tv_header_quiet">Nothing on right now</string>
     <string name="live_tv_filters">Filters</string>
     <string name="live_tv_filters_active">Filters · %1$d</string>
     <string name="live_tv_filter_has_guide">Has guide data</string>
@@ -570,7 +566,6 @@
     <string name="live_tv_guide_press_suffix">Search, DVR &amp; channels</string>
     <string name="live_tv_guide_prompt">Use the guide below to see what is on.</string>
     <string name="live_tv_today">Today</string>
-    <string name="live_tv_sports_upcoming_count">%1$d coming up</string>
     <string name="live_tv_filter_all_categories">All categories</string>
     <string name="live_tv_category_news">News</string>
     <string name="live_tv_category_kids">Kids</string>
@@ -601,9 +596,7 @@
     <string name="live_tv_on_now_label">Now: %1$s</string>
     <string name="live_tv_next_label">Next: %1$s</string>
     <string name="live_tv_now_title">On now</string>
-    <string name="live_tv_now_summary">%1$d live · %2$d starting soon</string>
     <string name="live_tv_now_sport">Sport on now</string>
-    <string name="live_tv_now_sport_count">%1$d live</string>
     <string name="live_tv_now_also">Also live</string>
     <string name="live_tv_now_also_subtitle">Every other channel that is on air</string>
     <string name="live_tv_starting_soon">Starting soon</string>
@@ -651,11 +644,9 @@
     <string name="live_tv_dvr_folder_count">%1$d recordings</string>
     <string name="live_tv_dvr_today">Today</string>
     <string name="live_tv_dvr_tomorrow">Tomorrow</string>
-    <string name="live_tv_header_next">Next %1$s</string>
     <string name="live_tv_filter_sports">Sports only</string>
     <string name="live_tv_filter_empty">No channels match these filters</string>
     <string name="live_tv_filter_empty_sports">No favourite channels have games on</string>
-    <string name="live_tv_sports_summary_next">%1$d coming up</string>
     <string name="live_tv_sports_watch">Watch</string>
     <string name="live_tv_sports_no_games_now">No game is on right now</string>
     <string name="live_tv_sports_coverage_starts">Coverage starts at %1$s</string>
@@ -1285,13 +1276,7 @@
     <string name="watch_party_room_number">%1$d of %2$d</string>
     <string name="live_tv_filter_live">Live now</string>
     <string name="live_tv_filter_live_empty">No games are on right now</string>
-    <string name="settings_group_profile">Who is signed in, and how their pages are arranged.</string>
-    <string name="settings_group_interface">Theme, glass, and what the top bar carries.</string>
-    <string name="settings_group_playback">Skips, subtitles, and how playback behaves.</string>
-    <string name="settings_group_next_up">What starts after an episode ends.</string>
     <string name="settings_group_discovery">Requests and artwork for titles you do not own yet.</string>
-    <string name="settings_group_about">Version and updates.</string>
-    <string name="settings_group_more">Player, codec and diagnostic settings.</string>
     <string name="bug_reports">Bug reports</string>
     <string name="bug_reports_summary">Record the screen and send it with the logs.</string>
     <string name="bug_report_hint">Press once to start recording, again to stop. The clip, the app log and the device details are packed into one zip.</string>
@@ -1347,6 +1332,14 @@
     <string name="christmas_days_left">The festive season · %1$d days left</string>
     <string name="christmas_last_day">Last day of the season</string>
     <string name="christmas_season_sleeping">The festive season</string>
+    <string name="christmas_lights">Christmas lights</string>
+    <string name="christmas_lights_summary">Light string along the top of the app</string>
+    <string name="christmas_snow">Snowfall</string>
+    <string-array name="christmas_snow_levels">
+        <item>@string/volume_low</item>
+        <item>@string/volume_medium</item>
+        <item>@string/volume_high</item>
+    </string-array>
     <string name="tmdb_christmas_after">Something to watch after %1$s</string>
     <!-- Now playing: the record-deck page. -->
     <string name="music_now_playing">Now playing</string>
@@ -1382,6 +1375,7 @@
     <string name="settings_group_watch">Playback, subtitles and what starts next.</string>
     <string name="settings_group_live_tv">Guide header, channel order and colours.</string>
     <string name="settings_group_look_feel">Look, palette, contrast and layout.</string>
+    <string name="settings_group_home">Home shelves, pinned tabs and what the top bar carries.</string>
     <string name="settings_group_household">Who is signed in, and how their pages are arranged.</string>
     <string name="settings_group_system">Version, updates and diagnostics.</string>
     <string name="spine_libraries">Libraries</string>
@@ -1393,8 +1387,6 @@
     <string name="live_hub_channels">Channels</string>
     <string name="live_hub_dvr">DVR</string>
     <string name="live_hub_watch_last">Watch last</string>
-    <string name="live_hub_live_count">%1$d live</string>
-    <string name="live_hub_sport_count">%1$d sport</string>
     <string name="home_my_list">My List</string>
     <string name="control_room_preview">Look preview</string>
     <string name="live_hub_title">Live</string>

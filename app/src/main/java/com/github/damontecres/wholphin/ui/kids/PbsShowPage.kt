@@ -49,6 +49,7 @@ import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 
 /**
  * One PBS KIDS show, as the site draws it: the show's own videos under its name.
@@ -110,10 +111,12 @@ fun PbsShowPage(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(state.items, key = { it.id }) { item ->
-                            PbsVideoTile(
-                                item = item,
-                                onPlay = { viewModel.play(item) },
-                            )
+                            Box(Modifier.fillMaxWidth().expressiveAnimateItem(this)) {
+                                PbsVideoTile(
+                                    item = item,
+                                    onPlay = { viewModel.play(item) },
+                                )
+                            }
                         }
                     }
                 }

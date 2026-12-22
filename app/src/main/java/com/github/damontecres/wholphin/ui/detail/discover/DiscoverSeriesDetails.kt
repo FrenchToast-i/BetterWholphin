@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.TvDetails
 import com.github.damontecres.wholphin.data.model.BaseItem
@@ -47,6 +48,7 @@ import com.github.damontecres.wholphin.data.model.canRequestTv
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.SeerrUserConfig
 import com.github.damontecres.wholphin.services.TrailerService
+import com.github.damontecres.wholphin.services.containsWatchlist
 import com.github.damontecres.wholphin.services.jellyfinId
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
@@ -62,12 +64,15 @@ import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.OverviewText
 import com.github.damontecres.wholphin.ui.components.QuickDetailsText
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
+import com.github.damontecres.wholphin.ui.components.TmdbWatchlistViewModel
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.listToDotString
 import com.github.damontecres.wholphin.ui.nav.Destination
+import androidx.compose.foundation.focusGroup
+import com.github.damontecres.wholphin.ui.onFocusEnter
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.roundMinutes
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -91,9 +96,16 @@ fun DiscoverSeriesDetails(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    LifecycleResumeEffect(Unit) {
+        viewModel.init()
+        onPauseOrDispose { viewModel.stopStatusPolling() }
+    }
     val state by viewModel.state.collectAsState()
     val requestEnabled by viewModel.requestEnabled.collectAsState()
     val request4kEnabled by viewModel.request4kEnabled.collectAsState()
+    val streamConfigured by viewModel.streamConfigured.collectAsState()
+    val watchlistViewModel: TmdbWatchlistViewModel = hiltViewModel()
+    val watchlist by watchlistViewModel.items.collectAsState()
 
     var overviewDialog by remember { mutableStateOf<ItemDetailsDialogInfo?>(null) }
     var seasonDialog by remember { mutableStateOf<DialogParams?>(null) }
@@ -114,6 +126,18 @@ fun DiscoverSeriesDetails(
         is DataLoadingState.Success<TvDetails> -> {
             val item = st.data
             val userConfig by viewModel.userConfig.collectAsState(null)
+            val tmdbItem = remember(item) { item.toTmdbItem() }
+            // Stream the season the viewer asked for while the request is in flight.
+            val preferredSeason =
+                remember(state.seasons, state.availability) {
+                    state.seasons
+                        .firstOrNull {
+                            it.availability == SeerrAvailability.PENDING ||
+                                it.availability == SeerrAvailability.PROCESSING
+                        }?.season
+                        ?.seasonNumber
+                }
+            val streamItem = remember(item, preferredSeason) { item.toStreamTmdbItem(preferredSeason) }
             DiscoverSeriesDetailsContent(
                 preferences = preferences,
                 series = item,
@@ -121,6 +145,15 @@ fun DiscoverSeriesDetails(
                 userConfig = userConfig,
                 rating = state.rating,
                 canCancel = state.canCancelRequest,
+                streamOnClick =
+                    if (streamConfigured && streamItem != null) {
+                        { viewModel.stream(streamItem) }
+                    } else {
+                        null
+                    },
+                streaming = state.streaming,
+                inWatchlist = watchlist.containsWatchlist(tmdbItem),
+                onToggleWatchlist = { watchlistViewModel.toggle(tmdbItem) },
                 seasons = state.seasons,
                 people = state.people,
                 similar = state.similar,
@@ -220,6 +253,10 @@ fun DiscoverSeriesDetailsContent(
     availability: SeerrAvailability,
     rating: DiscoverRating?,
     canCancel: Boolean,
+    streamOnClick: (() -> Unit)?,
+    streaming: Boolean,
+    inWatchlist: Boolean,
+    onToggleWatchlist: () -> Unit,
     seasons: List<RequestSeason>,
     similar: List<DiscoverItem>,
     recommended: List<DiscoverItem>,
@@ -305,12 +342,13 @@ fun DiscoverSeriesDetailsContent(
                             cancelOnClick = cancelOnClick,
                             moreOnClick = moreOnClick,
                             goToOnClick = goToOnClick,
+                            streamOnClick = streamOnClick,
+                            streaming = streaming,
+                            inWatchlist = inWatchlist,
+                            onToggleWatchlist = onToggleWatchlist,
                             buttonOnFocusChanged = {
                                 if (it.isFocused) {
                                     position = HEADER_ROW
-                                    scope.launch(ExceptionHandler()) {
-                                        bringIntoViewRequester.bringIntoView()
-                                    }
                                 }
                             },
                             canRequest = userConfig.canRequestTv,
@@ -321,7 +359,12 @@ fun DiscoverSeriesDetailsContent(
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(bottom = if (expressive) 0.dp else 16.dp)
-                                    .focusRequester(focusRequesters[HEADER_ROW]),
+                                    .focusGroup()
+                                    .onFocusEnter {
+                                        scope.launch(ExceptionHandler()) {
+                                            bringIntoViewRequester.bringIntoView()
+                                        }
+                                    }.focusRequester(focusRequesters[HEADER_ROW]),
                         )
                     }
                 }

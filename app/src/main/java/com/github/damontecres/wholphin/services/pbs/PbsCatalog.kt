@@ -78,9 +78,6 @@ object PbsCatalog {
 
     private const val PAGE_SIZE = 100
 
-    /** Enough to hold any show's public catalog; a page is 100 and no show comes near that. */
-    private const val MAX_PAGES = 5
-
     /**
      * The shows on the site, in the order PBS lists them. The catalog namespace itself (`pbs-kids`)
      * is not a show and is left out.
@@ -130,10 +127,6 @@ object PbsCatalog {
           }
         }
         """.trimIndent()
-
-    fun pages(): IntRange = 1..MAX_PAGES
-
-    fun pageSize(): Int = PAGE_SIZE
 
     private fun quoted(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 

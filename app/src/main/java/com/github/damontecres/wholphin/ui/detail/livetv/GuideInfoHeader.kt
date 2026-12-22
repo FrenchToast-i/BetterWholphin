@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -24,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -37,7 +35,6 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
-import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
@@ -67,6 +64,12 @@ fun GuideInfoHeader(
     onOpenFilters: () -> Unit,
     modifier: Modifier = Modifier,
     filterFocusRequester: FocusRequester? = null,
+    /**
+     * Test/preview replacement for the top-right live preview slot (same 168×94dp box). The real
+     * `LiveTvPreview` resolves its view model through Hilt, which a bare Compose render does not
+     * provide; when null the live preview is used.
+     */
+    preview: (@Composable () -> Unit)? = null,
 ) {
     val programCategory =
         program?.category
@@ -285,49 +288,16 @@ fun GuideInfoHeader(
             }
         }
 
-        ProgrammePreview(
-            imageUrl = program?.imageUrl ?: channel?.imageUrl,
-            label = title,
-            modifier = Modifier.width(168.dp).height(94.dp),
-        )
-    }
-}
-
-@Composable
-private fun ProgrammePreview(
-    imageUrl: String?,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
-    val expressive = LocalMaterialExpressive.current
-    Box(
-        modifier =
-            modifier
-                .clip(if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(2.dp))
-                .background(if (expressive) MaterialTheme.colorScheme.surfaceVariant else GuideEpg.preview),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (imageUrl.isNullOrBlank()) {
-            Text(
-                text = label,
-                color =
-                    if (expressive) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        GuideEpg.text.copy(alpha = 0.55f)
-                    },
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
+        // The top-right slot is a muted live preview of the focused channel. It falls back to the
+        // programme or channel still while the stream starts, or when no stream can play.
+        if (preview != null) {
+            preview()
         } else {
-            AsyncImage(
-                model = imageUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+            LiveTvPreview(
+                channel = channel,
+                fallbackImageUrl = program?.imageUrl ?: channel?.imageUrl,
+                fallbackLabel = title,
+                modifier = Modifier.width(168.dp).height(94.dp),
             )
         }
     }

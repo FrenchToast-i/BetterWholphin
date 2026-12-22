@@ -9,9 +9,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+import com.github.damontecres.wholphin.ui.theme.glassEnter
 
 /**
  * The window the hand-rolled TV menus live in: full screen, undimmed, content anchored to the
@@ -51,11 +53,16 @@ fun GlassMenuDialog(
             contentAlignment = Alignment.CenterEnd,
         ) {
             val expressive = LocalMaterialExpressive.current
-            // The menu pane itself springs in from slightly smaller in Expressive mode, so an
-            // edge menu feels attached to the press that opened it rather than popped on. Glass
-            // and classic are left exactly as they were.
+            val glass = LocalLiquidGlass.current
+            // The menu pane springs in from slightly smaller in Expressive and Glass modes, so an
+            // edge menu feels attached to the press that opened it rather than popped on.
             Box(
-                modifier = if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier,
+                modifier =
+                    when {
+                        expressive -> Modifier.expressiveEnter(fromScale = 0.92f)
+                        glass -> Modifier.glassEnter(fromScale = 0.94f)
+                        else -> Modifier
+                    },
             ) {
                 content()
             }

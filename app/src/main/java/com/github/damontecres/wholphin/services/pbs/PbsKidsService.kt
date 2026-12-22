@@ -8,7 +8,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -23,9 +25,18 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private class Cached<T>(
+    val value: T,
+    val at: Long,
+)
 
 /**
  * The PBS KIDS catalog and its stream resolver, as the Kids page reads them.
@@ -35,6 +46,11 @@ import javax.inject.Singleton
  * because the addresses rotate. Every call here is a single read of that public API, made straight
  * from the device to PBS; a failure is reported as no catalog rather than retried in the
  * background.
+ *
+ * The page has to open in a few seconds on a television, so the work is bounded: show artwork is
+ * fetched in parallel, only the first page of a show's videos is read, and only the first few
+ * titles are proved playable. The answers are kept in memory for a short time so returning to
+ * the page is instant.
  */
 @Singleton
 class PbsKidsService
@@ -49,45 +65,69 @@ class PbsKidsService
                 coerceInputValues = true
             }
 
+        private val showCache = AtomicReference<Cached<List<PbsShow>>?>(null)
+        private val videoCache = ConcurrentHashMap<String, Cached<List<PbsVideo>>>()
+        private val imageCache = ConcurrentHashMap<String, PbsShow>()
+        private val stateLock = Mutex()
+        private val inFlight = mutableSetOf<String>()
+
+        /** One shared ceiling on resolver calls across every show loading at the same time. */
+        private val verifyGate = Semaphore(VERIFY_PARALLEL)
+
         /**
          * The shows on the site, with their own artwork.
          *
-         * The artwork is fetched from the same public catalog, one small query per show, so a
-         * failure for one show leaves it without its cut-out rather than taking the list down.
+         * The list is one query and returns immediately; a show's artwork is asked for per show
+         * by [showWithImage] while its videos load, so the page never waits for every show's
+         * picture before it can draw.
          */
         suspend fun shows(): List<PbsShow> =
             withContext(WholphinDispatchers.IO) {
+                val now = System.currentTimeMillis()
+                showCache.get()?.takeIf { now - it.at < CACHE_TTL_MS }?.let { return@withContext it.value }
                 val data =
                     query(PbsCatalog.queryShows).data
                         ?: return@withContext emptyList()
-                data["pbsKidsShows"]
-                    ?.jsonArray
-                    ?.mapNotNull { element ->
-                        val show = element.jsonObject
-                        val slug = show.string("slug") ?: return@mapNotNull null
-                        val title = show.string("title") ?: return@mapNotNull null
-                        if (slug == CATALOG_NAMESPACE) return@mapNotNull null
-                        PbsShow(slug = slug, title = title)
-                    }.orEmpty()
-                    .map { show -> showImage(show) }
+                val shows =
+                    data["pbsKidsShows"]
+                        ?.jsonArray
+                        ?.mapNotNull { element ->
+                            val show = element.jsonObject
+                            val slug = show.string("slug") ?: return@mapNotNull null
+                            val title = show.string("title") ?: return@mapNotNull null
+                            if (slug == CATALOG_NAMESPACE) return@mapNotNull null
+                            PbsShow(slug = slug, title = title)
+                        }.orEmpty()
+                showCache.set(Cached(shows, now))
+                shows
             }
 
-        /** One show's public videos, newest first, every page the catalog has. */
+        /** One show plus its artwork, fetched once and kept for the app session. */
+        suspend fun showWithImage(show: PbsShow): PbsShow =
+            withContext(WholphinDispatchers.IO) {
+                imageCache[show.slug]?.let { return@withContext it }
+                val result = showImage(show)
+                if (result.characterImage != null || result.squareImage != null) {
+                    imageCache[show.slug] = result
+                }
+                result
+            }
+
+        /** One show's public videos, newest first, from the first page of the catalog. */
         suspend fun videos(slug: String): List<PbsVideo> =
             withContext(WholphinDispatchers.IO) {
-                val result = mutableListOf<PbsVideo>()
-                for (page in PbsCatalog.pages()) {
-                    val data = query(PbsCatalog.queryVideos(slug, page)).data ?: break
-                    val items =
-                        data["mediaManagerVideoSearch"]
-                            ?.jsonArray
-                            ?.mapNotNull { element ->
-                                runCatching { json.decodeFromJsonElement<PbsVideo>(element) }.getOrNull()
-                            }.orEmpty()
-                    result += items
-                    if (items.size < PbsCatalog.pageSize()) break
-                }
-                result.distinctBy { it.id }
+                val now = System.currentTimeMillis()
+                videoCache[slug]?.takeIf { now - it.at < CACHE_TTL_MS }?.let { return@withContext it.value }
+                val data = query(PbsCatalog.queryVideos(slug, FIRST_PAGE)).data ?: return@withContext emptyList()
+                val items =
+                    data["mediaManagerVideoSearch"]
+                        ?.jsonArray
+                        ?.mapNotNull { element ->
+                            runCatching { json.decodeFromJsonElement<PbsVideo>(element) }.getOrNull()
+                        }.orEmpty()
+                        .distinctBy { it.id }
+                videoCache[slug] = Cached(items, now)
+                items
             }
 
         /**
@@ -95,37 +135,81 @@ class PbsKidsService
          *
          * PBS lists titles it will not stream — a retired show, a list that has aged out — and a
          * tile the viewer presses that only toasts "cannot play" is worse than no tile. Each
-         * video's first list is asked once; the answers are kept for the app's life so returning
-         * to a show costs nothing.
+         * video's first list is asked once; [maxVerify] bounds how many new titles one call may
+         * check so a page never waits for a show's whole catalog before it can draw. The answers
+         * are kept for the app's life, so later visits fill in the rest without repeating work.
+         * A timeout is not cached: only a title PBS definitively refused (or proved playable) is
+         * remembered, so a slow answer is retried on the next visit instead of hiding a title.
          */
-        suspend fun playable(videos: List<PbsVideo>): List<PbsVideo> =
+        suspend fun playable(
+            videos: List<PbsVideo>,
+            maxVerify: Int = Int.MAX_VALUE,
+        ): List<PbsVideo> =
             withContext(WholphinDispatchers.IO) {
-                val already = checked.value
-                val unchecked = videos.filterNot { it.id in already }
-                if (unchecked.isNotEmpty()) verify(unchecked)
-                checked.update { it + videos.map { video -> video.id } }
+                val toVerify =
+                    stateLock.withLock {
+                        val alreadyChecked = checked.value
+                        val alreadyPlayable = playableIds.value
+                        buildList {
+                            if (maxVerify > 0) {
+                                for (video in videos) {
+                                    if (
+                                        video.id !in alreadyChecked &&
+                                        video.id !in alreadyPlayable &&
+                                        video.id !in inFlight
+                                    ) {
+                                        if (size >= maxVerify) break
+                                        add(video)
+                                    }
+                                }
+                            }
+                        }.also { list -> inFlight += list.map { it.id } }
+                    }
+                if (toVerify.isNotEmpty()) {
+                    try {
+                        verify(toVerify)
+                    } finally {
+                        stateLock.withLock { inFlight -= toVerify.map { it.id }.toSet() }
+                    }
+                }
                 val playable = playableIds.value
                 videos.filter { video -> video.id in playable }
             }
 
         private suspend fun verify(videos: List<PbsVideo>) {
             // PBS answers a dozen readers without trouble, and the page waits for the answer, so
-            // the check runs wide: at four shows at a time the shelf took too long to fill.
-            val gate = Semaphore(VERIFY_PARALLEL)
+            // the check runs wide. The gate is shared across shows so the total stays bounded.
             coroutineScope {
                 videos
                     .map { video ->
                         async {
-                            gate.withPermit {
-                                try {
-                                    // The first list that resolves proves the video; the rest are
-                                    // asked only when one refuses.
-                                    if (PbsCatalog.checks(video).any { list -> resolves(list.url) }) {
-                                        playableIds.update { it + video.id }
+                            verifyGate.withPermit {
+                                val lists = PbsCatalog.checks(video)
+                                if (lists.isEmpty()) {
+                                    checked.update { it + video.id }
+                                    return@withPermit
+                                }
+                                var uncertain = false
+                                for (list in lists) {
+                                    try {
+                                        // The first list that resolves proves the video; the rest
+                                        // are asked only when one refuses.
+                                        if (resolves(list.url)) {
+                                            playableIds.update { it + video.id }
+                                            return@withPermit
+                                        }
+                                    } catch (e: Exception) {
+                                        if (e is CancellationException) throw e
+                                        // A timeout or broken connection is not a refusal: leave
+                                        // the title unchecked so a later visit can try again.
+                                        uncertain = true
+                                        Timber.d("PBS check failed for %s: %s", video.id, e.javaClass.simpleName)
+                                        break
                                     }
-                                } catch (e: Exception) {
-                                    if (e is CancellationException) throw e
-                                    Timber.d("PBS check failed for %s: %s", video.id, e.javaClass.simpleName)
+                                }
+                                if (!uncertain) {
+                                    // Every list answered and none resolved: a definitive refusal.
+                                    checked.update { it + video.id }
                                 }
                             }
                         }
@@ -141,7 +225,7 @@ class PbsKidsService
          */
         private fun resolves(listUrl: String): Boolean {
             val request = Request.Builder().url(listUrl + PbsCatalog.RESOLVE_SUFFIX).get().build()
-            client.newCall(request).execute().use { response ->
+            executeWithTimeout(request, CHECK_TIMEOUT_SECONDS).use { response ->
                 if (!response.isSuccessful) return false
                 val body = response.body.string()
                 val answer =
@@ -183,7 +267,7 @@ class PbsKidsService
 
         private fun resolveList(listUrl: String): PbsResolved {
             val request = Request.Builder().url(listUrl + PbsCatalog.RESOLVE_SUFFIX).get().build()
-            client.newCall(request).execute().use { response ->
+            executeWithTimeout(request, RESOLVE_TIMEOUT_SECONDS).use { response ->
                 if (!response.isSuccessful) return PbsResolved(status = "HTTP ${response.code}")
                 val body = response.body.string()
                 return runCatching { json.decodeFromString<PbsResolved>(body) }
@@ -212,6 +296,15 @@ class PbsKidsService
         private fun JsonObject.assetUrl(key: String): String? =
             this[key]?.jsonArray?.firstOrNull()?.jsonObject?.string("url")
 
+        private fun executeWithTimeout(
+            request: Request,
+            seconds: Long,
+        ): Response {
+            val call = client.newCall(request)
+            call.timeout().timeout(seconds, TimeUnit.SECONDS)
+            return call.execute()
+        }
+
         private fun query(query: String): GraphAnswer {
             val request =
                 Request
@@ -222,7 +315,7 @@ class PbsKidsService
                     .header("Referer", "${PbsCatalog.SITE_ORIGIN}/")
                     .post(JsonObject(mapOf("query" to JsonPrimitive(query))).toString().toRequestBody(JSON))
                     .build()
-            client.newCall(request).execute().use { response ->
+            executeWithTimeout(request, QUERY_TIMEOUT_SECONDS).use { response ->
                 if (!response.isSuccessful) {
                     throw java.io.IOException("PBS catalog answered HTTP ${response.code}")
                 }
@@ -244,13 +337,21 @@ class PbsKidsService
             val JSON = "application/json".toMediaType()
 
             const val VERIFY_PARALLEL = 16
+            const val FIRST_PAGE = 1
+
+            /** Cached catalogs stay useful for ten minutes; streams themselves are resolved fresh. */
+            const val CACHE_TTL_MS = 10 * 60 * 1000L
+
+            /** Per-call ceilings so one unresponsive PBS host cannot hold the page for long. */
+            const val QUERY_TIMEOUT_SECONDS = 8L
+            const val CHECK_TIMEOUT_SECONDS = 4L
+            const val RESOLVE_TIMEOUT_SECONDS = 8L
 
             /** The catalog namespace itself, which lists as a "show" but has no videos. */
             const val CATALOG_NAMESPACE = "pbs-kids"
         }
 
         private class GraphAnswer(val data: JsonObject?)
-
     }
 
 /** A title with no public stream at all. */

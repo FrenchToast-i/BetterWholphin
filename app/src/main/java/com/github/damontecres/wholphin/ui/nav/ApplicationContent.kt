@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,6 +22,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.unit.IntOffset
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,17 +32,17 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
-import androidx.navigation3.ui.defaultPopTransitionSpec
-import androidx.navigation3.ui.defaultTransitionSpec
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.rememberDrawerState
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
+import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.launchIO
+import com.github.damontecres.wholphin.ui.theme.AppChristmasEffects
 import com.github.damontecres.wholphin.ui.theme.BackdropOverlayGate
 import com.github.damontecres.wholphin.ui.theme.GlassBackdropWash
 import com.github.damontecres.wholphin.ui.theme.LocalBackdropLight
@@ -54,8 +56,11 @@ import com.github.damontecres.wholphin.ui.theme.LocalBackdropClock
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.backdropInputGate
+import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.rememberBackdropFrameClock
 import com.github.damontecres.wholphin.ui.theme.rememberBackdropInteractionGate
+import com.github.damontecres.wholphin.ui.theme.shouldShowAppChristmasEffects
 import com.kashif_e.backdrop.backdrops.layerBackdrop
 import com.kashif_e.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -123,22 +128,29 @@ fun ApplicationContent(
     // A single captured layer that every glass surface samples from
     val glassBackdrop = if (liquidGlass) rememberLayerBackdrop() else null
     // The moving field behind glass (ambient scene, artwork wash and backdrop crossfade) forces
-    // every glass pane to re-run its blur and lens on each tick of the captured layer. One shared
-    // clock paces it while the shell is visible, and stops it when motion is reduced, while a
-    // full-screen title plays (the player never samples the app backdrop), and during a burst of
-    // remote input (the live wallpaper steps aside until the viewer has been quiet for a moment,
-    // so its slow light never competes with the frame the viewer is waiting for).
+    // every glass pane to re-run its blur and lens on each tick of the captured layer. The same
+    // paced clock drives the app-wide Christmas dressing in every look. It stops when motion is
+    // reduced, while a video player is on top (the player never samples the app backdrop), and
+    // during a burst of remote input (the live wallpaper steps aside until the viewer has been
+    // quiet for a moment, so its slow light never competes with the frame being waited for).
     val topDestination = navigationManager.backStack.lastOrNull()
+    val interfacePreferences = preferences.appPreferences.interfacePreferences
+    val showChristmasEffects =
+        shouldShowAppChristmasEffects(interfacePreferences.appThemeColors, topDestination)
+    // The app-wide Christmas dressing runs in every look, so Classic and Expressive also need the
+    // paced clock while it (or the Now Playing seasonal scene) is on screen; Glass always runs it.
+    val christmasClockActive =
+        interfacePreferences.appThemeColors == AppThemeColors.CHRISTMAS &&
+            (showChristmasEffects || topDestination is Destination.NowPlaying)
     val inputGate = rememberBackdropInteractionGate()
     val backdropClock =
         rememberBackdropFrameClock(
             active = {
-                liquidGlass &&
+                (liquidGlass || christmasClockActive) &&
                     !reduceMotion &&
                     !inputGate.recentlyActive &&
                     BackdropOverlayGate.openOverlays == 0 &&
-                    topDestination !is Destination.Playback &&
-                    topDestination !is Destination.Slideshow
+                    (topDestination?.isPlayerSurface != true || topDestination is Destination.NowPlaying)
             },
         )
     // The palette drives both the wash over the artwork and how much smoke a copy pane needs:
@@ -197,27 +209,59 @@ fun ApplicationContent(
             LocalLiquidGlassBackdrop provides glassBackdrop,
             LocalBackdropLight provides backdrop.isPale,
             LocalBackdropLuminance provides backdrop.luminance,
-            LocalBackdropClock provides if (liquidGlass) backdropClock else null,
+            LocalBackdropClock provides backdropClock,
         ) {
+            // Every look gets the same page change: a short fade, a slight forward glide and a
+            // 1.5% settle (the fade-and-scale container pattern from skydoves/compose-animations,
+            // Apache-2.0). Expressive uses its own motion-scheme springs; Glass and Classic use
+            // the shared glass springs. Reduced motion cuts instantly in every look.
+            val expressiveLook = LocalMaterialExpressive.current
+            val sceneSlide: FiniteAnimationSpec<IntOffset> =
+                if (expressiveLook) expressiveSpatialSpec() else GlassSprings.Glide
+            val sceneSettle: FiniteAnimationSpec<Float> =
+                if (expressiveLook) expressiveSpatialSpec() else GlassSprings.Settle
+            val sceneFadeIn: FiniteAnimationSpec<Float> =
+                if (expressiveLook) {
+                    expressiveEffectsSpec()
+                } else {
+                    tween(
+                        durationMillis = GlassTiming.SceneFadeIn,
+                        delayMillis = GlassTiming.SceneFadeInDelay,
+                    )
+                }
+            val sceneFadeOut: FiniteAnimationSpec<Float> =
+                if (expressiveLook) {
+                    expressiveEffectsSpec()
+                } else {
+                    tween(durationMillis = GlassTiming.SceneFadeOut)
+                }
             NavDisplay(
                 backStack = navigationManager.backStack,
                 onBack = { navigationManager.goBack() },
-                // Glass replaces the system crossfade with a short fade, a slight forward glide and
-                // a 1.5% settle on the glass springs (the fade-and-scale container pattern from
-                // skydoves/compose-animations, Apache-2.0). Classic and Expressive keep the stock
-                // transition; reduced motion cuts instantly in both modes.
                 transitionSpec = {
-                    when {
-                        !liquidGlass -> defaultTransitionSpec<Destination>().invoke(this)
-                        reduceMotion -> EnterTransition.None togetherWith ExitTransition.None
-                        else -> glassSceneTransform(forward = true)
+                    if (reduceMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        sceneTransform(
+                            forward = true,
+                            slideSpec = sceneSlide,
+                            settleSpec = sceneSettle,
+                            fadeInSpec = sceneFadeIn,
+                            fadeOutSpec = sceneFadeOut,
+                        )
                     }
                 },
                 popTransitionSpec = {
-                    when {
-                        !liquidGlass -> defaultPopTransitionSpec<Destination>().invoke(this)
-                        reduceMotion -> EnterTransition.None togetherWith ExitTransition.None
-                        else -> glassSceneTransform(forward = false)
+                    if (reduceMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        sceneTransform(
+                            forward = false,
+                            slideSpec = sceneSlide,
+                            settleSpec = sceneSettle,
+                            fadeInSpec = sceneFadeIn,
+                            fadeOutSpec = sceneFadeOut,
+                        )
                     }
                 },
                 entryDecorators =
@@ -279,31 +323,40 @@ fun ApplicationContent(
                     }
                 },
             )
+            // The app-wide Christmas dressing (snow everywhere, bulbs along the top when on) is
+            // one overlay over the navigation host, so every page and look shares it. Player
+            // surfaces are excluded through Destination.isPlayerSurface so nothing falls over video.
+            if (showChristmasEffects) {
+                AppChristmasEffects(
+                    lights = interfacePreferences.christmasLights,
+                    snow = interfacePreferences.christmasSnow,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }
 
 /**
- * The glass page-change transform: the entering page fades in over a short tween while gliding a
- * small fraction of the screen from the side and settling up from 98.5% on an under-damped spring;
- * the old page fades out quickly. The glide is tiny on purpose — a television should change pages
- * with a lift, not a carousel slide.
+ * The page-change transform: the entering page fades in while gliding a small fraction of the screen
+ * from the side and settling up from 98.5%; the old page fades out quickly. The glide is tiny on
+ * purpose — a television should change pages with a lift, not a carousel slide.
  */
-private fun AnimatedContentTransitionScope<Scene<Destination>>.glassSceneTransform(forward: Boolean): ContentTransform {
+private fun AnimatedContentTransitionScope<Scene<Destination>>.sceneTransform(
+    forward: Boolean,
+    slideSpec: FiniteAnimationSpec<IntOffset>,
+    settleSpec: FiniteAnimationSpec<Float>,
+    fadeInSpec: FiniteAnimationSpec<Float>,
+    fadeOutSpec: FiniteAnimationSpec<Float>,
+): ContentTransform {
     val direction = if (forward) 1 else -1
     return (
-        fadeIn(
-            animationSpec =
-                tween(
-                    durationMillis = GlassTiming.SceneFadeIn,
-                    delayMillis = GlassTiming.SceneFadeInDelay,
-                ),
-        ) +
-            slideInHorizontally(animationSpec = GlassSprings.Glide) { width ->
+        fadeIn(animationSpec = fadeInSpec) +
+            slideInHorizontally(animationSpec = slideSpec) { width ->
                 direction * (width / 26)
             } +
-            scaleIn(animationSpec = GlassSprings.Settle, initialScale = 0.985f)
-        ) togetherWith fadeOut(animationSpec = tween(durationMillis = GlassTiming.SceneFadeOut))
+            scaleIn(animationSpec = settleSpec, initialScale = 0.985f)
+        ) togetherWith fadeOut(animationSpec = fadeOutSpec)
 }
 
 /** Unset palette entries simply contribute nothing to the wash. */

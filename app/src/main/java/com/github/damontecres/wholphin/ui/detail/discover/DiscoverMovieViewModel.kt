@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.detail.discover
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.MediaInfo
 import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
 import com.github.damontecres.wholphin.api.seerr.model.MovieDetails
@@ -23,6 +24,8 @@ import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
+import com.github.damontecres.wholphin.services.StreamServerService
+import com.github.damontecres.wholphin.services.TmdbItem
 import com.github.damontecres.wholphin.services.jellyfinId
 import com.github.damontecres.wholphin.services.SeerrUserConfig
 import com.github.damontecres.wholphin.services.isInFlight
@@ -46,9 +49,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import org.jellyfin.sdk.api.client.ApiClient
@@ -56,9 +61,6 @@ import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import timber.log.Timber
 import kotlin.coroutines.cancellation.CancellationException
-
-/** How often an in-flight request is re-read while its page is open. */
-private const val REQUEST_STATUS_POLL_MS = 15_000L
 
 @HiltViewModel(assistedFactory = DiscoverMovieViewModel.Factory::class)
 class DiscoverMovieViewModel
@@ -71,6 +73,7 @@ class DiscoverMovieViewModel
         val serverRepository: ServerRepository,
         val seerrService: SeerrService,
         private val seerrServerRepository: SeerrServerRepository,
+        private val streamServerService: StreamServerService,
         @Assisted val item: DiscoverItem,
     ) : ViewModel() {
         @AssistedFactory
@@ -88,6 +91,10 @@ class DiscoverMovieViewModel
             seerrServerRepository.current.map { it?.requestMovieEnabled ?: false }
         val request4kEnabled =
             seerrServerRepository.current.map { it?.request4kMovieEnabled ?: false }
+        val streamConfigured: StateFlow<Boolean> =
+            streamServerService.baseUrlFlow
+                .map { it != null }
+                .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
         init {
             init()
@@ -97,8 +104,14 @@ class DiscoverMovieViewModel
             viewModelScope.async(WholphinDispatchers.IO) {
                 try {
                     val movie = seerrService.api.moviesApi.movieMovieIdGet(movieId = item.id)
-                    _state.update { it.copy(movie = DataLoadingState.Success(movie)) }
-                    startStatusPolling(movie)
+                    val availability = availabilityFor(movie)
+                    _state.update {
+                        it.copy(
+                            movie = DataLoadingState.Success(movie),
+                            availability = availability,
+                        )
+                    }
+                    startStatusPolling()
                     movie
                 } catch (ex: CancellationException) {
                     throw ex
@@ -113,12 +126,18 @@ class DiscoverMovieViewModel
                 Timber.v("Init for movie %s", item.id)
                 try {
                     val movie = seerrService.api.moviesApi.movieMovieIdGet(movieId = item.id)
-                    _state.update { it.copy(movie = DataLoadingState.Success(movie)) }
+                    val availability = availabilityFor(movie)
+                    _state.update {
+                        it.copy(
+                            movie = DataLoadingState.Success(movie),
+                            availability = availability,
+                        )
+                    }
                     val discoveredItem = seerrService.createDiscoverItem(movie)
                     backdropService.submit(discoveredItem)
 
                     updateCanCancel()
-                    startStatusPolling(movie)
+                    startStatusPolling()
 
                     viewModelScope.launchIO {
                         val rating =
@@ -188,27 +207,57 @@ class DiscoverMovieViewModel
         }
 
         /**
+         * Seerr's availability for the film. The media status is the main answer, with the
+         * viewer's own requests as fallback when the server still reports the status as unknown.
+         */
+        private suspend fun availabilityFor(movie: MovieDetails): SeerrAvailability {
+            val overall = SeerrAvailability.from(movie.mediaInfo?.status) ?: SeerrAvailability.UNKNOWN
+            if (overall != SeerrAvailability.UNKNOWN) return overall
+            val user = userConfig.firstOrNull()
+            val userRequests =
+                movie.mediaInfo
+                    ?.requests
+                    ?.filter { it.requestedBy?.id == user?.id }
+                    .orEmpty()
+            return when {
+                userRequests.any { RequestStatus.from(it.status) == RequestStatus.PENDING } -> {
+                    SeerrAvailability.PENDING
+                }
+
+                userRequests.any { RequestStatus.from(it.status) == RequestStatus.APPROVED } -> {
+                    SeerrAvailability.PROCESSING
+                }
+
+                else -> SeerrAvailability.UNKNOWN
+            }
+        }
+
+        /**
          * Re-read the title while Seerr still reports it in flight, so the request chip turns
          * into Play by itself the moment the download lands. The viewer is looking at exactly
          * this page while that happens; a frozen "Pending" is the one moment it misleads.
          */
-        private fun startStatusPolling(movie: MovieDetails) {
+        private fun startStatusPolling() {
             statusPoll?.cancel()
-            val availability = SeerrAvailability.from(movie.mediaInfo?.status)
-            if (availability == null || !availability.isInFlight) return
+            if (!state.value.availability.isInFlight) return
             statusPoll =
                 viewModelScope.launchIO {
                     while (isActive) {
                         delay(REQUEST_STATUS_POLL_MS)
-                        val current = state.value.movie.successValue ?: return@launchIO
-                        val currentAvailability = SeerrAvailability.from(current.mediaInfo?.status)
-                        if (currentAvailability == null || !currentAvailability.isInFlight) {
+                        val currentAvailability = state.value.availability
+                        if (!currentAvailability.isInFlight) {
                             return@launchIO
                         }
                         try {
                             val refreshed = seerrService.api.moviesApi.movieMovieIdGet(movieId = item.id)
-                            if (SeerrAvailability.from(refreshed.mediaInfo?.status) != currentAvailability) {
-                                _state.update { it.copy(movie = DataLoadingState.Success(refreshed)) }
+                            val refreshedAvailability = availabilityFor(refreshed)
+                            if (refreshedAvailability != currentAvailability) {
+                                _state.update {
+                                    it.copy(
+                                        movie = DataLoadingState.Success(refreshed),
+                                        availability = refreshedAvailability,
+                                    )
+                                }
                                 updateCanCancel()
                             }
                         } catch (ex: CancellationException) {
@@ -262,11 +311,14 @@ class DiscoverMovieViewModel
         }
 
         fun request(request: MovieRequest) {
+            if (request.movieId == null) {
+                Timber.w("Null movie ID")
+                return
+            }
+            // Switch the primary action to Stream at once; the round trip must not delay it.
+            _state.update { it.copy(availability = SeerrAvailability.PENDING) }
             viewModelScope.launchIO {
-                if (request.movieId == null) {
-                    Timber.w("Null movie ID")
-                    return@launchIO
-                }
+                var requested = false
                 try {
                     val postRequest =
                         RequestPostRequest(
@@ -285,14 +337,20 @@ class DiscoverMovieViewModel
                         )
                     Timber.v("postRequest=%s", postRequest)
                     seerrService.api.requestApi.requestPost(postRequest)
+                    requested = true
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error requesting %s", request.movieId)
                     showToast(context, "An error occurred")
                 }
-                fetchAndSetItem().await()
+                val fetched = fetchAndSetItem().await()
+                if (requested && fetched != null && state.value.availability == SeerrAvailability.UNKNOWN) {
+                    // Seerr may lag behind the POST; keep Stream and let polling confirm.
+                    _state.update { it.copy(availability = SeerrAvailability.PENDING) }
+                }
                 updateCanCancel()
+                startStatusPolling()
             }
         }
 
@@ -310,6 +368,20 @@ class DiscoverMovieViewModel
                     }
                     fetchAndSetItem().await()
                     updateCanCancel()
+                    startStatusPolling()
+                }
+            }
+        }
+
+        /** Play from the personal stream server while the library copy is not ready. */
+        fun stream(item: TmdbItem) {
+            if (_state.value.streaming) return
+            _state.update { it.copy(streaming = true) }
+            viewModelScope.launchIO {
+                val started = streamTmdbItem(item, streamServerService, navigationManager)
+                _state.update { it.copy(streaming = false) }
+                if (!started) {
+                    showToast(context, context.getString(R.string.tmdb_stream_unavailable))
                 }
             }
         }
@@ -363,4 +435,6 @@ data class DiscoverMovieState(
     val canCancelRequest: Boolean = false,
     val profileLoading: LoadingState = LoadingState.Pending,
     val requestData: SeerrRequestData = SeerrRequestData(),
+    val availability: SeerrAvailability = SeerrAvailability.UNKNOWN,
+    val streaming: Boolean = false,
 )

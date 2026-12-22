@@ -24,8 +24,8 @@ baseline shapes, typography and animations; every Expressive path is gated by
 | Expressive theme, motion scheme, shapes, loaders | `androidx.compose.material3:material3` (via Compose BOM) | BOM `2026.12.00` (material3 1.5.0) |
 | TV surfaces, cards, lists, focus | `androidx.tv:tv-material` | 1.1.0 |
 | Material shape morphing | `androidx.graphics:graphics-shapes` | 1.1.0 |
-| Skeleton shimmer | `com.valentinilk.shimmer:compose-shimmer` | 1.5.0 |
 | Variable UI font | Roboto Flex (`res/font/roboto_flex.ttf`) | OFL, license in `app/src/main/assets/font-roboto/` |
+| Skeleton shimmer | `com.valentinilk.shimmer:compose-shimmer` | 1.5.0 |
 
 Material 3 Expressive needs `minSdk 24` and Compose 1.13 (`compileSdk 37.2`).
 TV Material 1.1.0 has no `MotionScheme` or `MaterialExpressiveTheme`, so `WholphinTheme`
@@ -54,6 +54,11 @@ provides `MaterialExpressiveTheme` for color/typography/shapes/motion, then the 
   `Settings.Global.ANIMATOR_DURATION_SCALE`. When it is 0, looping marks (`LivePulseDot`,
   `LiveMaterialShape`) do not create their infinite transition and draw a still frame;
   `expressiveEnter` and the shimmer also skip their animation.
+
+Expressive Home's Stage keeps its gentle loops (decor shape turn, record spin, aperture Ken
+Burns, live slate turn/breathe, portal art, live arcs, empty state and `MarqueeSkeleton` pulse).
+R-018 briefly froze them and R-019 restored them; the focus light sweep (`FocusSheenOverlay`)
+stays removed.
 
 Where the motion lives (all gated by `LocalMaterialExpressive`):
 
@@ -120,8 +125,8 @@ Where the motion lives (all gated by `LocalMaterialExpressive`):
 - `LoadingGlyph` wraps `ContainedLoadingIndicator` and is used by `LoadingPage` and
   `DelayedLoadingPage`.
 - `InstallUpdatePage` uses `CircularWavyProgressIndicator` for determinate downloads.
-- `LoadingRow` uses `compose-shimmer` poster skeletons while rows load; with reduced motion it
-  draws the same skeletons without the shimmer sweep.
+- `LoadingRow` uses shimmering poster skeletons while rows load (compose-shimmer); reduced
+  motion draws them still.
 - Live marks use `Morph` from `androidx.graphics.shapes` (built from Material3
   `MaterialShapes.Circle` and `MaterialShapes.Sunny`) through `MorphingMaterialShape` and
   `LiveMaterialShape`.

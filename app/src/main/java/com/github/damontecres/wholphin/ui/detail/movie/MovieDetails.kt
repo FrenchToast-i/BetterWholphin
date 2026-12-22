@@ -68,6 +68,8 @@ import com.github.damontecres.wholphin.ui.discover.DiscoverRow
 import com.github.damontecres.wholphin.ui.discover.DiscoverRowData
 import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.nav.Destination
+import androidx.compose.foundation.focusGroup
+import com.github.damontecres.wholphin.ui.onFocusEnter
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
@@ -385,9 +387,6 @@ fun MovieDetailsContent(
                         buttonOnFocusChanged = {
                             if (it.isFocused) {
                                 position = HEADER_ROW
-                                scope.launch(ExceptionHandler()) {
-                                    bringIntoViewRequester.bringIntoView()
-                                }
                             }
                         },
                         trailers = state.trailers,
@@ -410,7 +409,12 @@ fun MovieDetailsContent(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = 16.dp)
-                                .focusRequester(focusRequesters[HEADER_ROW]),
+                                .focusGroup()
+                                .onFocusEnter {
+                                    scope.launch(ExceptionHandler()) {
+                                        bringIntoViewRequester.bringIntoView()
+                                    }
+                                }.focusRequester(focusRequesters[HEADER_ROW]),
                     )
                 }
                 if (glass) {

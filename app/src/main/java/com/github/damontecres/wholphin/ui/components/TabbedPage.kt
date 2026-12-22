@@ -311,8 +311,11 @@ fun <T> KeyedTabbedPage(
                             ) togetherWith
                             fadeOut(animationSpec = tween(durationMillis = GlassTiming.TabFadeOut))
                     else ->
-                        fadeIn(animationSpec = tween(300, delayMillis = 100))
-                            .togetherWith(fadeOut(animationSpec = tween(200)))
+                        (
+                            fadeIn(animationSpec = tween(durationMillis = GlassTiming.TabFadeIn)) +
+                                scaleIn(animationSpec = GlassSprings.Settle, initialScale = 0.985f)
+                        ) togetherWith
+                            fadeOut(animationSpec = tween(durationMillis = GlassTiming.TabFadeOut))
                 }
             },
         ) { tabKey ->

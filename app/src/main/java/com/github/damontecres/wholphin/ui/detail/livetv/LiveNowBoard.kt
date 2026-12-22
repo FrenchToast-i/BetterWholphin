@@ -146,11 +146,6 @@ fun LiveTvNowTab(
                     style = if (LocalLiquidGlass.current) GlassType.pageTitle else MaterialTheme.typography.headlineSmall,
                     color = copyColor(1f),
                 )
-                Text(
-                    text = stringResource(R.string.live_tv_now_summary, live.size, upNext.size),
-                    style = if (LocalLiquidGlass.current) GlassType.meta else MaterialTheme.typography.bodyMedium,
-                    color = copyColor(0.62f),
-                )
             }
         }
         if (hero != null) {
@@ -183,7 +178,6 @@ fun LiveTvNowTab(
             item(key = "sport") {
                 NowRail(
                     title = stringResource(R.string.live_tv_now_sport),
-                    subtitle = stringResource(R.string.live_tv_now_sport_count, sportLive.size),
                     programs = sportLive,
                     channelsById = channelsById,
                     now = now,
@@ -442,7 +436,7 @@ private fun NowHero(
 @Composable
 private fun NowRail(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     programs: List<TvProgram>,
     channelsById: Map<UUID, TvChannel>,
     now: LocalDateTime,
@@ -461,12 +455,14 @@ private fun NowRail(
                 style = if (LocalLiquidGlass.current) GlassType.rowTitle else MaterialTheme.typography.titleLarge,
                 color = copyColor(1f),
             )
-            Text(
-                text = subtitle,
-                style = if (LocalLiquidGlass.current) GlassType.meta else MaterialTheme.typography.bodySmall,
-                color = copyColor(0.5f),
-                modifier = Modifier.padding(bottom = 2.dp),
-            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = if (LocalLiquidGlass.current) GlassType.meta else MaterialTheme.typography.bodySmall,
+                    color = copyColor(0.5f),
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
         }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp),

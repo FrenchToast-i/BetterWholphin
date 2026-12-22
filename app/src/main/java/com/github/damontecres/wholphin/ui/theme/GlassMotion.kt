@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -140,6 +141,19 @@ internal object GlassTiming {
  */
 @Composable
 fun LazyItemScope.glassAnimateItem(): Modifier =
+    if (!LocalLiquidGlass.current || LocalReduceMotion.current) {
+        Modifier
+    } else {
+        Modifier.animateItem(
+            fadeInSpec = tween(durationMillis = GlassTiming.ItemFadeIn),
+            placementSpec = GlassSprings.Slide,
+            fadeOutSpec = tween(durationMillis = GlassTiming.ItemFadeOut),
+        )
+    }
+
+/** The same item motion for grid cells (library grids, Kids videos, search results). */
+@Composable
+fun LazyGridItemScope.glassAnimateItem(): Modifier =
     if (!LocalLiquidGlass.current || LocalReduceMotion.current) {
         Modifier
     } else {
@@ -475,25 +489,23 @@ internal fun glassReverseLoopProgress(elapsedNanos: Long, periodMillis: Int): Fl
     return if (t <= 1f) t else 2f - t
 }
 
-/** One pose of the wandering light field: position in the unit disc and rotation in degrees. */
+/** One pose of the wandering colour pools: position in the unit disc. */
 internal data class GlassDriftSample(
     val x: Float,
     val y: Float,
-    val rotation: Float,
 ) {
     companion object {
-        val Zero = GlassDriftSample(0f, 0f, 0f)
+        val Zero = GlassDriftSample(0f, 0f)
     }
 }
 
 /**
- * Slow organic wander for the colour pools and specular bands behind the glass.
+ * Slow organic wander for the colour pools behind the glass.
  *
  * Port of ArchiveTune's `BlurWanderDrift` (ui/player/BlurWanderDrift.kt, GPL-3.0) to normalised
  * coordinates: the light picks a random target on the unit disc, glides to it with a raised
  * cosine (zero velocity at both ends, so a direction change never snaps), then picks the next
- * one. The rotation channel turns the slow specular band so the highlights never repeat in a
- * short loop. Reduced motion leaves the field at rest.
+ * one. Reduced motion leaves the field at rest.
  *
  * The pose is sampled from elapsed time instead of being advanced by a private vsync loop. That
  * lets the wash read it straight from the shared [BackdropFrameClock] inside its draw lambda: no
@@ -507,10 +519,8 @@ internal class GlassWanderDrift(seed: Long = DRIFT_SEED) {
         val endMs: Double,
         val fromX: Float,
         val fromY: Float,
-        val fromRotation: Float,
         val toX: Float,
         val toY: Float,
-        val toRotation: Float,
     )
 
     private val random = Random(seed)
@@ -518,7 +528,6 @@ internal class GlassWanderDrift(seed: Long = DRIFT_SEED) {
     private var nextStartMs = 0.0
     private var fromX = 0f
     private var fromY = 0f
-    private var fromRotation = 0f
 
     init {
         appendLeg()
@@ -554,7 +563,6 @@ internal class GlassWanderDrift(seed: Long = DRIFT_SEED) {
         return GlassDriftSample(
             x = leg.fromX + (leg.toX - leg.fromX) * eased,
             y = leg.fromY + (leg.toY - leg.fromY) * eased,
-            rotation = leg.fromRotation + (leg.toRotation - leg.fromRotation) * eased,
         )
     }
 
@@ -564,8 +572,6 @@ internal class GlassWanderDrift(seed: Long = DRIFT_SEED) {
         val angle = random.nextDouble() * (2.0 * PI)
         val toX = (cos(angle) * radius).toFloat()
         val toY = (sin(angle) * radius).toFloat()
-        val span = (16.0 + random.nextDouble() * 34.0).toFloat()
-        val toRotation = fromRotation + (if (random.nextBoolean()) 1f else -1f) * span
         val distance = hypot((toX - fromX).toDouble(), (toY - fromY).toDouble())
         val duration = (6000.0 + distance * 16000.0).coerceIn(7000.0, 22000.0)
         legs.add(
@@ -574,36 +580,17 @@ internal class GlassWanderDrift(seed: Long = DRIFT_SEED) {
                 endMs = nextStartMs + duration,
                 fromX = fromX,
                 fromY = fromY,
-                fromRotation = fromRotation,
                 toX = toX,
                 toY = toY,
-                toRotation = toRotation,
             ),
         )
         nextStartMs += duration
         fromX = toX
         fromY = toY
-        fromRotation = toRotation
     }
 
     private companion object {
         const val DRIFT_SEED: Long = 0x57484F4C5048494EL
-    }
-}
-
-/**
- * The slow specular sweep across the wash: 15 s out (0 → 1) and 15 s back (1 → 0) with an eased
- * turnaround (`FastOutSlowInEasing`, matching the old infinite transition). Reduced motion uses
- * the fixed 0.5 rest pose.
- */
-internal fun glassWashSweep(elapsedMs: Double): Float {
-    if (elapsedMs <= 0.0) return 0f
-    val halfMs = 15_000.0
-    val cycle = elapsedMs % (halfMs * 2.0)
-    return if (cycle <= halfMs) {
-        FastOutSlowInEasing.transform((cycle / halfMs).toFloat())
-    } else {
-        1f - FastOutSlowInEasing.transform(((cycle - halfMs) / halfMs).toFloat())
     }
 }
 

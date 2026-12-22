@@ -1,10 +1,8 @@
 package com.github.damontecres.wholphin.ui.main
 
 import android.text.format.DateFormat
-import androidx.compose.animation.core.Animatable
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,17 +24,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +41,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -95,12 +89,9 @@ import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.theme.glassAnimateItem
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
-import com.github.damontecres.wholphin.ui.theme.ChristmasScene
-import com.github.damontecres.wholphin.ui.theme.Snowfall
 import com.github.damontecres.wholphin.ui.util.ProgramTime
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.ImageType
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -114,9 +105,10 @@ import kotlin.time.Duration.Companion.minutes
  * The new home surface.
  *
  * The page is deliberately a small number of distinct shapes rather than a stack of identical
- * rows: one lead panel, a live rail, one landscape Keep Going rail, one mixed New shelf, the
- * library's own recommendation rail, then the viewer's configured library rows. That rhythm is
- * what makes the page readable from the sofa before any card is focused.
+ * rows: one full-screen carousel, a live rail, one landscape Keep Going rail, one mixed New
+ * shelf, the library's own recommendation rail, then the viewer's configured library rows. The
+ * carousel fills the opening screen and the rows wait one press down; that rhythm is what makes
+ * the page readable from the sofa before any card is focused.
  *
  * Every item is real. The live rail is fed only by actual `TvPrograms` rows with a channel id;
  * there is no synthetic schedule, no on-air channel, and no score placeholder. If the tuner has
@@ -163,6 +155,9 @@ internal fun RenovatedHomeContent(
     val listState = rememberLazyListState()
     val leadFocus = remember { FocusRequester() }
     var initialFocusTaken by remember { mutableStateOf(false) }
+    // Kept here, not inside the carousel item: scrolling the hero out of the LazyColumn and back
+    // must return to the same title instead of resetting to the first slide.
+    var activeSlideKey by rememberSaveable { mutableStateOf<String?>(null) }
     // "Waiting for you": when nothing is mid-watch, the shows with an episode already in the
     // library lead the page instead of the newest arrival. See [WaitingForYouPlanner].
     val waitingForYou =
@@ -179,23 +174,26 @@ internal fun RenovatedHomeContent(
             WaitingForYouPlanner.plan(watchRows, WaitingForYouPlanner.nextUpItems(homeRows))
         }
     val waitingShows = if (waitingForYou.isNotEmpty() && feed.leadKind != HomeLeadKind.LIVE) waitingForYou else emptyList()
-    val firstWaiting = waitingShows.firstOrNull()
+    // The full-screen carousel is the page's opening frame: things to watch now, led by the shows
+    // with an episode waiting, then the feed's own lead, Keep Going, live and new titles. Rows
+    // below stay exactly where they were.
+    val carouselSlides = remember(feed, waitingShows) { buildCarouselSlides(feed, waitingShows) }
+    val firstSlideId = carouselSlides.firstOrNull()?.item?.id
 
-    LaunchedEffect(firstWaiting?.item?.id, feed.lead?.item?.id) {
-        val item = firstWaiting?.item ?: feed.lead?.item ?: return@LaunchedEffect
+    LaunchedEffect(firstSlideId) {
+        if (firstSlideId == null) return@LaunchedEffect
         // The page opens on the action, not on a poster. A viewer sitting down should be able to
         // press Select once and start the thing the page is recommending.
         if (!initialFocusTaken) {
             // A page restored after a round trip can carry the previous scroll offset. Reset it
-            // before asking for focus: in glass mode the lead is a pane whose headline sits at
-            // its top edge, so a leftover offset would tuck the title under the floating bar.
+            // before asking for focus: the carousel fills the first screen, so a leftover offset
+            // would tuck its copy under the floating bar.
             listState.scrollToItem(0)
             repeat(12) {
                 if (runCatching { leadFocus.requestFocus() }.isSuccess) {
                     initialFocusTaken = true
-                    // Focus brings the action into view, and with it the whole lead card. The
-                    // page should still open at its resting position, with the lead below the
-                    // floating bar rather than tucked under it.
+                    // Focus brings the action into view, and with it the whole hero copy. The
+                    // page should still open at its resting position, at the top of the carousel.
                     delay(120)
                     listState.scrollToItem(0)
                     return@LaunchedEffect
@@ -208,10 +206,6 @@ internal fun RenovatedHomeContent(
         }
     }
 
-    LaunchedEffect(firstWaiting?.item?.id, feed.lead?.item?.id) {
-        (firstWaiting?.item ?: feed.lead?.item)?.let(onUpdateBackdrop)
-    }
-
     val excludeIds =
         remember(feed.lead, feed.keepGoing, waitingShows) {
             buildSet {
@@ -221,13 +215,14 @@ internal fun RenovatedHomeContent(
                 feed.newItems.forEach { add(it.item.data.seriesId ?: it.item.id) }
             }
         }
-    // The season is said in the whole home page, not in a band of its own above it: the front
-    // panel is the page's first item and it carries the greeting, the window light and the snow,
-    // so the copy the viewer came for and the season are in the same frame.
+    // The season is said in the hero copy: the greeting and countdown sit above the logo in the
+    // carousel's frame, so the season and the first thing to watch share one full screen. The
+    // old full-width ChristmasScene banner no longer sits above the carousel.
     val season = ChristmasMode.season(now.toLocalDate())
     val christmas = LocalTheme.current == AppThemeColors.CHRISTMAS
     val inSeason = christmas && season != null
     val greeting = if (season != null && inSeason) christmasGreeting(season) else null
+    val greetingSubtitle = if (greeting != null && season != null) christmasSubtitle(season) else null
     val liveRail =
         if (feed.leadKind == HomeLeadKind.LIVE) {
             feed.live.filterNot { it.item.id == feed.lead?.item?.id }
@@ -245,52 +240,35 @@ internal fun RenovatedHomeContent(
         LazyColumn(
             state = listState,
             verticalArrangement = Arrangement.spacedBy(if (expressive) 20.dp else 18.dp),
-            contentPadding =
-                PaddingValues(
-                    top = if (glass) GlassTokens.contentTop else if (expressive) 0.dp else 8.dp,
-                    bottom = Cards.height2x3,
-                ),
+            // No content padding: fillParentMaxHeight subtracts it, so any bottom padding would
+            // shrink the "full-screen" hero below the screen height and let rows peek in. The
+            // bottom clearance lives in the trailing spacer item instead.
+            contentPadding = PaddingValues(0.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (greeting != null && season != null) {
-                item(key = "christmas_scene") {
-                    ChristmasScene(
-                        greeting = greeting,
-                        subtitle = christmasSubtitle(season),
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(112.dp)
-                                .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(24.dp)),
-                    )
-                }
-            }
-
             item(key = "lead") {
-                val lead = feed.lead
-                if (waitingShows.isNotEmpty()) {
-                    WaitingForYouLead(
-                        shows = waitingShows,
-                        focusRequester = leadFocus,
-                        onPlay = onPlayItem,
-                        onDetails = onOpenItem,
-                        onUpdateBackdrop = onUpdateBackdrop,
-                    )
-                } else if (lead != null) {
-                    HomeLead(
-                        feedItem = lead,
-                        kind = feed.leadKind,
+                if (carouselSlides.isNotEmpty()) {
+                    HomeHeroCarousel(
+                        slides = carouselSlides,
+                        activeSlideKey = activeSlideKey,
+                        onActiveSlideKeyChange = { activeSlideKey = it },
                         now = now,
+                        greeting = greeting,
+                        greetingSubtitle = greetingSubtitle,
                         focusRequester = leadFocus,
                         onPlay = onPlayItem,
                         onDetails = onOpenItem,
                         onUpdateBackdrop = onUpdateBackdrop,
-                        modifier = Modifier.padding(horizontal = 0.dp),
+                        modifier = Modifier.fillMaxWidth().fillParentMaxHeight(),
                     )
-                } else if (homeRows.any { it is HomeRowLoadingState.Pending || it is HomeRowLoadingState.Loading }) {
-                    HomeLeadSkeleton()
-                } else if (feed.isEmpty) {
-                    HomeEmptyState()
+                } else {
+                    val topInset = if (glass) GlassTokens.contentTop else 8.dp
+                    Box(Modifier.fillMaxWidth().padding(top = topInset)) {
+                        when {
+                            homeRows.any { it is HomeRowLoadingState.Pending || it is HomeRowLoadingState.Loading } -> HomeLeadSkeleton()
+                            else -> HomeEmptyState()
+                        }
+                    }
                 }
             }
 
@@ -432,7 +410,7 @@ internal fun RenovatedHomeContent(
                 }
             }
 
-            item(key = "bottom") { Spacer(Modifier.height(24.dp)) }
+            item(key = "bottom") { Spacer(Modifier.height(Cards.height2x3 + 24.dp)) }
         }
 
     }
@@ -459,745 +437,6 @@ private fun LazyItemScope.homeItemMotion(): Modifier =
         LocalLiquidGlass.current -> glassAnimateItem()
         else -> Modifier
     }
-
-/**
- * The lead when nothing is mid-watch: one button per show that has an episode waiting.
- *
- * It is the same 204dp card as [HomeLead], down to the kicker, the type and the action pills, so
- * the page does not change shape depending on the answer. What differs is that the title is the
- * question ("2 shows have new episodes") and the actions are the answers, one per series, each
- * starting its next episode directly. The shows are already in Keep Going below; this is the fast
- * path the viewer asked for every time they sat down to finish something.
- */
-@Composable
-private fun WaitingForYouLead(
-    shows: List<WaitingForYouPlanner.WaitingShow>,
-    focusRequester: FocusRequester,
-    onPlay: (BaseItem) -> Unit,
-    onDetails: (BaseItem) -> Unit,
-    onUpdateBackdrop: (BaseItem) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val first = shows.firstOrNull() ?: return
-    val expressive = LocalMaterialExpressive.current
-    val heading =
-        if (shows.size == 1) {
-            stringResource(R.string.waiting_for_you_one)
-        } else {
-            stringResource(R.string.waiting_for_you_many, shows.size)
-        }
-    if (LocalLiquidGlass.current) {
-        // Glass: the same clear pane as the home lead, over the page backdrop, so the lead is the
-        // shared material instead of a painted gradient banner of its own.
-        GlassWaitingLeadPane(
-            heading = heading,
-            shows = shows,
-            focusRequester = focusRequester,
-            onPlay = onPlay,
-            onDetails = onDetails,
-            onUpdateBackdrop = onUpdateBackdrop,
-        )
-        return
-    }
-    val imageService = LocalImageUrlService.current
-    val backgroundUrl =
-        remember(first.seriesId) {
-            imageService.getItemImageUrl(
-                item = first.item,
-                imageType = ImageType.BACKDROP,
-                fillWidth = 1280,
-                useSeriesForPrimary = true,
-            )
-        }
-    val stageEnter = rememberStageEnterModifier()
-
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .height(if (expressive) 240.dp else 204.dp)
-                .then(stageEnter)
-                .clip(if (expressive) RoundedCornerShape(32.dp) else RoundedCornerShape(24.dp))
-                .background(Color.Black.copy(alpha = 0.55f)),
-    ) {
-        if (backgroundUrl != null) {
-            AsyncImage(
-                model = backgroundUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Brush.linearGradient(listOf(Color(0xFF262330), Color(0xFF0E0D12)))),
-            )
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.88f),
-                            Color.Black.copy(alpha = 0.62f),
-                            Color.Black.copy(alpha = 0.24f),
-                        ),
-                    ),
-                ),
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.18f),
-                            Color.Black.copy(alpha = 0.72f),
-                        ),
-                    ),
-                ),
-        )
-
-        Column(
-            verticalArrangement = Arrangement.Center,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 18.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.waiting_for_you_kicker).uppercase(),
-                style = if (expressive) ExpressiveType.kicker else homeSectionLabelStyle(),
-                color = Color.White.copy(alpha = 0.72f),
-                fontWeight = if (expressive) FontWeight.Bold else FontWeight.SemiBold,
-                letterSpacing = if (expressive) 1.2.sp else 1.1.sp,
-            )
-            Spacer(Modifier.height(if (expressive) 4.dp else 2.dp))
-            Text(
-                text = heading,
-                style =
-                    if (expressive) {
-                        ExpressiveType.stageTitle
-                    } else {
-                        homeHeroStyle().copy(
-                            fontSize = 32.sp,
-                            lineHeight = 36.sp,
-                            letterSpacing = (-0.7).sp,
-                        )
-                    },
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(R.string.waiting_for_you_subtitle),
-                style = if (expressive) ExpressiveType.stageMeta else homeMetaStyle(),
-                color = Color.White.copy(alpha = if (expressive) 0.76f else 0.80f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(if (expressive) 14.dp else 10.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(if (expressive) 12.dp else 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                shows.forEachIndexed { index, show ->
-                    Box(modifier = Modifier.onFocusChanged { if (it.hasFocus) onUpdateBackdrop(show.item) }) {
-                        GlassActionButton(
-                            text = show.title,
-                            icon = Icons.Default.PlayArrow,
-                            primary = index == 0,
-                            onClick = { onPlay(show.item) },
-                            modifier = if (index == 0) Modifier.focusRequester(focusRequester) else Modifier,
-                            contentHeight = if (expressive) (if (index == 0) 52.dp else 44.dp) else 40.dp,
-                        )
-                    }
-                }
-                Box(modifier = Modifier.onFocusChanged { if (it.hasFocus) onUpdateBackdrop(first.item) }) {
-                    GlassActionButton(
-                        text = stringResource(R.string.waiting_for_you_details),
-                        icon = Icons.Default.Info,
-                        primary = false,
-                        onClick = { onDetails(first.item) },
-                        contentHeight = if (expressive) 52.dp else 40.dp,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * The glass home lead: one clear pane over the page backdrop, the same material as the detail and
- * library headers.
- *
- * The painted full-width banner it replaces carried a second copy of the artwork under a black
- * gradient, so on the home page — where the backdrop is already that same title — the pane had no
- * edge, no rim and nothing to refract: it read as a dimmed strip of the background. As a clear
- * pane the art stays sharp outside the frame and is bent, dispersed and lit along the rim inside
- * it, and the page's first surface is the same glass as every other page. Copy keeps the frame's
- * left-aligned rhythm: kicker (with a breathing live dot), the two-line title, one meta line, the
- * resume rule and the two actions.
- */
-@Composable
-private fun GlassHomeLeadPane(
-    kicker: String,
-    live: Boolean,
-    title: String,
-    meta: String,
-    progress: Float,
-    playLabel: String,
-    detailsLabel: String?,
-    focusRequester: FocusRequester,
-    onPlay: () -> Unit,
-    onDetails: (() -> Unit)?,
-    onFocusItem: () -> Unit,
-) {
-    GlassLeadPaneFrame(
-        kicker = kicker,
-        live = live,
-        title = title,
-        meta = meta,
-        progress = progress,
-        modifier =
-            Modifier
-                .fillMaxWidth(0.62f)
-                .height(196.dp)
-                .onFocusChanged { if (it.hasFocus) onFocusItem() },
-    ) {
-        GlassActionButton(
-            text = playLabel,
-            icon = Icons.Default.PlayArrow,
-            primary = true,
-            onClick = onPlay,
-            modifier = Modifier.focusRequester(focusRequester),
-            contentHeight = 40.dp,
-        )
-        if (detailsLabel != null && onDetails != null) {
-            GlassActionButton(
-                text = detailsLabel,
-                icon = Icons.Default.Info,
-                primary = false,
-                onClick = onDetails,
-                contentHeight = 40.dp,
-            )
-        }
-    }
-}
-
-/**
- * Frame shared by the glass home lead panes: a clear [GlassPanel] holding the kicker, title,
- * meta line, optional progress rule and one action row, so the waiting pane cannot drift away
- * from the regular lead.
- */
-@Composable
-private fun GlassLeadPaneFrame(
-    kicker: String,
-    live: Boolean,
-    title: String,
-    meta: String,
-    progress: Float,
-    modifier: Modifier,
-    titleMaxLines: Int = 2,
-    actionsModifier: Modifier = Modifier,
-    actions: @Composable () -> Unit,
-) {
-    GlassPanel(
-        modifier = modifier,
-        scrim = 1f,
-    ) {
-        Column(
-            verticalArrangement = Arrangement.Center,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (live) {
-                    LivePulseDot(modifier = Modifier.size(8.dp), color = LiveRed)
-                }
-                Text(
-                    text = kicker,
-                    style = GlassType.sectionLabel,
-                    color = Color.White.copy(alpha = 0.78f),
-                    letterSpacing = 1.1.sp,
-                )
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = title,
-                style = GlassType.hero.copy(fontSize = 32.sp, lineHeight = 34.sp, letterSpacing = (-0.7).sp),
-                color = Color.White,
-                maxLines = titleMaxLines,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (meta.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = meta,
-                    style = GlassType.meta,
-                    color = Color.White.copy(alpha = 0.82f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (progress > 0f && progress < 1f) {
-                Spacer(Modifier.height(7.dp))
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth(0.36f)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color.White.copy(alpha = 0.22f)),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .background(Color.White.copy(alpha = 0.92f)),
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = actionsModifier,
-            ) {
-                actions()
-            }
-        }
-    }
-}
-
-/** The glass waiting-lead pane: the same frame as [GlassHomeLeadPane], with one action per show. */
-@Composable
-private fun GlassWaitingLeadPane(
-    heading: String,
-    shows: List<WaitingForYouPlanner.WaitingShow>,
-    focusRequester: FocusRequester,
-    onPlay: (BaseItem) -> Unit,
-    onDetails: (BaseItem) -> Unit,
-    onUpdateBackdrop: (BaseItem) -> Unit,
-) {
-    val first = shows.firstOrNull() ?: return
-    GlassLeadPaneFrame(
-        kicker = stringResource(R.string.waiting_for_you_kicker).uppercase(),
-        live = false,
-        title = heading,
-        meta = stringResource(R.string.waiting_for_you_subtitle),
-        progress = 0f,
-        titleMaxLines = 1,
-        modifier =
-            Modifier
-                .fillMaxWidth(0.62f)
-                .height(196.dp),
-        actionsModifier = Modifier.horizontalScroll(rememberScrollState()),
-    ) {
-        shows.forEachIndexed { index, show ->
-            Box(modifier = Modifier.onFocusChanged { if (it.hasFocus) onUpdateBackdrop(show.item) }) {
-                GlassActionButton(
-                    text = show.title,
-                    icon = Icons.Default.PlayArrow,
-                    primary = index == 0,
-                    onClick = { onPlay(show.item) },
-                    modifier = if (index == 0) Modifier.focusRequester(focusRequester) else Modifier,
-                    contentHeight = 40.dp,
-                )
-            }
-        }
-        Box(modifier = Modifier.onFocusChanged { if (it.hasFocus) onUpdateBackdrop(first.item) }) {
-            GlassActionButton(
-                text = stringResource(R.string.waiting_for_you_details),
-                icon = Icons.Default.Info,
-                primary = false,
-                onClick = { onDetails(first.item) },
-                contentHeight = 40.dp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeLead(
-    feedItem: HomeFeedItem,
-    kind: HomeLeadKind,
-    now: LocalDateTime,
-    focusRequester: FocusRequester,
-    onPlay: (BaseItem) -> Unit,
-    onDetails: (BaseItem) -> Unit,
-    onUpdateBackdrop: (BaseItem) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val expressive = LocalMaterialExpressive.current
-    val item = feedItem.item
-    val isLive = kind == HomeLeadKind.LIVE
-    val title = item.title.orEmpty()
-    val subtitle =
-        item.name
-            ?.takeIf { it.isNotBlank() && it != title }
-            ?.takeIf { item.type == org.jellyfin.sdk.model.api.BaseItemKind.EPISODE }
-    val channel = item.data.channelName
-    val timeRange = rememberLocalTimeRange(item.data.startDate, item.data.endDate)
-    val remaining =
-        remember(item.id, item.data.userData) {
-            item.timeRemainingOrRuntime
-        }
-    val remainingLabel = rememberTimeLeft(remaining)
-    val progress =
-        when {
-            isLive -> {
-                val start = item.data.startDate
-                val end = item.data.endDate
-                if (start != null && end != null) {
-                    val total = java.time.Duration.between(start, end).toMillis().coerceAtLeast(1L)
-                    val elapsed = java.time.Duration.between(start, now).toMillis().coerceIn(0L, total)
-                    elapsed.toFloat() / total
-                } else {
-                    0f
-                }
-            }
-
-            else -> ((item.data.userData?.playedPercentage ?: 0.0) / 100.0).toFloat()
-        }
-    val meta =
-        remember(kind, channel, timeRange, remainingLabel, item.subtitleLong) {
-            buildList {
-                if (channel != null) add(channel)
-                if (isLive && timeRange != null) add(timeRange)
-                if (!isLive) item.subtitleLong?.let(::add)
-                if (remainingLabel != null && !isLive) add(remainingLabel)
-            }.joinToString(" · ")
-        }
-    val kicker =
-        when (kind) {
-            HomeLeadKind.LIVE -> stringResource(R.string.home_live_now)
-            HomeLeadKind.CONTINUE -> stringResource(R.string.home_right_now)
-            HomeLeadKind.NEW -> stringResource(R.string.home_new)
-            HomeLeadKind.START -> stringResource(R.string.home_start_something)
-        }.uppercase()
-
-    if (LocalLiquidGlass.current) {
-        val metaLine =
-            listOfNotNull(subtitle, meta.takeIf { it.isNotBlank() }).joinToString(" · ")
-        GlassHomeLeadPane(
-            kicker = kicker,
-            live = isLive,
-            title = title,
-            meta = metaLine,
-            progress = progress,
-            playLabel =
-                stringResource(
-                    when {
-                        isLive -> R.string.watch_live
-                        kind == HomeLeadKind.CONTINUE -> R.string.liquid_glass_resume
-                        else -> R.string.liquid_glass_play
-                    },
-                ),
-            detailsLabel = if (isLive) null else stringResource(R.string.liquid_glass_details),
-            focusRequester = focusRequester,
-            onPlay = { onPlay(item) },
-            onDetails = if (isLive) null else { { onDetails(item) } },
-            onFocusItem = { onUpdateBackdrop(item) },
-        )
-        return
-    }
-
-    val stageEnter = rememberStageEnterModifier()
-    val imageService = LocalImageUrlService.current
-    val backgroundUrl =
-        remember(item.id, isLive) {
-            item.imageUrlOverride
-                ?: imageService.getItemImageUrl(
-                    item = item,
-                    imageType = ImageType.BACKDROP,
-                    fillWidth = 1280,
-                    useSeriesForPrimary = true,
-                )
-        }
-    val tileUrl =
-        remember(item.id, isLive) {
-            imageService.getItemImageUrl(
-                item = item,
-                imageType = ImageType.PRIMARY,
-                fillHeight = if (isLive) 176 else 276,
-                useSeriesForPrimary = true,
-            )
-        }
-
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .height(if (expressive) 240.dp else 204.dp)
-                .then(stageEnter)
-                .clip(if (expressive) RoundedCornerShape(32.dp) else RoundedCornerShape(24.dp))
-                .background(Color.Black.copy(alpha = 0.55f)),
-    ) {
-        if (backgroundUrl != null) {
-            AsyncImage(
-                model = backgroundUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF262330), Color(0xFF0E0D12)),
-                        ),
-                    ),
-            )
-        }
-        // Two gradients, not a flat scrim: the left keeps the copy legible over a bright still,
-        // the bottom grounds the action row. The artwork is still visible in the right half.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.88f),
-                            Color.Black.copy(alpha = 0.48f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.18f),
-                            Color.Black.copy(alpha = 0.72f),
-                        ),
-                    ),
-                ),
-        )
-
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = if (expressive) 20.dp else 22.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (!expressive) {
-                if (isLive) {
-                    LiveLeadTile(channel = channel, modifier = Modifier.size(92.dp))
-                } else if (tileUrl != null) {
-                    AsyncImage(
-                        model = tileUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier =
-                            Modifier
-                                .width(92.dp)
-                                .height(138.dp)
-                                .clip(RoundedCornerShape(14.dp)),
-                    )
-                }
-            }
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .padding(start = if (!expressive && (isLive || tileUrl != null)) 18.dp else 0.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    if (isLive) {
-                        if (LocalMaterialExpressive.current) {
-                            LiveMaterialShape(Modifier)
-                        } else {
-                            Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
-                        }
-                    }
-                    Text(
-                        text = kicker,
-                        style = if (expressive) ExpressiveType.kicker else homeSectionLabelStyle(),
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontWeight = if (expressive) FontWeight.Bold else FontWeight.SemiBold,
-                        letterSpacing = if (expressive) 1.2.sp else 1.1.sp,
-                    )
-                }
-                Text(
-                    text = title,
-                    style =
-                        if (expressive) {
-                            ExpressiveType.stageTitle
-                        } else {
-                            homeHeroStyle().copy(
-                                fontSize = 32.sp,
-                                lineHeight = 36.sp,
-                                letterSpacing = (-0.7).sp,
-                            )
-                        },
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = if (expressive) ExpressiveType.cardTitle else homeSubtitleStyle(),
-                        color = Color.White.copy(alpha = 0.88f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (meta.isNotBlank()) {
-                    Text(
-                        text = meta,
-                        style = if (expressive) ExpressiveType.stageMeta else homeMetaStyle(),
-                        color = Color.White.copy(alpha = if (expressive) 0.76f else 0.80f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(2.dp))
-                Box(
-                    modifier =
-                        Modifier.onFocusChanged {
-                            if (it.hasFocus) onUpdateBackdrop(item)
-                        },
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GlassActionButton(
-                            text =
-                                stringResource(
-                                    when {
-                                        isLive -> R.string.watch_live
-                                        kind == HomeLeadKind.CONTINUE -> R.string.liquid_glass_resume
-                                        else -> R.string.liquid_glass_play
-                                    },
-                                ),
-                            icon = Icons.Default.PlayArrow,
-                            primary = true,
-                            onClick = { onPlay(item) },
-                            modifier = Modifier.focusRequester(focusRequester),
-                            contentHeight = if (expressive) 52.dp else 40.dp,
-                        )
-                        if (!isLive) {
-                            GlassActionButton(
-                                text = stringResource(R.string.liquid_glass_details),
-                                icon = Icons.Default.Info,
-                                primary = false,
-                                onClick = { onDetails(item) },
-                                contentHeight = if (expressive) 52.dp else 40.dp,
-                            )
-                        }
-                    }
-                }
-            }
-            if (expressive) {
-                Spacer(Modifier.width(18.dp))
-                if (isLive) {
-                    LiveLeadTile(channel = channel, modifier = Modifier.size(88.dp))
-                } else if (tileUrl != null) {
-                    AsyncImage(
-                        model = tileUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier =
-                            Modifier
-                                .width(88.dp)
-                                .height(132.dp)
-                                .clip(ExpressiveTokens.cardShape),
-                    )
-                }
-            }
-        }
-
-        if (progress > 0f) {
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth(if (expressive) 1f else 0.58f)
-                        .height(if (expressive) 4.dp else 3.dp)
-                        .background(Color.White.copy(alpha = 0.22f)),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(progress.coerceIn(0f, 1f))
-                        .background(
-                            if (expressive) {
-                                if (isLive) LiveRed else MaterialTheme.colorScheme.primary
-                            } else {
-                                if (isLive) LiveRed else Color.White.copy(alpha = 0.92f)
-                            },
-                        ),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LiveLeadTile(
-    channel: String?,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier =
-            modifier
-                .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.cardShape else RoundedCornerShape(18.dp))
-                .background(Color.Black.copy(alpha = 0.50f)),
-    ) {
-        if (LocalMaterialExpressive.current) {
-            LiveMaterialShape(Modifier)
-        } else {
-            Box(
-                Modifier
-                    .size(9.dp)
-                    .background(LiveRed, CircleShape),
-            )
-        }
-        Spacer(Modifier.height(7.dp))
-        Text(
-            text = stringResource(R.string.sports_live).uppercase(),
-            style = homeSectionLabelStyle(),
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
-        )
-        channel?.let {
-            Text(
-                text = it,
-                style = homePosterBadgeStyle(),
-                color = Color.White.copy(alpha = 0.72f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-        }
-    }
-}
 
 @Composable
 private fun LiveNowSection(
@@ -2168,20 +1407,12 @@ internal fun christmasSubtitle(season: ChristmasMode.Season): String {
 }
 
 @Composable
-private fun homeSectionLabelStyle() =
+internal fun homeSectionLabelStyle() =
     if (LocalMaterialExpressive.current) ExpressiveType.kicker else GlassType.sectionLabel
 
 @Composable
-private fun homeHeroStyle() =
-    if (LocalMaterialExpressive.current) ExpressiveType.stageTitle else GlassType.hero
-
-@Composable
-private fun homeMetaStyle() =
+internal fun homeMetaStyle() =
     if (LocalMaterialExpressive.current) ExpressiveType.stageMeta else GlassType.meta
-
-@Composable
-private fun homeSubtitleStyle() =
-    if (LocalMaterialExpressive.current) ExpressiveType.cardTitle else GlassType.subtitle
 
 @Composable
 private fun homeRowTitleStyle() =
@@ -2198,28 +1429,6 @@ private fun homeTabStyle() =
 @Composable
 private fun homePosterBadgeStyle() =
     if (LocalMaterialExpressive.current) ExpressiveType.cardMeta else GlassType.posterBadge
-
-/**
- * The Stage enters once, slightly scaled down and faded up, on the Expressive paths. With reduced
- * motion the modifier is empty and the Stage is already at rest.
- */
-@Composable
-private fun rememberStageEnterModifier(): Modifier {
-    if (LocalReduceMotion.current) return Modifier
-    val effectsSpec = expressiveEffectsSpec<Float>()
-    val spatialSpec = expressiveSpatialSpec<Float>()
-    val alphaAnim = remember { Animatable(0f) }
-    val scaleAnim = remember { Animatable(0.97f) }
-    LaunchedEffect(Unit) {
-        launch { alphaAnim.animateTo(1f, effectsSpec) }
-        scaleAnim.animateTo(1f, spatialSpec)
-    }
-    return Modifier.graphicsLayer {
-        alpha = alphaAnim.value
-        scaleX = scaleAnim.value
-        scaleY = scaleAnim.value
-    }
-}
 
 @Composable
 private fun homeInk(alpha: Float): Color =

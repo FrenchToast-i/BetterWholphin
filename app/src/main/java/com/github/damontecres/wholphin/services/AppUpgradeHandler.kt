@@ -506,5 +506,16 @@ class AppUpgradeHandler
                     }
                 }
             }
+
+            if (previous.isEqualOrBefore(Version.fromString("1.22.0-0-g0"))) {
+                // Proto3 defaults are off/LOW for stores written before the Christmas decorations
+                // existed; give upgraded installs the same defaults as a fresh install.
+                appPreferences.updateData {
+                    it.updateInterfacePreferences {
+                        christmasLights = AppPreference.ChristmasLights.defaultValue
+                        christmasSnow = AppPreference.ChristmasSnow.defaultValue
+                    }
+                }
+            }
         }
     }

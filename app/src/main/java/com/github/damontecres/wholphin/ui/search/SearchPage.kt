@@ -65,6 +65,7 @@ import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.titleStringRes
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -933,6 +934,7 @@ private fun SeerrSearchShelf(
                     onLongClick = {},
                     modifier =
                         Modifier
+                            .expressiveAnimateItem(this)
                             .then(
                                 if (index == 0) {
                                     Modifier.focusRequester(firstFocusRequester)

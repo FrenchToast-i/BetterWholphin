@@ -36,6 +36,26 @@ import java.util.UUID
 sealed class Destination(
     val fullScreen: Boolean = false,
 ) : NavKey {
+    /**
+     * True for a destination that shows video or another full-screen media surface.
+     *
+     * The app-wide Christmas dressing is hidden over these screens (snow over a film is noise),
+     * and the shell's shared motion clock stops while a video player is on top. Now Playing is the music
+     * page drawn in Compose rather than a video surface; it is excluded from the app-wide dressing
+     * because it keeps its own seasonal scene.
+     */
+    val isPlayerSurface: Boolean
+        get() =
+            when (this) {
+                is Destination.Playback,
+                is Destination.PlaybackStream,
+                is Destination.PlaybackList,
+                is Destination.MultiView,
+                Destination.NowPlaying,
+                is Destination.Slideshow,
+                -> true
+                else -> false
+            }
     @Serializable
     data class Home(
         val id: Long = 0L,

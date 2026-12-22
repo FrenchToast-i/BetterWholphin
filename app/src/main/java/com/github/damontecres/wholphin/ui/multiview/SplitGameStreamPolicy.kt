@@ -32,13 +32,14 @@ object SplitGameStreamPolicy {
 
     /**
      * Wall tiles decode well below full-screen resolution so several players fit the GPU budget.
-     * The carousel shows one big picture, so it gets 1080p; the grids ask for 720p or 540p.
+     * The carousel shows one big picture and gets 720p; the grids ask for 540p or 360p so each
+     * tile stays light and the feeds do not stutter.
      */
     fun tileCaps(mode: SplitGamesPlanner.WallMode): TileCaps =
         when (mode) {
-            SplitGamesPlanner.WallMode.ONE_TO_TWO -> TileCaps(1920, 1080, 6_000_000)
-            SplitGamesPlanner.WallMode.TWO_BY_TWO -> TileCaps(1280, 720, 3_000_000)
-            SplitGamesPlanner.WallMode.THREE_BY_THREE -> TileCaps(960, 540, 2_000_000)
+            SplitGamesPlanner.WallMode.ONE_TO_TWO -> TileCaps(1280, 720, 3_000_000)
+            SplitGamesPlanner.WallMode.TWO_BY_TWO -> TileCaps(960, 540, 1_500_000)
+            SplitGamesPlanner.WallMode.THREE_BY_THREE -> TileCaps(640, 360, 1_000_000)
         }
 
     enum class StreamKind { DIRECT_PLAY, DIRECT_STREAM, TRANSCODE, UNAVAILABLE }

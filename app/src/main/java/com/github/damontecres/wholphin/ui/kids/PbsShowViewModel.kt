@@ -45,8 +45,10 @@ class PbsShowViewModel
             viewModelScope.launch {
                 try {
                     // Only the videos that play right now: a show page lists what the viewer can
-                    // press, not what PBS used to publish.
-                    val list = pbsService.playable(pbsService.videos(slug))
+                    // press, not what PBS used to publish. The first screen checks just enough
+                    // titles to draw the grid, then the rest stream in behind it.
+                    val catalog = pbsService.videos(slug)
+                    val list = pbsService.playable(catalog, SHOW_VERIFY)
                     videos = list
                     val show = PbsShow(slug = slug, title = title)
                     _state.value =
@@ -57,6 +59,18 @@ class PbsShowViewModel
                             showSlug = slug,
                             showTitle = title,
                         )
+                    val more = pbsService.playable(catalog, SHOW_VERIFY_MORE)
+                    if (more.size > list.size) {
+                        videos = more
+                        _state.value =
+                            PbsShowState(
+                                loading = false,
+                                items = more.map { KidsItems.video(show, it) },
+                                heroImage = more.firstOrNull()?.image,
+                                showSlug = slug,
+                                showTitle = title,
+                            )
+                    }
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
@@ -73,6 +87,14 @@ class PbsShowViewModel
             viewModelScope.launchIO {
                 player.play(title, slug, video)
             }
+        }
+
+        private companion object {
+            /** Newest titles proved playable for one show page's first screen. */
+            const val SHOW_VERIFY = 12
+
+            /** Additional titles proved after the grid is on screen. */
+            const val SHOW_VERIFY_MORE = 36
         }
     }
 

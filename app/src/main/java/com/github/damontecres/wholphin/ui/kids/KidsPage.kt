@@ -74,6 +74,7 @@ import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
@@ -102,20 +103,9 @@ fun KidsPage(
     val topInset = if (glass) GlassTokens.contentTop else 0.dp
 
     Box(modifier.fillMaxSize()) {
-        when (val loading = state.loading) {
-            LoadingState.Pending,
-            LoadingState.Loading,
-            -> {
-                KidsBackdrop(null)
-                KidsStatusPanel(
-                    topInset = topInset,
-                    title = stringResource(R.string.loading),
-                    body = stringResource(R.string.kids_loading_body),
-                    loading = true,
-                )
-            }
-
-            is LoadingState.Error -> {
+        val loading = state.loading
+        when {
+            loading is LoadingState.Error -> {
                 KidsBackdrop(null)
                 KidsStatusPanel(
                     topInset = topInset,
@@ -126,23 +116,35 @@ fun KidsPage(
                 )
             }
 
-            LoadingState.Success -> {
-                if (state.isEmpty) {
-                    KidsBackdrop(null)
-                    KidsStatusPanel(
-                        topInset = topInset,
-                        title = stringResource(R.string.kids_empty_title),
-                        body = stringResource(R.string.kids_empty_body),
-                        loading = false,
-                        onRetry = viewModel::refresh,
-                    )
-                } else {
-                    KidsContent(
-                        state = state,
-                        onPlay = viewModel::play,
-                        onOpen = { viewModel.openShow(it) },
-                    )
-                }
+            !state.isEmpty -> {
+                // Show the shelf as soon as the first show is ready; the rest stream in below
+                // instead of holding a full-screen spinner until the last show answers.
+                KidsContent(
+                    state = state,
+                    onPlay = viewModel::play,
+                    onOpen = { viewModel.openShow(it) },
+                )
+            }
+
+            loading == LoadingState.Success -> {
+                KidsBackdrop(null)
+                KidsStatusPanel(
+                    topInset = topInset,
+                    title = stringResource(R.string.kids_empty_title),
+                    body = stringResource(R.string.kids_empty_body),
+                    loading = false,
+                    onRetry = viewModel::refresh,
+                )
+            }
+
+            else -> {
+                KidsBackdrop(null)
+                KidsStatusPanel(
+                    topInset = topInset,
+                    title = stringResource(R.string.loading),
+                    body = stringResource(R.string.kids_loading_body),
+                    loading = true,
+                )
             }
         }
 
@@ -169,7 +171,8 @@ private fun KidsContent(
     val topInset = if (glass) GlassTokens.contentTop else 0.dp
     val heroFocus = remember { FocusRequester() }
     val featured = state.featured
-    var heroIndex by remember(featured) { mutableIntStateOf(0) }
+    var heroIndex by remember(featured.firstOrNull()?.id) { mutableIntStateOf(0) }
+    var heroFocusLatched by remember { mutableStateOf(false) }
 
     LaunchedEffect(featured) {
         if (featured.size <= 1) return@LaunchedEffect
@@ -179,12 +182,16 @@ private fun KidsContent(
         }
     }
 
-    LaunchedEffect(featured.firstOrNull()?.id) {
-        if (featured.isEmpty()) return@LaunchedEffect
-        // The page opens on the hero, so one Select starts the thing being shown. The short
-        // retry loop covers the frame between composition and the card being laid out.
+    LaunchedEffect(featured.isNotEmpty()) {
+        if (heroFocusLatched || featured.isEmpty()) return@LaunchedEffect
+        // The page opens on the hero, so one Select starts the thing being shown. Latch once:
+        // as more shows stream in, focus must not jump back to the hero while the viewer is
+        // already moving through the shelves.
         repeat(12) {
-            if (heroFocus.tryRequestFocus()) return@LaunchedEffect
+            if (heroFocus.tryRequestFocus()) {
+                heroFocusLatched = true
+                return@LaunchedEffect
+            }
             delay(50)
         }
     }
@@ -269,7 +276,7 @@ private fun KidsContent(
                     item(key = "show_row_$rowIndex") {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().expressiveAnimateItem(this),
                         ) {
                             row.forEach { show ->
                                 KidsShowTile(
@@ -299,11 +306,13 @@ private fun KidsContent(
                         contentPadding = PaddingValues(end = 8.dp),
                     ) {
                         items(state.watchNow, key = { it.id }) { item ->
-                            KidsVideoCard(
-                                item = item,
-                                showTitle = state.shows.firstOrNull { it.slug == item.data.originalTitle }?.title,
-                                onPlay = { onPlay(item) },
-                            )
+                            Box(Modifier.expressiveAnimateItem(this)) {
+                                KidsVideoCard(
+                                    item = item,
+                                    showTitle = state.shows.firstOrNull { it.slug == item.data.originalTitle }?.title,
+                                    onPlay = { onPlay(item) },
+                                )
+                            }
                         }
                     }
                 }

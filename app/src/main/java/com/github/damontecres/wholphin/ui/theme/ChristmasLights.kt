@@ -50,16 +50,23 @@ fun ChristmasLights(
     /** How far the string sags, as a fraction of the box height. */
     sag: Float = DefaultSag,
 ) {
-    // Liquid Glass: the bulbs sit in the page layer the bar samples, so they ride the shared
-    // backdrop clock instead of opening a display-rate transition (see Snowfall). Classic and
-    // Expressive keep their own loop unchanged.
-    val glassClock = if (LocalLiquidGlass.current) LocalBackdropClock.current else null
-    if (glassClock != null) {
-        val reduced = LocalReduceMotion.current
+    // When the shell provides a shared backdrop clock (Glass, and every look while the app-wide
+    // Christmas dressing is on), the bulbs sample it inside the draw lambda instead of opening a
+    // display-rate transition (see Snowfall). A standalone preview keeps the local loop below.
+    val reduced = LocalReduceMotion.current
+    val clock = LocalBackdropClock.current
+    if (clock != null) {
         Canvas(modifier = modifier.height(height)) {
             val bulbs = bulbLayout(size.width, bulbCount, sag, size.height, palette, seed)
-            val time = if (reduced) 0f else glassLoopProgress(glassClock.elapsedNanos, 4_000)
+            val time = if (reduced) 0f else glassLoopProgress(clock.elapsedNanos, 4_000)
             drawLights(size.width, size.height, bulbs, wire, sag, time)
+        }
+        return
+    }
+    if (reduced) {
+        Canvas(modifier = modifier.height(height)) {
+            val bulbs = bulbLayout(size.width, bulbCount, sag, size.height, palette, seed)
+            drawLights(size.width, size.height, bulbs, wire, sag, 0f)
         }
         return
     }

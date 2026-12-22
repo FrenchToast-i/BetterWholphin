@@ -141,6 +141,12 @@ enum AppThemeColors {
   CHRISTMAS = 8;
 }
 
+enum ChristmasSnowLevel {
+  CHRISTMAS_SNOW_LOW = 0;
+  CHRISTMAS_SNOW_MEDIUM = 1;
+  CHRISTMAS_SNOW_HIGH = 2;
+}
+
 enum EdgeStyle{
   EDGE_NONE = 0;
   EDGE_SOLID = 1;
@@ -269,6 +275,10 @@ message InterfacePreferences {
   bool material_expressive = 24;
   // Contrast level for Material 3 Expressive mode. Standard leaves the palette untouched.
   ContrastLevel contrast = 25;
+  // App-wide Christmas decorations. Both only take effect while the Christmas theme is active.
+  // The light string hangs along the top of the app; snowfall falls across every non-player page.
+  bool christmas_lights = 26;
+  ChristmasSnowLevel christmas_snow = 27;
 }
 
 message AdvancedPreferences {

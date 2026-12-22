@@ -21,6 +21,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -399,18 +400,17 @@ fun Modifier.expressiveScale(
 }
 
 /**
- * Expressive list mutations: new rows fade in on the effects spring and moved rows settle with
- * the spatial spring. With the toggle off this leaves the list unchanged, except for callers
- * that already animated rows in classic (`keepClassicAnimation = true`), which keep the
- * platform default item animation.
+ * List mutations for rows: new rows fade in and moved rows settle.
+ *
+ * Expressive uses the effects spring for fades and the spatial spring for placement. Liquid Glass
+ * uses the shared glass motion (`glassAnimateItem`: short fade plus the slightly under-damped
+ * slide spring). Classic uses the platform item animation. Reduced motion leaves every row at
+ * rest.
  */
 @Composable
-fun Modifier.expressiveAnimateItem(
-    scope: LazyItemScope,
-    keepClassicAnimation: Boolean = false,
-): Modifier =
-    when {
-        LocalMaterialExpressive.current && LocalReduceMotion.current -> this
+fun Modifier.expressiveAnimateItem(scope: LazyItemScope): Modifier {
+    if (LocalReduceMotion.current) return this
+    return when {
         LocalMaterialExpressive.current ->
             with(scope) {
                 animateItem(
@@ -419,9 +419,28 @@ fun Modifier.expressiveAnimateItem(
                     fadeOutSpec = expressiveEffectsSpec(),
                 )
             }
-        keepClassicAnimation -> with(scope) { animateItem() }
-        else -> this
+        LocalLiquidGlass.current -> with(scope) { glassAnimateItem() }
+        else -> with(scope) { animateItem() }
     }
+}
+
+/** Grid cells: the same placement motion as [expressiveAnimateItem] for rows. */
+@Composable
+fun Modifier.expressiveAnimateItem(scope: LazyGridItemScope): Modifier {
+    if (LocalReduceMotion.current) return this
+    return when {
+        LocalMaterialExpressive.current ->
+            with(scope) {
+                animateItem(
+                    fadeInSpec = expressiveEffectsSpec(),
+                    placementSpec = expressiveSpatialSpec(),
+                    fadeOutSpec = expressiveEffectsSpec(),
+                )
+            }
+        LocalLiquidGlass.current -> with(scope) { glassAnimateItem() }
+        else -> with(scope) { animateItem() }
+    }
+}
 
 /**
  * Spring entrance for overlays, dialogs and freshly loaded blocks.

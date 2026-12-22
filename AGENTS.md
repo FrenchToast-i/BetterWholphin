@@ -31,6 +31,33 @@ a setting it never opens.
   32-bit x86 + armeabi-v7a, so install the *universal* debug APK; the ABI splits only cover
   arm64-v8a, armeabi-v7a and x86_64.
 
+## Emulator testing
+
+- Do not treat builds and unit tests as proof for UI work. Before reporting a UI change done or
+  cutting a release, run the changed screens on the TV emulator, look at screenshots, and record
+  what was checked in `docs/REQUESTS.md` and the release notes.
+- Emulator: AVD `wholphin_tv` (1920×1080, density 320). Launch headless:
+  `"$LOCALAPPDATA/Android/Sdk/emulator/emulator.exe" -avd wholphin_tv -no-window -no-audio -no-boot-anim -gpu host -no-snapshot-load -no-snapshot-save`.
+  Install the *universal* debug APK from `app/build/outputs/apk/default/debug/` (32-bit x86 image).
+- The emulator has no LAN route; the app's saved links use `adb reverse` plus host relays (run from
+  the repo root and leave running):
+  - Jellyfin (`http://127.0.0.1:18096` on the device): `python .emu-test/hostrelay.py`
+    (18096 → 192.168.1.88:8096) and `adb reverse tcp:18096 tcp:18096`.
+  - Seerr (`http://127.0.0.1:15055/`): `python .emu-test/tunnel.py 15055 192.168.1.88 5055` and
+    `adb reverse tcp:15055 tcp:15055`.
+  - Personal stream server (`http://127.0.0.1:18080`): `python .emu-test/tunnel.py 18080 192.168.1.88 8101`
+    and `adb reverse tcp:18080 tcp:18080`.
+- Keys and accounts: `LOCAL-CREDENTIALS.md` (ignored) is where the household TMDB key, Seerr
+  account and Jellyfin account/API key belong; it was missing from the working folder on
+  22 December 2026. The emulator already has the `Main` Jellyfin profile on `sullivan-server`,
+  the Seerr server/login and the three relay URLs saved. The TMDB key is the one missing piece:
+  without it the TMDB/Seerr discovery shelves stay hidden. Ask for the key or add it in
+  Settings → Discovery. Never echo, log or commit a key.
+- Helpers: `python .emu-test/shot.py <name> [delay]` saves `.emu-test/<name>.png` and a 1200px
+  `<name>s.jpg`; `adb shell input keyevent KEYCODE_DPAD_*` drives the D-pad; read saved device prefs
+  with `adb exec-out run-as com.github.damontecres.wholphin.debug cat files/datastore/app_preferences.pb`
+  and inspect them with `.emu-test/inspect_prefs.py` (which masks secrets).
+
 ## Liquid Glass mode
 
 - **The full design-language manifest is [`docs/liquid-glass.md`](docs/liquid-glass.md).** Read it
@@ -254,6 +281,15 @@ a setting it never opens.
   is a 70% corner image, which leaves most panes refracting nothing; full-bleed art gives the
   material texture, and the wash keeps the stock behaviour of the frame taking its palette from
   the focused item. Both still follow focus — do not replace the artwork with a static gradient.
+  The wash's three colour pools drift slowly and crossfade to a new palette on the shared
+  `BackdropFrameClock`; it has no specular sweep bands.
+- **The user likes animation; only the large screen-crossing shine was removed.**
+  `FocusSheenOverlay` (the focus light sweep) stays deleted, and `GlassBackdropWash` has no
+  specular bands (`glassWashSweep` removed). Keep the gentle motion: `GlassBackdropWash` drift
+  and palette crossfade, `ExpressiveAmbientBackground` drifting glows/shapes,
+  `HomeAuroraBackdrop` aurora drift, the Expressive Home marquee loops (decor shape turn, record
+  spin, aperture Ken Burns, live slate, portal art, live arcs), `LoadingRowSkeleton` shimmer and
+  the Expressive `MarqueeSkeleton` pulse. All respect reduced motion.
 - The full-bleed scrims are deliberately light (30% left, 55% bottom). They exist for text and
   shelf contrast; darkening them further removes the very thing the glass is refracting.
 - Navigation is a tvOS-style top bar (`GlassTopBar`): separate capsules for identity, all
@@ -345,19 +381,35 @@ a setting it never opens.
   label is pushed up across the last row of its own group as the next group arrives, and the
   translucent header wash left both labels readable on top of each other at every boundary. The
   sheet's own title stays at the top, which is the orientation the list actually needs.
+- **Home opens on a full-screen carousel** (`HomeHeroCarousel.kt`, Glass and Classic looks;
+  Expressive keeps its own Stage): the first LazyColumn item fills the screen
+  (`fillParentMaxHeight`; the list has zero content padding and bottom clearance lives in the
+  trailing spacer, because `fillParentMaxHeight` subtracts content padding) with a full-bleed
+  backdrop and slow push-in, logo/title, metadata, synopsis, Play/Details and arrow pills with
+  position dots. `buildCarouselSlides` in `HomeFeed.kt` chooses up to six titles (waiting shows,
+  the feed lead, Keep Going, live, New) and the hero rotates them every 9 s only while a hero
+  control holds focus, crossfades backdrop and copy, and never auto-advances under reduced
+  motion. The active title id is hoisted to `RenovatedHomeContent` so scrolling away and back
+  keeps the slide. Play/Details/arrows stay composed so focus does not drop on a slide change;
+  every existing shelf stays below the hero. The old Christmas scene banner is replaced by the
+  greeting and countdown lines in the hero.
 - On the TV emulator the home backdrop artwork can take ~20s to appear after a cold start; glass
   looks art-less and washed out until Coil/Jellyfin deliver it. Not a layout bug.
 - **Performance (full contract in `docs/liquid-glass.md` §14):** continuous motion behind glass
   or in the sampled page samples the shared 20fps `BackdropFrameClock` (`LocalBackdropClock`,
   `rememberBackdropFrameClock`, whose only state is accumulated `elapsedNanos`) in draw lambdas —
-  ambient, wash, `LivePulseDot`, `Snowfall`, `ChristmasLights` (glass branches only) and the
-  focused-label scroll (`glassMarquee`, selected by `enableMarquee`, which draws the primary and
-  wrapped copies like stock; stock `basicMarquee` runs three display-rate passes, about 15–20s of
-  60fps page-layer and bar re-rendering per long-title focus move). Rare state changes and
+  `LivePulseDot` (Glass), `Snowfall` and `ChristmasLights` (Glass, and every look while the
+  app-wide Christmas dressing is on) and the focused-label scroll
+  (`glassMarquee`, selected by `enableMarquee` in Glass only, which draws the primary and wrapped
+  copies like stock; stock `basicMarquee` runs three display-rate passes, about 15–20s of 60fps
+  page-layer and bar re-rendering per long-title focus move). Rare state changes and the other
   non-glass paths are not on this clock. Do not add `rememberInfiniteTransition`, `basicMarquee`
-  or vsync loops in glass; classic and Expressive keep their own. `BackdropFrameIntervalNanos`
-  is 20 fps, `AMBIENT_FRAME_NANOS` is 25 fps for the standalone ambient scene, the shell stops
-  the clock while any `backdropOverlayGuard()` dialog window is open (`BackdropOverlayGate`), and
+  or vsync loops in glass; classic and Expressive keep their own ambient and marquee loops, and
+  their snow and lights use the shared clock while the Christmas dressing is on.
+  `BackdropFrameIntervalNanos` is 20 fps; the ambient
+  photo is static and `GlassBackdropWash` drift plus palette crossfade sample the same shared
+  clock, the shell stops the clock while any
+  `backdropOverlayGuard()` dialog window is open (`BackdropOverlayGate`), and
   `GlassBackdropWash` is skipped when `backdrop.imageUrl == null`.
 - The shell and setup attach `BackdropInteractionGate` (`Modifier.backdropInputGate`, 900ms hold
   after the last key-down); while hot the clock stops, so the live wallpaper, live effects and
@@ -597,11 +649,25 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
   list, not an automatic switch.
 - `ChristmasMode` (pure, `ChristmasModeTest`) is the calendar: the season is December 1st to
   January 6th, and `greeting` names Christmas Eve, Christmas Day, New Year's Eve and New Year's Day.
-- The home page wants the season only in the Christmas theme: the hero band is a `Snowfall`
-  (one `Canvas`, flakes from a seeded `Random`, positions from the pure `Flake.position`) with the
-  greeting over it, and `HolidayShelf` sits above Keep Going. The shelf is a library query
+- The home page wants the season only in the Christmas theme: the hero carries the greeting,
+  and `HolidayShelf` sits above Keep Going. The shelf is a library query
   (`HolidayService`: genre "Holiday" or "Christmas", rating-ordered, at least four items), so it
   follows the library and is silent when there is nothing to show.
+- `AppChristmasEffects` (wired once in `ApplicationContent` after the nav host) is the app-wide
+  dressing for the Christmas theme: `Snowfall` (one seeded field, no glow halo over copy) over the
+  whole frame and `ChristmasLights` dangling along the top edge. It appears only while
+  `AppThemeColors.CHRISTMAS` is selected and is hidden on player surfaces
+  (`shouldShowAppChristmasEffects` checks `Destination.isPlayerSurface`: Playback, PlaybackStream,
+  PlaybackList, MultiView, Slideshow, NowPlaying; Now Playing keeps its own local seasonal scene
+  and shares the same clock). Snow has three deliberately light levels
+  (`AppPreference.ChristmasSnow`, proto `christmas_snow`, LOW 24 / MEDIUM 40 / HIGH 64 flakes,
+  default MEDIUM); the top light string is a toggle (`AppPreference.ChristmasLights`, proto
+  `christmas_lights`, default on). Both rows live in Look & Feel only while the Christmas theme is
+  enabled. Reduced motion draws still snow and unlit bulbs in every look; in every look the snow
+  and lights ride the shared backdrop clock while the dressing is shown (it pauses during remote
+  input bursts and open dialogs), and standalone previews keep the local loops. The dead
+  `ChristmasScene`/`WindowLight` composables were removed. Home no longer draws its own header snow
+  field.
 - `WatchedIcon` ticks in holly red in this theme; every other mark keeps the theme's border colour.
 
 ## Live TV
@@ -698,7 +764,7 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
   adaptive layouts (one full, two side by side, three feature-left). Tiles keep the full picture
   with letterboxing; never crop a live game to fill a tile.
 - **Tile decode and bitrate caps follow the layout** (`SplitGameStreamPolicy.tileCaps`):
-  Horizontal view 1080p / 6 Mbps, 2×2 720p / 3 Mbps, 3×3 540p / 2 Mbps. Wall players are created
+  Horizontal view 1280×720 / 3 Mbps, 2×2 960×540 / 1.5 Mbps, 3×3 640×360 / 1 Mbps. Wall players are created
   with those caps and `tunneling=false`; the fallback PlaybackInfo requests the same cap. The
   full-screen player takes the same provider-first path for live channels
   (`changeStreams(..., preferProviderDirect = isLiveTv)` in `PlaybackViewModel`), falling back to
@@ -1007,7 +1073,7 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
   image to debounce colour work again.
 - A focused item with no landscape art (a live channel, a person) **keeps the previous artwork**
   instead of clearing the frame. `submit(itemId, null)` is a no-op.
-- `Backdrop()` falls back to `WholphinAmbientBackground` (`ui/theme/AmbientBackdrop.kt`) when no artwork is focused. Each of the nine themes gets its own scene and palette (NEBULA, TIDES, AURORA, SUNSET, ELECTRIC, PRISM, RUBY, BRONZE, FESTIVE): moving glows, ribbons/curtains/beams, glass orbs, specks and a light sweep on one `Canvas`, with edges and colour changes for clear glass to refract. In glass it is driven by the shared `LocalBackdropClock` and samples accumulated `elapsedNanos` (so an input pause holds the pose and resumes without a jump); with glass off it keeps its own `rememberInfiniteTransition`/fallback clock read in the draw lambda; setup (`MainContent`) shows the same field behind server and user pickers, recorded into the setup backdrop only when glass is on. Reduced motion draws the same scene still. `BACKDROP_NONE` still draws nothing. `AmbientBackdropTest` guards a distinct complete scene per theme; `AmbientBackdropShotTest` writes a 3×3 contact sheet to `/tmp/ambient_themes.png`.
+- `Backdrop()` falls back to `WholphinAmbientBackground` (`ui/theme/AmbientBackdrop.kt`) when no artwork is focused. It shows a theme-matched static 1920×1080 photo (one for each of the nine themes) with the theme palette as fallback and a top/bottom scrim; there is no zoom, drift, phase loop or frame clock. Setup (`MainContent`) shows the same photo behind server and user pickers. `BACKDROP_NONE` still draws nothing. `AmbientBackdropTest` guards the palettes.
 - The palette guard is `itemId`, so a stale extraction cannot repaint a newer item's colours.
 
 ## Live TV order and search
@@ -1194,3 +1260,27 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
   legible UI text at ten feet, small enough for a domestic upload.
 - Failing to upload never loses the report: the zip remains on disk and the status says why.
 - The page lives at More → Bug reports; it also shows the last report and a share action.
+
+## Unified discovery, stream handoff and action rows
+
+- **One detail page for discovery.** With Seerr active (and `seerrEnabled` on in the profile),
+  selecting any TMDB poster opens the Seerr detail page via `TmdbRequestViewModel.open()`
+  instead of `TmdbDetailDialog`. Navigation uses the TMDB data on the poster at once (no status
+  call before navigating); the page reads Seerr itself. The custom dialog is only the fallback when
+  Seerr is off or not connected. Seerr movie/series pages carry the My List bookmark
+  (`fa_bookmark`) and show Play / Go to when the title is owned.
+- **Request, then Stream, then Play.** The Seerr detail action row draws Request as the lit action
+  while UNKNOWN, plus a quieter secondary Stream button when a stream server URL is configured.
+  Submitting a request sets `SeerrAvailability.PENDING` immediately, before the network call, so
+  the main button becomes Stream; a failed request reverts on refresh, and a lagging server keeps
+  PENDING until polling confirms. Availability also falls back to the viewer's own requests when
+  media status is UNKNOWN. Both `DiscoverMovieViewModel` and `DiscoverSeriesViewModel` poll every
+  5 s (`REQUEST_STATUS_POLL_MS` in `DiscoverUtils.kt`) and switch the primary button to Play / Go to
+  when Seerr reports AVAILABLE. A series streams its first regular episode, or the first episode of
+  the requested season while in flight (`toStreamTmdbItem(preferredSeason)`); movies stream with
+  `followLibrary = true`, so `PlaybackViewModel` hands over to the library copy once it lands.
+- **Action rows must not hop.** Never call `bringIntoView()` from each button's `onFocusChanged`:
+  moving sideways re-centres the tall header on every press. Put `Modifier.onFocusEnter` on the
+  row (after `focusGroup()`) instead; it fires only when focus enters the row from outside. Applied
+  to `MovieDetails`, `SeriesDetails`, `SeriesOverviewContent`, `DiscoverMovieDetails`,
+  `DiscoverSeriesDetails`, `EpisodeDetails`, `AlbumDetailsPage` and `ArtistDetailsPage`.

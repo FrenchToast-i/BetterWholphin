@@ -362,34 +362,6 @@ private fun HomeAmbientArt(url: String?) {
 }
 
 /**
- * A single light sweep across a card or pill as it gains focus. Runs once, then rests; reduced
- * motion draws nothing.
- */
-@Composable
-internal fun FocusSheenOverlay(modifier: Modifier = Modifier) {
-    if (LocalReduceMotion.current) return
-    val sheen = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        sheen.snapTo(0f)
-        sheen.animateTo(1f, tween(durationMillis = 820, easing = FastOutSlowInEasing))
-    }
-    Canvas(modifier) {
-        val t = sheen.value
-        if (t <= 0f || t >= 1f) return@Canvas
-        val band = size.width * 0.30f
-        val x = -band + (size.width + band * 2f) * t
-        drawRect(
-            brush =
-                Brush.linearGradient(
-                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent),
-                    start = Offset(x, 0f),
-                    end = Offset(x + band, size.height * 0.35f),
-                ),
-        )
-    }
-}
-
-/**
  * Animated progress rail shared by the Stage and the Keep going / live cards. The fill springs
  * from zero on first appearance and settles to new values; a bright dot sits at the play head.
  */

@@ -52,6 +52,8 @@ import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
 import com.github.damontecres.wholphin.ui.detail.PlaylistDialog
 import com.github.damontecres.wholphin.ui.nav.Destination
+import androidx.compose.foundation.focusGroup
+import com.github.damontecres.wholphin.ui.onFocusEnter
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
@@ -311,9 +313,6 @@ fun EpisodeDetailsContent(
                         buttonOnFocusChanged = {
                             if (it.isFocused) {
                                 position = HEADER_ROW
-                                scope.launch(ExceptionHandler()) {
-                                    bringIntoViewRequester.bringIntoView()
-                                }
                             }
                         },
                         trailers = null,
@@ -333,7 +332,12 @@ fun EpisodeDetailsContent(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = if (inPane) 0.dp else 16.dp)
-                                .focusRequester(focusRequesters[HEADER_ROW]),
+                                .focusGroup()
+                                .onFocusEnter {
+                                    scope.launch(ExceptionHandler()) {
+                                        bringIntoViewRequester.bringIntoView()
+                                    }
+                                }.focusRequester(focusRequesters[HEADER_ROW]),
                     )
                 }
                 if (glass) {

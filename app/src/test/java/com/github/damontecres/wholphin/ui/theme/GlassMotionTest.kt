@@ -7,8 +7,8 @@ import org.junit.Test
 /**
  * Guards the glass backdrop motion samplers.
  *
- * The wash reads drift and sweep from the shared clock inside its draw lambda; both are pure
- * functions of elapsed time, so they can be pinned here without a Compose runtime.
+ * The wash reads drift from the shared clock inside its draw lambda; it is a pure function of
+ * elapsed time, so it can be pinned here without a Compose runtime.
  */
 class GlassMotionTest {
     @Test
@@ -19,7 +19,6 @@ class GlassMotionTest {
             val sample = drift.sample(elapsed)
             assertTrue("x not finite at $elapsed", sample.x.isFinite())
             assertTrue("y not finite at $elapsed", sample.y.isFinite())
-            assertTrue("rotation not finite at $elapsed", sample.rotation.isFinite())
             assertTrue("x left the disc at $elapsed", kotlin.math.abs(sample.x) <= 0.86f)
             assertTrue("y left the disc at $elapsed", kotlin.math.abs(sample.y) <= 0.86f)
             elapsed += 1_000.0
@@ -62,18 +61,6 @@ class GlassMotionTest {
         assertTrue(second.x.isFinite() && second.y.isFinite())
         assertTrue(kotlin.math.abs(first.x) <= 0.86f && kotlin.math.abs(first.y) <= 0.86f)
         assertTrue(kotlin.math.abs(second.x) <= 0.86f && kotlin.math.abs(second.y) <= 0.86f)
-    }
-
-    @Test
-    fun sweepGoesOutAndBackOverThirtySeconds() {
-        assertEquals(0f, glassWashSweep(0.0), 1e-4f)
-        assertEquals(1f, glassWashSweep(15_000.0), 1e-4f)
-        assertEquals(0f, glassWashSweep(30_000.0), 1e-4f)
-        assertEquals(1f, glassWashSweep(45_000.0), 1e-4f)
-        val halfwayOut = glassWashSweep(7_500.0)
-        assertTrue(halfwayOut > 0f && halfwayOut < 1f)
-        // Precision stays intact after a long session (modulo is computed in Double).
-        assertEquals(glassWashSweep(7_500.0), glassWashSweep(7_500.0 + 30_000.0 * 100_000.0), 1e-4f)
     }
 
     @Test

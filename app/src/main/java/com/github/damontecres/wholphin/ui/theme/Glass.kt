@@ -17,13 +17,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
@@ -736,7 +733,8 @@ private class GlassWashPalette {
  * fills the rest with an animated wash of the poster's colours; glass mode bleeds the artwork
  * across the whole frame instead, so this wash goes *on top* of it: the artwork keeps its detail,
  * and the frame still visibly shifts to match whatever is focused, which is the part of the stock
- * backdrop worth keeping.
+ * backdrop worth keeping. The three colour pools drift slowly and crossfade to the newly focused
+ * palette; no specular band crosses the frame.
  */
 @Composable
 fun GlassBackdropWash(
@@ -768,10 +766,9 @@ fun GlassBackdropWash(
                 val sample = if (reduced) GlassDriftSample.Zero else drift.sample(elapsedMs)
                 val dx = sample.x
                 val dy = sample.y
-                val b = if (reduced) 0.5f else glassWashSweep(elapsedMs)
                 // The colour pools wander the whole frame on ArchiveTune's BlurWanderDrift
-                // pattern (random target, raised-cosine glide, random rotation), so the glass
-                // always has fresh moving light to bend even when the focused artwork is still.
+                // pattern (random target, raised-cosine glide), so the glass always has fresh
+                // moving light to bend even when the focused artwork is still.
                 val secondaryCenter =
                     Offset(
                         size.width * (0.30f + 0.34f * dx),
@@ -808,42 +805,6 @@ fun GlassBackdropWash(
                         radius = size.width * 0.64f,
                     ),
                 )
-                // Two soft specular bands cross the frame: one follows the slow sweep phase,
-                // the other turns with the drift rotation so the highlight never repeats.
-                rotate(degrees = -18f + 0.35f * sample.rotation) {
-                    val bandWidth = size.width * 0.28f
-                    val x = -size.width * 0.35f + b * size.width * 1.6f
-                    drawRect(
-                        brush =
-                            Brush.horizontalGradient(
-                                0f to Color.Transparent,
-                                0.5f to Color.White.copy(alpha = 0.06f),
-                                1f to Color.Transparent,
-                                startX = x,
-                                endX = x + bandWidth,
-                            ),
-                        topLeft = Offset(x, -size.height * 0.5f),
-                        size = Size(bandWidth, size.height * 2f),
-                        blendMode = BlendMode.Plus,
-                    )
-                }
-                rotate(degrees = 140f - 0.3f * sample.rotation) {
-                    val bandWidth = size.width * 0.22f
-                    val x = size.width * 0.2f + (0.5f - 0.5f * dy) * size.width * 1.2f
-                    drawRect(
-                        brush =
-                            Brush.horizontalGradient(
-                                0f to Color.Transparent,
-                                0.5f to Color.White.copy(alpha = 0.035f),
-                                1f to Color.Transparent,
-                                startX = x,
-                                endX = x + bandWidth,
-                            ),
-                        topLeft = Offset(x, -size.height * 0.5f),
-                        size = Size(bandWidth, size.height * 2f),
-                        blendMode = BlendMode.Plus,
-                    )
-                }
                 // Vignette: keeps the frame edges quiet so floating chrome reads as the top layer.
                 drawRect(
                     Brush.verticalGradient(

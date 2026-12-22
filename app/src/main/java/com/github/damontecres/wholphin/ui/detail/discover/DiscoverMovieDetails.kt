@@ -60,9 +60,13 @@ import com.github.damontecres.wholphin.ui.cards.SeasonCard
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.LoadingPage
+import com.github.damontecres.wholphin.ui.components.TmdbWatchlistViewModel
+import com.github.damontecres.wholphin.services.containsWatchlist
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
 import com.github.damontecres.wholphin.ui.nav.Destination
+import androidx.compose.foundation.focusGroup
+import com.github.damontecres.wholphin.ui.onFocusEnter
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -89,6 +93,9 @@ fun DiscoverMovieDetails(
     val userConfig by viewModel.userConfig.collectAsState(null)
     val requestEnabled by viewModel.requestEnabled.collectAsState(false)
     val request4kEnabled by viewModel.request4kEnabled.collectAsState(false)
+    val streamConfigured by viewModel.streamConfigured.collectAsState(false)
+    val watchlistViewModel: TmdbWatchlistViewModel = hiltViewModel()
+    val watchlist by watchlistViewModel.items.collectAsState()
 
     var overviewDialog by remember { mutableStateOf<ItemDetailsDialogInfo?>(null) }
     var showRequestDialog by remember { mutableStateOf(false) }
@@ -112,6 +119,16 @@ fun DiscoverMovieDetails(
                 userConfig = userConfig,
                 rating = state.rating,
                 canCancel = state.canCancelRequest,
+                availability = state.availability,
+                streamOnClick =
+                    if (streamConfigured) {
+                        { viewModel.stream(movie.toTmdbItem()) }
+                    } else {
+                        null
+                    },
+                streaming = state.streaming,
+                inWatchlist = watchlist.containsWatchlist(movie.toTmdbItem()),
+                onToggleWatchlist = { watchlistViewModel.toggle(movie.toTmdbItem()) },
                 people = state.people,
                 trailers = state.trailers,
                 similar = state.similar,
@@ -189,6 +206,11 @@ fun DiscoverMovieDetailsContent(
     movie: MovieDetails,
     rating: DiscoverRating?,
     canCancel: Boolean,
+    availability: SeerrAvailability,
+    streamOnClick: (() -> Unit)?,
+    streaming: Boolean,
+    inWatchlist: Boolean,
+    onToggleWatchlist: () -> Unit,
     people: List<DiscoverItem>,
     trailers: List<Trailer>,
     similar: List<DiscoverItem>,
@@ -254,19 +276,18 @@ fun DiscoverMovieDetailsContent(
                     )
                     ExpandableDiscoverButtons(
                         availableTextRes = R.string.play,
-                        availability =
-                            SeerrAvailability.from(movie.mediaInfo?.status)
-                                ?: SeerrAvailability.UNKNOWN,
+                        availability = availability,
                         requestOnClick = requestOnClick,
                         cancelOnClick = cancelOnClick,
                         moreOnClick = moreOnClick,
                         goToOnClick = goToOnClick,
+                        streamOnClick = streamOnClick,
+                        streaming = streaming,
+                        inWatchlist = inWatchlist,
+                        onToggleWatchlist = onToggleWatchlist,
                         buttonOnFocusChanged = {
                             if (it.isFocused) {
                                 position = HEADER_ROW
-                                scope.launch(ExceptionHandler()) {
-                                    bringIntoViewRequester.bringIntoView()
-                                }
                             }
                         },
                         canRequest = userConfig.canRequestMovies,
@@ -277,7 +298,12 @@ fun DiscoverMovieDetailsContent(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = if (expressive) 0.dp else 16.dp)
-                                .focusRequester(focusRequesters[HEADER_ROW]),
+                                .focusGroup()
+                                .onFocusEnter {
+                                    scope.launch(ExceptionHandler()) {
+                                        bringIntoViewRequester.bringIntoView()
+                                    }
+                                }.focusRequester(focusRequesters[HEADER_ROW]),
                     )
                 }
             }
