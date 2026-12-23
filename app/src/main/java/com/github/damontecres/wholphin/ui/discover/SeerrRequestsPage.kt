@@ -92,30 +92,44 @@ class SeerrRequestsViewModel
                             mediaRequests.mapNotNull { request ->
                                 if (request.media?.tmdbId != null) {
                                     viewModelScope.async(WholphinDispatchers.IO) {
-                                        semaphore.withPermit {
-                                            val type = SeerrItemType.fromString(request.type)
-                                            when (type) {
-                                                SeerrItemType.MOVIE -> {
-                                                    seerrService.api.moviesApi
-                                                        .movieMovieIdGet(
-                                                            movieId = request.media.tmdbId,
-                                                        ).let { seerrService.createDiscoverItem(it) }
-                                                }
+                                        // One unresolvable request (for example a title removed
+                                        // from TMDB) must be skipped, not break the whole page:
+                                        // awaitAll would cancel every row with it.
+                                        try {
+                                            semaphore.withPermit {
+                                                val type = SeerrItemType.fromString(request.type)
+                                                when (type) {
+                                                    SeerrItemType.MOVIE -> {
+                                                        seerrService.api.moviesApi
+                                                            .movieMovieIdGet(
+                                                                movieId = request.media.tmdbId,
+                                                            ).let { seerrService.createDiscoverItem(it) }
+                                                    }
 
-                                                SeerrItemType.TV -> {
-                                                    seerrService.api.tvApi
-                                                        .tvTvIdGet(tvId = request.media.tmdbId)
-                                                        .let { seerrService.createDiscoverItem(it) }
-                                                }
+                                                    SeerrItemType.TV -> {
+                                                        seerrService.api.tvApi
+                                                            .tvTvIdGet(tvId = request.media.tmdbId)
+                                                            .let { seerrService.createDiscoverItem(it) }
+                                                    }
 
-                                                SeerrItemType.PERSON -> {
-                                                    null
-                                                }
+                                                    SeerrItemType.PERSON -> {
+                                                        null
+                                                    }
 
-                                                SeerrItemType.UNKNOWN -> {
-                                                    null
-                                                }
-                                            }?.let { RequestGridItem(request, it) }
+                                                    SeerrItemType.UNKNOWN -> {
+                                                        null
+                                                    }
+                                                }?.let { RequestGridItem(request, it) }
+                                            }
+                                        } catch (ex: kotlinx.coroutines.CancellationException) {
+                                            throw ex
+                                        } catch (ex: Exception) {
+                                            Timber.w(
+                                                "Could not resolve request %s: %s",
+                                                request.id,
+                                                ex.javaClass.simpleName,
+                                            )
+                                            null
                                         }
                                     }
                                 } else {

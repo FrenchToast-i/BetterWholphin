@@ -150,22 +150,35 @@ class DiscoverMovieViewModel
                     }
                     if (state.value.similar.isEmpty()) {
                         viewModelScope.launchIO {
-                            val result =
-                                seerrService.api.moviesApi
-                                    .movieMovieIdSimilarGet(movieId = item.id, page = 1)
-                                    .results
-                                    ?.map { seerrService.createDiscoverItem(it) }
-                                    .orEmpty()
-                            _state.update { it.copy(similar = result) }
+                            // A failed shelf must never crash the page or hide the title itself.
+                            try {
+                                val result =
+                                    seerrService.api.moviesApi
+                                        .movieMovieIdSimilarGet(movieId = item.id, page = 1)
+                                        .results
+                                        ?.map { seerrService.createDiscoverItem(it) }
+                                        .orEmpty()
+                                _state.update { it.copy(similar = result) }
+                            } catch (ex: CancellationException) {
+                                throw ex
+                            } catch (ex: Exception) {
+                                Timber.w("Could not load similar titles: %s", ex.javaClass.simpleName)
+                            }
                         }
                         viewModelScope.launchIO {
-                            val result =
-                                seerrService.api.moviesApi
-                                    .movieMovieIdRecommendationsGet(movieId = item.id, page = 1)
-                                    .results
-                                    ?.map { seerrService.createDiscoverItem(it) }
-                                    .orEmpty()
-                            _state.update { it.copy(recommended = result) }
+                            try {
+                                val result =
+                                    seerrService.api.moviesApi
+                                        .movieMovieIdRecommendationsGet(movieId = item.id, page = 1)
+                                        .results
+                                        ?.map { seerrService.createDiscoverItem(it) }
+                                        .orEmpty()
+                                _state.update { it.copy(recommended = result) }
+                            } catch (ex: CancellationException) {
+                                throw ex
+                            } catch (ex: Exception) {
+                                Timber.w("Could not load recommended titles: %s", ex.javaClass.simpleName)
+                            }
                         }
                     }
                     val people =
@@ -316,6 +329,7 @@ class DiscoverMovieViewModel
                 return
             }
             // Switch the primary action to Stream at once; the round trip must not delay it.
+            val previousAvailability = state.value.availability
             _state.update { it.copy(availability = SeerrAvailability.PENDING) }
             viewModelScope.launchIO {
                 var requested = false
@@ -342,12 +356,18 @@ class DiscoverMovieViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error requesting %s", request.movieId)
-                    showToast(context, "An error occurred")
+                    showToast(context, context.getString(R.string.tmdb_request_failed))
                 }
                 val fetched = fetchAndSetItem().await()
-                if (requested && fetched != null && state.value.availability == SeerrAvailability.UNKNOWN) {
-                    // Seerr may lag behind the POST; keep Stream and let polling confirm.
-                    _state.update { it.copy(availability = SeerrAvailability.PENDING) }
+                if (requested) {
+                    if (fetched != null && state.value.availability == SeerrAvailability.UNKNOWN) {
+                        // Seerr may lag behind the POST; keep Stream and let polling confirm.
+                        _state.update { it.copy(availability = SeerrAvailability.PENDING) }
+                    }
+                } else if (fetched == null || state.value.availability == SeerrAvailability.UNKNOWN) {
+                    // The request was rejected and the server still has nothing: put the button
+                    // back to Request instead of leaving a "pending" that was never sent.
+                    _state.update { it.copy(availability = previousAvailability) }
                 }
                 updateCanCancel()
                 startStatusPolling()
@@ -378,10 +398,18 @@ class DiscoverMovieViewModel
             if (_state.value.streaming) return
             _state.update { it.copy(streaming = true) }
             viewModelScope.launchIO {
-                val started = streamTmdbItem(item, streamServerService, navigationManager)
-                _state.update { it.copy(streaming = false) }
-                if (!started) {
+                try {
+                    val started = streamTmdbItem(item, streamServerService, navigationManager)
+                    if (!started) {
+                        showToast(context, context.getString(R.string.tmdb_stream_unavailable))
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w("Stream failed: %s", ex.javaClass.simpleName)
                     showToast(context, context.getString(R.string.tmdb_stream_unavailable))
+                } finally {
+                    _state.update { it.copy(streaming = false) }
                 }
             }
         }

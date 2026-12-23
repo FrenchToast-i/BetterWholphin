@@ -74,7 +74,9 @@ class PbsShowViewModel
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
-                    Timber.w(ex, "Could not load the PBS show %s", slug)
+                    Timber.w("Could not load the PBS show %s: %s", slug, ex.javaClass.simpleName)
+                    // Let the next visit try again instead of remembering the failed slug.
+                    loadedSlug = null
                     _state.value = PbsShowState(loading = false, showSlug = slug, showTitle = title)
                 }
             }

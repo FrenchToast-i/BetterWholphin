@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -102,6 +103,8 @@ class TmdbTrendingViewModel
 fun TmdbTrendingSection(
     modifier: Modifier = Modifier,
     onFindInLibrary: ((TmdbItem) -> Unit)? = null,
+    /** Applied to the first poster, so D-pad Down from the field can reach the shelf. */
+    firstFocusRequester: FocusRequester? = null,
     viewModel: TmdbTrendingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -119,6 +122,7 @@ fun TmdbTrendingSection(
                 heading = stringResource(R.string.tmdb_trending),
                 items = s.items,
                 onSelect = { details = it },
+                firstFocusRequester = firstFocusRequester,
                 onFocusItem = viewModel::submitBackdrop,
                 modifier = modifier,
             )

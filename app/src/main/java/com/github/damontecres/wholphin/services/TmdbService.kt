@@ -66,23 +66,47 @@ class TmdbService
          */
         suspend fun hasKey(): Boolean = apiKey().isNotBlank()
 
+        /** A short-lived answer for the week's trending list. */
+        private data class CachedTrending(
+            val key: String,
+            val result: TmdbResult<List<TmdbItem>>,
+            val atMs: Long,
+        )
+
+        @Volatile
+        private var trendingCache: CachedTrending? = null
+
         /**
          * What is trending across film and television this week.
          *
          * With no key this is an empty success rather than a failure: the caller has already
          * decided not to draw a shelf, and there is nothing to report.
+         *
+         * Home draws both Top 10 and the Search page's trending shelf from this one call, and
+         * the list changes at most once a week, so a successful answer is kept for a few minutes
+         * per key. A failure is never cached, so a passing network fault retries.
          */
         suspend fun trending(): TmdbResult<List<TmdbItem>> {
-            if (!hasKey()) return TmdbResult.Success(emptyList())
-            return when (val response = get("/trending/all/week") { it.addQueryParameter("language", "en-US") }) {
-                is TmdbResult.Success ->
-                    decode(response.value) { paged ->
-                        paged.results.filter { it.mediaType == "movie" || it.mediaType == "tv" }
-                    }
-
-                TmdbResult.Rejected -> TmdbResult.Rejected
-                TmdbResult.Unavailable -> TmdbResult.Unavailable
+            val key = apiKey()
+            if (key.isBlank()) return TmdbResult.Success(emptyList())
+            val now = System.currentTimeMillis()
+            trendingCache?.takeIf { it.key == key && now - it.atMs < TRENDING_CACHE_MS }?.let {
+                return it.result
             }
+            val result =
+                when (val response = get("/trending/all/week") { it.addQueryParameter("language", "en-US") }) {
+                    is TmdbResult.Success ->
+                        decode(response.value) { paged ->
+                            paged.results.filter { it.mediaType == "movie" || it.mediaType == "tv" }
+                        }
+
+                    TmdbResult.Rejected -> TmdbResult.Rejected
+                    TmdbResult.Unavailable -> TmdbResult.Unavailable
+                }
+            if (result is TmdbResult.Success) {
+                trendingCache = CachedTrending(key, result, now)
+            }
+            return result
         }
 
         /**
@@ -257,6 +281,7 @@ class TmdbService
 
         companion object {
             private const val BASE = "https://api.themoviedb.org/3"
+            private const val TRENDING_CACHE_MS = 5 * 60 * 1000L
 
             /** Poster URL for a TMDB size bucket (`w342`, `w500`, …). */
             fun imageUrl(

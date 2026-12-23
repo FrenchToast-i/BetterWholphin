@@ -1294,3 +1294,9 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
   row (after `focusGroup()`) instead; it fires only when focus enters the row from outside. Applied
   to `MovieDetails`, `SeriesDetails`, `SeriesOverviewContent`, `DiscoverMovieDetails`,
   `DiscoverSeriesDetails`, `EpisodeDetails`, `AlbumDetailsPage` and `ArtistDetailsPage`.
+- **Discovery data must fail loudly, never crash.** Seerr calls from shelves and background
+  jobs catch their own errors: a failed similar/recommended rail is empty, a failed Seerr search
+  is a `SearchResult.Error` (with a clear line, and cancelled when the query changes), and a
+  rejected request reverts the optimistic Pending button and toasts `tmdb_request_failed`.
+  `TmdbService.trending()` caches a successful answer for five minutes per key so Home and
+  Search share one call; failures are never cached.

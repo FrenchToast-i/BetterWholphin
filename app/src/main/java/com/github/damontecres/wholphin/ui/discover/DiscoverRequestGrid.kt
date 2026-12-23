@@ -143,8 +143,9 @@ class DiscoverRequestViewModel
                 val filter = filter.copy(sortBy = sortAndDirection)
                 fetchJob =
                     viewModelScope.launchDefault {
-                        val pager =
-                            when (type) {
+                        try {
+                            val pager =
+                                when (type) {
                                 DiscoverRequestType.DISCOVER_TV -> {
                                     DiscoverRequestPager(
                                         api,
@@ -194,10 +195,22 @@ class DiscoverRequestViewModel
                                     throw IllegalArgumentException("Cannot display grid for DiscoverRequestType.UNKNOWN")
                                 }
                             }.init(startIndex)
-                        _state.update {
-                            it.copy(
-                                loading = DataLoadingState.Success(pager),
-                            )
+                            _state.update {
+                                it.copy(
+                                    loading = DataLoadingState.Success(pager),
+                                )
+                            }
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            // The first page fetch happens inside this job: an offline Seerr
+                            // must show the error state, not crash or spin forever.
+                            Timber.w("Discover pager failed: %s", ex.javaClass.simpleName)
+                            _state.update {
+                                it.copy(
+                                    loading = DataLoadingState.Error(ex),
+                                )
+                            }
                         }
                     }
             } catch (ex: CancellationException) {
