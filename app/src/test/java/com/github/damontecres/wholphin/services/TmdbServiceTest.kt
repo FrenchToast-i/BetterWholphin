@@ -236,6 +236,35 @@ class TmdbServiceTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
+    fun trendingIsCachedSoHomeAndSearchShareOneCall() =
+        runTest {
+            var calls = 0
+            stubCall("""{"results":[{"id":1,"media_type":"movie","title":"A"}]}""") { calls++ }
+            val service = service("abc123")
+
+            service.trending()
+            val second = service.trending().value()
+
+            assertEquals(1, calls)
+            assertEquals(listOf("A"), second?.map { it.displayTitle })
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aFailedTrendingCallIsNotCached() =
+        runTest {
+            var calls = 0
+            stubCall("""{"status_code":11,"status_message":"Internal error"}""", code = 500) { calls++ }
+            val service = service("abc123")
+
+            service.trending()
+            service.trending()
+
+            assertEquals(2, calls)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
     fun recommendationsStampTheSeedKindOnResults() =
         runTest {
             // The recommendations endpoint omits media_type; the dialog needs it to say film or

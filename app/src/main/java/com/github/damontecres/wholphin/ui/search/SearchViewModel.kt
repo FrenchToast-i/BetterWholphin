@@ -219,6 +219,7 @@ class SearchViewModel
                 }
                 searchSeerr(query)
             } else {
+                seerrSearchJob?.cancel()
                 _state.update {
                     it.copy(
                         results =
@@ -228,6 +229,7 @@ class SearchViewModel
                                 }
                             },
                         combinedResults = SearchResult.NoQuery,
+                        seerrResults = SearchResult.NoQuery,
                     )
                 }
             }
@@ -376,18 +378,44 @@ class SearchViewModel
             }
         }
 
+        private var seerrSearchJob: Job? = null
+
         private fun searchSeerr(query: String) {
-            viewModelScope.launchIO {
-                if (seerrActive.first() && state.value.discoverEnabled) {
-                    _state.update { it.copy(seerrResults = SearchResult.Searching) }
-                    val results =
-                        seerrService
-                            .search(query)
-                            .map { seerrService.createDiscoverItem(it) }
-                            .filter { it.type == SeerrItemType.MOVIE || it.type == SeerrItemType.TV }
-                    _state.update { it.copy(seerrResults = SearchResult.SuccessSeerr(results)) }
+            // Cancel the previous query: on a TV keyboard every prefix is its own search, and a
+            // slow earlier answer must not overwrite the results of what is typed now.
+            seerrSearchJob?.cancel()
+            seerrSearchJob =
+                viewModelScope.launchIO {
+                    if (!state.value.discoverEnabled) {
+                        _state.update { it.copy(seerrResults = SearchResult.NoQuery) }
+                        return@launchIO
+                    }
+                    try {
+                        if (seerrActive.first()) {
+                            _state.update { it.copy(seerrResults = SearchResult.Searching) }
+                            val results =
+                                seerrService
+                                    .search(query)
+                                    .map { seerrService.createDiscoverItem(it) }
+                                    .filter { it.type == SeerrItemType.MOVIE || it.type == SeerrItemType.TV }
+                            // Only publish when this is still the query the viewer has typed.
+                            if (currentQuery == query) {
+                                _state.update { it.copy(seerrResults = SearchResult.SuccessSeerr(results)) }
+                            }
+                        } else {
+                            _state.update { it.copy(seerrResults = SearchResult.NoQuery) }
+                        }
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        // An offline or failing Seerr must report itself on the shelf, not crash
+                        // the page or leave it saying "Searching" forever.
+                        Timber.w("Seerr search failed: %s", ex.javaClass.simpleName)
+                        if (currentQuery == query) {
+                            _state.update { it.copy(seerrResults = SearchResult.Error(ex)) }
+                        }
+                    }
                 }
-            }
         }
 
         init {
@@ -587,6 +615,7 @@ class SearchViewModel
                     _state.update {
                         it.copy(
                             discoverEnabled = newIncludeDiscover,
+                            seerrResults = if (newIncludeDiscover) it.seerrResults else SearchResult.NoQuery,
                         )
                     }
                     if (newIncludeDiscover) {

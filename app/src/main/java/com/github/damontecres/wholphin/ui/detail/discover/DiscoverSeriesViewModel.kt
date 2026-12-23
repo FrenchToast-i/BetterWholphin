@@ -134,22 +134,35 @@ class DiscoverSeriesViewModel
                     }
                     if (state.value.similar.isEmpty()) {
                         viewModelScope.launchIO {
-                            val result =
-                                seerrService.api.tvApi
-                                    .tvTvIdSimilarGet(tvId = item.id, page = 1)
-                                    .results
-                                    ?.map { seerrService.createDiscoverItem(it) }
-                                    .orEmpty()
-                            _state.update { it.copy(similar = result) }
+                            // A failed shelf must never crash the page or hide the show itself.
+                            try {
+                                val result =
+                                    seerrService.api.tvApi
+                                        .tvTvIdSimilarGet(tvId = item.id, page = 1)
+                                        .results
+                                        ?.map { seerrService.createDiscoverItem(it) }
+                                        .orEmpty()
+                                _state.update { it.copy(similar = result) }
+                            } catch (ex: CancellationException) {
+                                throw ex
+                            } catch (ex: Exception) {
+                                Timber.w("Could not load similar titles: %s", ex.javaClass.simpleName)
+                            }
                         }
                         viewModelScope.launchIO {
-                            val result =
-                                seerrService.api.tvApi
-                                    .tvTvIdRecommendationsGet(tvId = item.id, page = 1)
-                                    .results
-                                    ?.map { seerrService.createDiscoverItem(it) }
-                                    .orEmpty()
-                            _state.update { it.copy(recommended = result) }
+                            try {
+                                val result =
+                                    seerrService.api.tvApi
+                                        .tvTvIdRecommendationsGet(tvId = item.id, page = 1)
+                                        .results
+                                        ?.map { seerrService.createDiscoverItem(it) }
+                                        .orEmpty()
+                                _state.update { it.copy(recommended = result) }
+                            } catch (ex: CancellationException) {
+                                throw ex
+                            } catch (ex: Exception) {
+                                Timber.w("Could not load recommended titles: %s", ex.javaClass.simpleName)
+                            }
                         }
                     }
                     val people =
@@ -394,10 +407,18 @@ class DiscoverSeriesViewModel
             if (_state.value.streaming) return
             _state.update { it.copy(streaming = true) }
             viewModelScope.launchIO {
-                val started = streamTmdbItem(item, streamServerService, navigationManager)
-                _state.update { it.copy(streaming = false) }
-                if (!started) {
+                try {
+                    val started = streamTmdbItem(item, streamServerService, navigationManager)
+                    if (!started) {
+                        showToast(context, context.getString(R.string.tmdb_stream_unavailable))
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w("Stream failed: %s", ex.javaClass.simpleName)
                     showToast(context, context.getString(R.string.tmdb_stream_unavailable))
+                } finally {
+                    _state.update { it.copy(streaming = false) }
                 }
             }
         }
@@ -426,43 +447,31 @@ class DiscoverSeriesViewModel
 
         fun request(request: TvRequest) {
             // Switch the primary action to Stream at once; the round trip must not delay it.
+            val previousAvailability = state.value.availability
             _state.update { it.copy(availability = SeerrAvailability.PENDING) }
             viewModelScope.launchIO {
-                state.value.tvSeries.successValue?.let { tv ->
-                    val currentUserId = seerrServerRepository.currentUserId.first()
-                    val currentRequest =
-                        tv.mediaInfo?.requests?.firstOrNull {
-                            it.status == RequestStatus.PENDING.status &&
-                                it.requestedBy?.id == currentUserId
-                        }
-                    var requested = false
-                    try {
-                        if (currentRequest != null) {
-                            Timber.v("User has pending request, will update")
-                            seerrService.api.requestApi.requestRequestIdPut(
-                                requestId = currentRequest.id.toString(),
-                                requestRequestIdPutRequest =
-                                    RequestRequestIdPutRequest(
-                                        is4k = request.is4k,
-                                        mediaType = RequestRequestIdPutRequest.MediaType.TV,
-                                        seasons = request.seasons,
-                                        serverId =
-                                            when {
-                                                request.profileId == null && request.folder == null -> null
-                                                request.is4k -> request.data.server4kId
-                                                else -> request.data.serverId
-                                            },
-                                        profileId = request.profileId,
-                                        rootFolder = request.folder,
-                                    ),
-                            )
-                        } else {
-                            Timber.v("New request for %s seasons", request.seasons.size)
-                            seerrService.api.requestApi.requestPost(
-                                RequestPostRequest(
+                val tv = state.value.tvSeries.successValue
+                if (tv == null) {
+                    // Nothing loaded to ask for: do not leave a "pending" the page cannot back up.
+                    _state.update { it.copy(availability = previousAvailability) }
+                    return@launchIO
+                }
+                val currentUserId = seerrServerRepository.currentUserId.first()
+                val currentRequest =
+                    tv.mediaInfo?.requests?.firstOrNull {
+                        it.status == RequestStatus.PENDING.status &&
+                            it.requestedBy?.id == currentUserId
+                    }
+                var requested = false
+                try {
+                    if (currentRequest != null) {
+                        Timber.v("User has pending request, will update")
+                        seerrService.api.requestApi.requestRequestIdPut(
+                            requestId = currentRequest.id.toString(),
+                            requestRequestIdPutRequest =
+                                RequestRequestIdPutRequest(
                                     is4k = request.is4k,
-                                    mediaId = request.tvId,
-                                    mediaType = RequestPostRequest.MediaType.TV,
+                                    mediaType = RequestRequestIdPutRequest.MediaType.TV,
                                     seasons = request.seasons,
                                     serverId =
                                         when {
@@ -472,29 +481,52 @@ class DiscoverSeriesViewModel
                                         },
                                     profileId = request.profileId,
                                     rootFolder = request.folder,
-                                    tags = emptyList(),
                                 ),
-                            )
-                        }
-                        requested = true
-                    } catch (ex: CancellationException) {
-                        throw ex
-                    } catch (ex: Exception) {
-                        Timber.e(ex, "Error requesting %s", request.tvId)
-                        showToast(context, "An error occurred")
+                        )
+                    } else {
+                        Timber.v("New request for %s seasons", request.seasons.size)
+                        seerrService.api.requestApi.requestPost(
+                            RequestPostRequest(
+                                is4k = request.is4k,
+                                mediaId = request.tvId,
+                                mediaType = RequestPostRequest.MediaType.TV,
+                                seasons = request.seasons,
+                                serverId =
+                                    when {
+                                        request.profileId == null && request.folder == null -> null
+                                        request.is4k -> request.data.server4kId
+                                        else -> request.data.serverId
+                                    },
+                                profileId = request.profileId,
+                                rootFolder = request.folder,
+                                tags = emptyList(),
+                            ),
+                        )
                     }
+                    requested = true
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.e(ex, "Error requesting %s", request.tvId)
+                    showToast(context, context.getString(R.string.tmdb_request_failed))
+                }
 
-                    val refreshed = fetchAndSetItem().await()
-                    if (refreshed != null) {
-                        updateSeasonStatus(refreshed)
-                        updateAvailability()
-                    }
-                    if (requested && refreshed != null && state.value.availability == SeerrAvailability.UNKNOWN) {
+                val refreshed = fetchAndSetItem().await()
+                if (refreshed != null) {
+                    updateSeasonStatus(refreshed)
+                    updateAvailability()
+                }
+                if (requested) {
+                    if (refreshed != null && state.value.availability == SeerrAvailability.UNKNOWN) {
                         // Seerr may lag behind the POST; keep Stream and let polling confirm.
                         _state.update { it.copy(availability = SeerrAvailability.PENDING) }
                     }
-                    startStatusPolling()
+                } else if (refreshed == null || state.value.availability == SeerrAvailability.UNKNOWN) {
+                    // The request was rejected and the server still has nothing: put the button
+                    // back to Request instead of leaving a "pending" that was never sent.
+                    _state.update { it.copy(availability = previousAvailability) }
                 }
+                startStatusPolling()
             }
         }
 

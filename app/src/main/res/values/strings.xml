@@ -1203,6 +1203,7 @@
     <string name="tmdb_request_blocked">Your server has blocked this title.</string>
     <string name="tmdb_request_disabled">Requests are disabled for your account.</string>
     <string name="tmdb_request_failed">Could not reach Seerr. Try again.</string>
+    <string name="search_failed">Could not search. Check the connection and try again.</string>
     <string name="tmdb_open_in_library">Open in library</string>
     <string name="stream_server_url">Stream server</string>
     <string name="stream_server_url_summary">Optional. Address of a personal stream server. A requested title plays from it until your library has its own copy.</string>

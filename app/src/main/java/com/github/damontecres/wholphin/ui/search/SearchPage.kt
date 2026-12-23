@@ -121,6 +121,8 @@ fun SearchPage(
     // the one result on an empty page that leads straight to the thing the viewer asked for.
     // The newest remembered query, so down from the field lands on a search rather than on Clear.
     val recentSearchFocusRequester = remember { FocusRequester() }
+    // The first trending poster, so Down from an empty field reaches the only shelf on the page.
+    val trendingFocusRequester = remember { FocusRequester() }
 
     val seerrActive by viewModel.seerrActive.collectAsState()
     // Living room mode removes the Discover tab and its result row without touching this
@@ -306,7 +308,10 @@ fun SearchPage(
             // field, which is the navigation rail, and the results cannot be entered downward.
             val downFromField =
                 when {
+                    // With no query the page shows recent chips and the trending shelf; the
+                    // result rows do not exist, so Down has to go to one of those instead.
                     query.isBlank() && recentSearches.isNotEmpty() -> recentSearchFocusRequester
+                    query.isBlank() && !userPreferences.livingRoom -> trendingFocusRequester
                     state.includedSearchableTypes.isNotEmpty() -> focusRequesters[RESULTS_START]
                     recentSearches.isNotEmpty() -> recentSearchFocusRequester
                     else -> null
@@ -441,6 +446,7 @@ fun SearchPage(
                             onFindInLibrary = { item ->
                                 viewModel.navigationManager.navigateTo(Destination.Search(item.displayTitle))
                             },
+                            firstFocusRequester = trendingFocusRequester,
                         )
                     }
                 }
@@ -729,7 +735,7 @@ fun SearchCombinedResults(
         is SearchResult.Error -> {
             SearchResultPlaceholder(
                 title = stringResource(R.string.results),
-                message = result.ex.localizedMessage ?: "Error occurred during search",
+                message = stringResource(R.string.search_failed),
                 messageColor = MaterialTheme.colorScheme.error,
                 modifier = modifier.padding(16.dp),
             )
@@ -974,7 +980,7 @@ fun SearchRowResult(
         is SearchResult.Error -> {
             SearchResultPlaceholder(
                 title = stringResource(title),
-                message = r.ex.localizedMessage ?: "Error occurred during search",
+                message = stringResource(R.string.search_failed),
                 messageColor = MaterialTheme.colorScheme.error,
                 modifier = Modifier,
             )
