@@ -159,11 +159,11 @@ class ItemPlaybackRepository
             itemPlayback: ItemPlayback?,
             trackIndex: Int,
             type: MediaStreamType,
-        ): ItemPlayback =
+        ): ItemPlayback {
             val current =
                 serverRepository.current.value
                     ?: throw IllegalStateException("Trying to save track selection, but there is no current user")
-            current.let {
+            return current.let {
                 val source =
                     itemPlayback?.sourceId?.let { sourceId ->
                         item.data.mediaSources?.firstOrNull { it.id?.toUUIDOrNull() == sourceId }
@@ -224,6 +224,7 @@ class ItemPlaybackRepository
                 }
                 toSave
             }
+        }
 
         /**
          * Saves the [ItemPlayback] into the database, returning the same object with the rowId updated if needed

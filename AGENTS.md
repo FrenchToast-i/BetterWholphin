@@ -198,7 +198,9 @@ a setting it never opens.
   `GlassActionButton` use `glassCardMotion`/`glassInteractive`. A glass card's inner content clip
   must match `glassCardShape()` (16dp): a circle portrait or 8dp tile inside a 16dp card leaves
   transparent corners under the focused rim. Reduced motion (`LocalReduceMotion`) turns all of it
-  off.
+  off, and is honoured in every look: the pause indicator, skip-segment pulse, screensaver zoom,
+  voice-search pulse, focused-label marquee, snow and lights all hold still when the device asks
+  for it (stock finite transitions still follow the system animator scale).
 - Navigation motion: `ApplicationContent`'s `NavDisplay` uses `transitionSpec`/`popTransitionSpec`
   to swap the stock 700ms crossfade in glass mode for a 240ms fade + 1/26-width glide on
   `GlassSprings.Glide` + 0.985→1 settle on `GlassSprings.Settle` (the fade-and-scale container
