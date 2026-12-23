@@ -26,6 +26,7 @@ import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.skipStringRes
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.PreviewInteractionSource
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import org.jellyfin.sdk.model.api.MediaSegmentType
@@ -39,17 +40,26 @@ fun SkipSegmentButton(
     interactionSource: MutableInteractionSource? = null,
 ) {
     val expressive = LocalMaterialExpressive.current
-    val infiniteTransition = rememberInfiniteTransition("SkipSegmentButton")
-    val color by infiniteTransition.animateColor(
-        initialValue = if (expressive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
-        targetValue = Color.Transparent,
-        animationSpec =
-            InfiniteRepeatableSpec(
-                animation = tween(durationMillis = 1500, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-        label = "SkipSegmentButton_color",
-    )
+    val restingColor =
+        if (expressive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
+    val reduced = LocalReduceMotion.current
+    val color =
+        if (reduced) {
+            restingColor
+        } else {
+            val infiniteTransition = rememberInfiniteTransition("SkipSegmentButton")
+            val animated by infiniteTransition.animateColor(
+                initialValue = restingColor,
+                targetValue = Color.Transparent,
+                animationSpec =
+                    InfiniteRepeatableSpec(
+                        animation = tween(durationMillis = 1500, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                label = "SkipSegmentButton_color",
+            )
+            animated
+        }
     Button(
         onClick = onClick,
         modifier =

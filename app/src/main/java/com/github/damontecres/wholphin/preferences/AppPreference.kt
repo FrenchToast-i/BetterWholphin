@@ -369,11 +369,13 @@ sealed interface AppPreference<Pref, T> {
                 max = bitrateValues.size - 1L,
                 interval = 1,
                 getter = {
-                    bitrateValues.indexOf(it.playbackPreferences.maxBitrate).toLong()
+                    // A stored value that is not in the list (older build or edited store) must
+                    // not put the slider at -1.
+                    bitrateValues.indexOf(it.playbackPreferences.maxBitrate).coerceAtLeast(0).toLong()
                 },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences {
-                        maxBitrate = bitrateValues[value.toInt()]
+                        maxBitrate = bitrateValues.getOrNull(value.toInt()) ?: DEFAULT_BITRATE
                     }
                 },
                 summarizer = { value ->
@@ -1074,7 +1076,7 @@ sealed interface AppPreference<Pref, T> {
                 },
                 displayValues = R.array.backdrop_style_options,
                 indexToValue = { BackdropStyle.forNumber(it) },
-                valueToIndex = { it.number },
+                valueToIndex = { if (it != BackdropStyle.UNRECOGNIZED) it.number else 0 },
             )
 
         val ManageMedia =

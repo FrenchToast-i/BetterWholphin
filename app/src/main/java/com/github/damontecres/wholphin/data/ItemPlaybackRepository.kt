@@ -160,7 +160,10 @@ class ItemPlaybackRepository
             trackIndex: Int,
             type: MediaStreamType,
         ): ItemPlayback =
-            serverRepository.current.value!!.let { current ->
+            val current =
+                serverRepository.current.value
+                    ?: throw IllegalStateException("Trying to save track selection, but there is no current user")
+            current.let {
                 val source =
                     itemPlayback?.sourceId?.let { sourceId ->
                         item.data.mediaSources?.firstOrNull { it.id?.toUUIDOrNull() == sourceId }

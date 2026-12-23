@@ -68,14 +68,16 @@ class AppUpgradeHandler
         private val seriesTrackChoiceDao: SeriesTrackChoiceDao,
     ) {
         val pkgInfo: PackageInfo get() = context.packageManager.getPackageInfo(context.packageName, 0)
-        val currentVersion: Version get() = Version.fromString(pkgInfo.versionName!!)
+        val currentVersion: Version
+            get() =
+                Version.tryFromString(pkgInfo.versionName) ?: Version(0, 0, 0)
 
         fun needUpgrade(): Boolean {
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
             val previousVersion = prefs.getString(VERSION_NAME_CURRENT_KEY, null)
             val previousVersionCode = prefs.getLong(VERSION_CODE_CURRENT_KEY, -1)
 
-            val newVersion = pkgInfo.versionName!!
+            val newVersion = pkgInfo.versionName ?: "0.0.0"
             val newVersionCode =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     pkgInfo.longVersionCode
@@ -94,7 +96,7 @@ class AppUpgradeHandler
             val previousVersion = prefs.getString(VERSION_NAME_CURRENT_KEY, null)
             val previousVersionCode = prefs.getLong(VERSION_CODE_CURRENT_KEY, -1)
 
-            val newVersion = pkgInfo.versionName!!
+            val newVersion = pkgInfo.versionName ?: "0.0.0"
             val newVersionCode =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     pkgInfo.longVersionCode
@@ -111,8 +113,10 @@ class AppUpgradeHandler
             try {
                 copySubfont(true)
                 upgradeApp(
-                    Version.fromString(previousVersion ?: "0.0.0"),
-                    Version.fromString(newVersion),
+                    // A missing or unreadable stored version is treated as the oldest one, so
+                    // the migrations run instead of throwing.
+                    Version.tryFromString(previousVersion) ?: Version(0, 0, 0),
+                    Version.tryFromString(newVersion) ?: Version(0, 0, 0),
                     appPreferences,
                 )
             } catch (ex: Exception) {

@@ -224,6 +224,9 @@ fun Modifier.enableMarquee(focused: Boolean): Modifier {
     // caption was hard-clipped mid-letter ("Ant-Man Collectic", "The Avengers Col") instead of
     // ending in one. Applying it only while scrolling keeps the mark.
     if (!focused) return this
+    // Reduced motion keeps the label still in every look, including the classic/expressive
+    // stock marquee below.
+    if (LocalReduceMotion.current) return this
     val clock = if (LocalLiquidGlass.current) LocalBackdropClock.current else null
     if (clock != null) {
         // Liquid Glass: a scrolling title sits in the page layer the top bar samples, so a
@@ -232,7 +235,7 @@ fun Modifier.enableMarquee(focused: Boolean): Modifier {
         // scroll with the rest of the moving backdrop while the viewer is pressing keys;
         // reduced motion keeps the label still. Classic and Expressive keep the stock marquee even
         // when the shared clock is provided for the app-wide Christmas dressing.
-        return if (LocalReduceMotion.current) this else Modifier.glassMarquee(clock)
+        return Modifier.glassMarquee(clock)
     }
     return this.basicMarquee(
         initialDelayMillis = 250,

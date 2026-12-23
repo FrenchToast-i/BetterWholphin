@@ -22,9 +22,11 @@ import com.github.damontecres.wholphin.ui.util.ResProviderStringProvider
 import com.github.damontecres.wholphin.ui.util.ResStringProvider
 import com.github.damontecres.wholphin.ui.util.StringProvider
 import com.github.damontecres.wholphin.ui.util.StringStringProvider
+import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -115,10 +117,12 @@ class HomeSettingsService
             userId: UUID,
             settings: HomePageSettings,
         ) {
-            val dir = File(context.filesDir, CUSTOM_PREF_ID)
-            dir.mkdirs()
-            File(dir, filename(userId)).outputStream().use {
-                jsonParser.encodeToStream(settings, it)
+            withContext(WholphinDispatchers.IO) {
+                val dir = File(context.filesDir, CUSTOM_PREF_ID)
+                dir.mkdirs()
+                File(dir, filename(userId)).outputStream().use {
+                    jsonParser.encodeToStream(settings, it)
+                }
             }
         }
 
@@ -132,7 +136,10 @@ class HomeSettingsService
             val dir = File(context.filesDir, CUSTOM_PREF_ID)
             val file = File(dir, filename(userId))
             return if (file.exists()) {
-                val fileContents = file.readText()
+                val fileContents =
+                    withContext(WholphinDispatchers.IO) {
+                        file.readText()
+                    }
                 val jsonElement = jsonParser.parseToJsonElement(fileContents)
                 val decoded = decode(jsonElement)
                 if (decoded.version < SUPPORTED_HOME_PAGE_SETTINGS_VERSION) {
