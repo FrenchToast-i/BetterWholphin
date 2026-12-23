@@ -432,13 +432,62 @@ fun GlassTopBar(
         val watchFace = compact && meridiem.isNotEmpty()
 
         val selectedItemIndex = barItems.indexOfFirst { it.selected }
+        // Widths of the compact pills, used to pick a clean left edge for the scrolling capsule.
+        // The selected label uses the heavier face, so measure each item with the style it draws.
+        fun compactItemWidth(index: Int): Dp {
+            val item = barItems[index]
+            val style =
+                if (item.selected) GlassType.tabSelected.copy(fontSize = 14.sp) else compactTab
+            return measure(item.label, style) + 20.dp
+        }
+
+        fun widthFrom(start: Int): Dp {
+            var total = 0.dp
+            for (i in start until barItems.size) {
+                if (i > start) total += 4.dp
+                total += compactItemWidth(i)
+            }
+            return total
+        }
+
+        // Width available inside the scrolling capsule for its pills.
+        val scrollViewport =
+            (
+                available -
+                    discWidth -
+                    (if (showClock) pillHeight else 0.dp) * clockCount -
+                    barGap * (slots - 1).coerceAtLeast(0) -
+                    10.dp
+            ).coerceAtLeast(1.dp)
+        // When the tail from the tab before the current one fits with room to spare, the lazy row
+        // clamps at the end and leaves the previous label sliced at the left edge (the "er" of
+        // Discover on the Live TV page). Move the start further left while the whole tail still
+        // fits, and add a trailing spacer equal to the spare room so the chosen tab sits flush at
+        // the start with no half label beside it. When the tail overflows to the right, keep one
+        // neighbour before the current tab and let the edge fade cover the clipped label.
+        val scrollTarget =
+            if (selectedItemIndex >= 0) {
+                var target = (selectedItemIndex - 1).coerceAtLeast(0)
+                if (widthFrom(target) <= scrollViewport) {
+                    while (target > 0 && widthFrom(target - 1) <= scrollViewport) {
+                        target--
+                    }
+                }
+                target
+            } else {
+                0
+            }
+        val trailingSpace =
+            if (scrolling && selectedItemIndex >= 0 && widthFrom(scrollTarget) < scrollViewport) {
+                scrollViewport - widthFrom(scrollTarget)
+            } else {
+                0.dp
+            }
         // A tab bar that scrolls has to keep the current tab on screen, otherwise the bar drifts
-        // away from the page it is describing. The row fades its own edges while it scrolls (see
-        // the LazyRow below), so aligning the tab before the current one gives the viewer one
-        // neighbour of context without a hard-sliced label.
-        LaunchedEffect(selectedItemIndex, barItems.size, scrolling) {
+        // away from the page it is describing.
+        LaunchedEffect(selectedItemIndex, barItems.size, scrolling, scrollTarget, trailingSpace) {
             if (scrolling && selectedItemIndex >= 0) {
-                listState.animateScrollToItem((selectedItemIndex - 1).coerceAtLeast(0))
+                listState.animateScrollToItem(scrollTarget)
             }
         }
 
@@ -519,7 +568,7 @@ fun GlassTopBar(
                                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                     .drawWithContent {
                                         drawContent()
-                                        val fade = 14.dp.toPx().coerceAtMost(size.width / 3f)
+                                        val fade = 24.dp.toPx().coerceAtMost(size.width / 3f)
                                         drawRect(
                                             brush =
                                                 Brush.horizontalGradient(
@@ -547,6 +596,11 @@ fun GlassTopBar(
                                         .focusRequester(pillFocusRequesters.getOrElse(index) { pillFocusRequesters.first() })
                                         .barArrows(BarStop.Pill(index)),
                             )
+                        }
+                        if (trailingSpace > 0.dp) {
+                            item(key = "trailing-space") {
+                                Spacer(Modifier.width(trailingSpace))
+                            }
                         }
                     }
                 }

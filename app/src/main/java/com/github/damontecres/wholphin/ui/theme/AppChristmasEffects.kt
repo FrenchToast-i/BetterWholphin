@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.preferences.ChristmasSnowLevel
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 
 /**
  * How dense one snow level draws the app-wide field.
@@ -64,6 +65,10 @@ internal fun AppChristmasEffects(
     modifier: Modifier = Modifier,
 ) {
     val visual = remember(snow) { snowVisual(snow) }
+    // Glass has a floating top bar 20dp below the top edge (the Live TV mini bar starts just
+    // below it). The full 30dp string reached down over the bar labels, so Glass hangs a
+    // shorter string inside that top margin; the bulbs still twinkle over every page.
+    val glass = LocalLiquidGlass.current
     Box(modifier = modifier) {
         Snowfall(
             modifier = Modifier.fillMaxSize(),
@@ -79,7 +84,7 @@ internal fun AppChristmasEffects(
                         .align(Alignment.TopCenter)
                         .fillMaxWidth(),
                 bulbCount = 26,
-                height = 30.dp,
+                height = if (glass) 12.dp else 30.dp,
             )
         }
     }

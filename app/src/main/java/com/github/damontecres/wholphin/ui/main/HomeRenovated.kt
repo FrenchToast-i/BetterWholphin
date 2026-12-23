@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,6 +93,7 @@ import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.util.ProgramTime
 import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.ImageType
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -150,9 +152,14 @@ internal fun RenovatedHomeContent(
 ) {
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
+    // Home is full-bleed so the hero carousel's artwork and scrims reach the television edges.
+    // The shelves below keep the same page inset the hero copy and the top bar use.
+    val shelfInset = if (glass) Modifier.padding(horizontal = GlassTokens.screenInset) else Modifier
     val now = rememberTickingNow()
     val feed = remember(homeRows, rowConfigs, now) { buildHomeFeed(homeRows, rowConfigs, now) }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val reduceMotion = LocalReduceMotion.current
     val leadFocus = remember { FocusRequester() }
     var initialFocusTaken by remember { mutableStateOf(false) }
     // Kept here, not inside the carousel item: scrolling the hero out of the LazyColumn and back
@@ -259,11 +266,29 @@ internal fun RenovatedHomeContent(
                         onPlay = onPlayItem,
                         onDetails = onOpenItem,
                         onUpdateBackdrop = onUpdateBackdrop,
+                        onHeroFocusChange = { focused ->
+                            // Returning to the hero from the shelves used to leave the list
+                            // part-scrolled, tucking the greeting, kicker and logo of the focused
+                            // hero control under the floating top bar. Anchor the carousel again
+                            // so the full hero copy is in view.
+                            if (
+                                focused &&
+                                (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0)
+                            ) {
+                                scope.launch {
+                                    if (reduceMotion) {
+                                        listState.scrollToItem(0)
+                                    } else {
+                                        listState.animateScrollToItem(0)
+                                    }
+                                }
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth().fillParentMaxHeight(),
                     )
                 } else {
                     val topInset = if (glass) GlassTokens.contentTop else 8.dp
-                    Box(Modifier.fillMaxWidth().padding(top = topInset)) {
+                    Box(Modifier.fillMaxWidth().padding(top = topInset).then(shelfInset)) {
                         when {
                             homeRows.any { it is HomeRowLoadingState.Pending || it is HomeRowLoadingState.Loading } -> HomeLeadSkeleton()
                             else -> HomeEmptyState()
@@ -280,7 +305,7 @@ internal fun RenovatedHomeContent(
                         onFocusPosition = onFocusPosition,
                         onClick = onClickItem,
                         onUpdateBackdrop = onUpdateBackdrop,
-                        modifier = homeItemMotion(),
+                        modifier = homeItemMotion().then(shelfInset),
                     )
                 }
             }
@@ -294,7 +319,7 @@ internal fun RenovatedHomeContent(
                         onClickItem = onOpenItem,
                         onPlayItem = onPlayItem,
                         onFocusItem = { item -> item?.let(onUpdateBackdrop) },
-                        modifier = Modifier.fillMaxWidth().then(homeItemMotion()),
+                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion()),
                     )
                 }
             }
@@ -308,7 +333,7 @@ internal fun RenovatedHomeContent(
                         onLongClick = onLongClickItem,
                         onPlay = onPlayItem,
                         onUpdateBackdrop = onUpdateBackdrop,
-                        modifier = homeItemMotion(),
+                        modifier = homeItemMotion().then(shelfInset),
                     )
                 }
             }
@@ -322,14 +347,14 @@ internal fun RenovatedHomeContent(
                         onLongClick = onLongClickItem,
                         onPlay = onPlayItem,
                         onUpdateBackdrop = onUpdateBackdrop,
-                        modifier = homeItemMotion(),
+                        modifier = homeItemMotion().then(shelfInset),
                     )
                 }
             }
 
             if (myListShelf != null) {
                 item(key = "my_list") {
-                    Box(modifier = Modifier.fillMaxWidth().then(homeItemMotion())) { myListShelf() }
+                    Box(modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion())) { myListShelf() }
                 }
             }
 
@@ -345,7 +370,7 @@ internal fun RenovatedHomeContent(
                         onClickItem = onOpenItem,
                         onPlayItem = onPlayItem,
                         onFocusItem = { item -> item?.let(onUpdateBackdrop) },
-                        modifier = Modifier.fillMaxWidth().then(homeItemMotion()),
+                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion()),
                     )
                 }
             }
@@ -357,7 +382,7 @@ internal fun RenovatedHomeContent(
                         onFindInLibrary = onFindTmdbInLibrary,
                         onFocusItem = onTmdbHomeFocus,
                         onFocusSeed = { item -> item?.let(onUpdateBackdrop) },
-                        modifier = Modifier.fillMaxWidth().then(homeItemMotion()),
+                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion()),
                     )
                 }
             }
@@ -368,7 +393,7 @@ internal fun RenovatedHomeContent(
                         state = seerrRequestsState,
                         onFindInLibrary = onFindTmdbInLibrary,
                         onFocusItem = onSeerrFocus,
-                        modifier = Modifier.fillMaxWidth().then(homeItemMotion()),
+                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion()),
                     )
                 }
             }
@@ -378,7 +403,7 @@ internal fun RenovatedHomeContent(
                     HomeSectionHeader(
                         title = stringResource(R.string.your_library),
                         subtitle = null,
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.padding(top = 4.dp).then(shelfInset),
                     )
                 }
                 items(
@@ -394,7 +419,7 @@ internal fun RenovatedHomeContent(
                         onFocusPosition = onFocusPosition,
                         onUpdateBackdrop = onUpdateBackdrop,
                         onClickViewMore = onClickViewMore,
-                        modifier = homeItemMotion(),
+                        modifier = homeItemMotion().then(shelfInset),
                     )
                 }
             }
@@ -405,7 +430,7 @@ internal fun RenovatedHomeContent(
                         state = tmdbTopTenState,
                         onFindInLibrary = onFindTmdbInLibrary,
                         onFocusItem = onTmdbTopTenFocus,
-                        modifier = Modifier.fillMaxWidth().then(homeItemMotion()),
+                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion()),
                     )
                 }
             }

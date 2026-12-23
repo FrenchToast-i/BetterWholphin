@@ -1026,8 +1026,12 @@ private fun GlassTopBarScaffold(
     // Kids paints its own sky all the way to the top edge, so the page starts under the bar
     // rather than inside the padded content box every other page uses.
     val kidsPage = destination is Destination.Kids || destination is Destination.PbsShowPage
-    val fullBleed = liveTvGuide || kidsPage
-    val compactTop = 56.dp
+    val fullBleed = liveTvGuide || kidsPage || destination is Destination.Home
+    val glass = LocalLiquidGlass.current
+    // Glass hangs the Christmas light string in the top 20dp, so the mini bar starts below it
+    // instead of under the bulbs (which hid part of its label). Classic keeps its tight top.
+    val miniBarTop = if (glass) 20.dp else 8.dp
+    val compactTop = miniBarTop + 38.dp + 6.dp + 2.dp
     // Where a repeated press on the current page's pill sends focus. Entry into a page is left to
     // the page itself (Home resumes its last row, a library its grid), so this is only the
     // explicit "put me back in this page" request.
@@ -1141,7 +1145,7 @@ private fun GlassTopBarScaffold(
                         .align(Alignment.TopCenter)
                         .padding(
                             horizontal = GlassTokens.screenInset,
-                            vertical = if (liveTvGuide) 8.dp else GlassTokens.barTopInset,
+                            vertical = if (liveTvGuide) miniBarTop else GlassTokens.barTopInset,
                         ),
             )
         }
