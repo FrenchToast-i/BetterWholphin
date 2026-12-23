@@ -62,7 +62,11 @@ fun EpisodeDetailsHeader(
                 ep.timeRemainingOrRuntime,
                 // The glass pane is 60% wide, so the line has to end in an ellipsis inside it
                 // rather than clipping the last detail (an episode's "Ends at …") at the edge.
+                // An episode's line carries the episode code, the date, the runtime and the
+                // finish time, so one line still ended at "Ends…"; wrap it onto a second line
+                // instead of losing the finish time.
                 oneLine = LocalLiquidGlass.current || LocalMaterialExpressive.current,
+                maxLines = 2,
             )
 
             VideoStreamDetails(

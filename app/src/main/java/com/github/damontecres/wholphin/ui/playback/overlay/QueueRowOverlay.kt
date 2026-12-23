@@ -46,6 +46,9 @@ fun QueueRowOverlay(
     val focusRequester = remember { FocusRequester() }
     val hiddenFocusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
+    // Keep the row open until the viewer presses Back or picks a title. The controls timer
+    // otherwise closed the row and reset the overlay, so the next Back left the player.
+    LaunchedEffect(Unit) { controllerViewState.pulseControls(Long.MAX_VALUE) }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
@@ -70,7 +73,7 @@ fun QueueRowOverlay(
                     .focusRestorer(focusRequester)
                     .onFocusChanged {
                         if (it.hasFocus) {
-                            controllerViewState.pulseControls()
+                            controllerViewState.pulseControls(Long.MAX_VALUE)
                         }
                     },
         ) {
@@ -80,7 +83,7 @@ fun QueueRowOverlay(
                 val isFocused =
                     interactionSource.collectIsFocusedAsState().value
                 LaunchedEffect(isFocused) {
-                    if (isFocused) controllerViewState.pulseControls()
+                    if (isFocused) controllerViewState.pulseControls(Long.MAX_VALUE)
                 }
                 SeasonCard(
                     item = item.item,

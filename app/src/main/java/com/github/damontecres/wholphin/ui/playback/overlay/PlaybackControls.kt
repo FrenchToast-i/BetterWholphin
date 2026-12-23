@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -185,6 +186,8 @@ fun PlaybackControls(
     sleepTimerRemainingSeconds: Int? = null,
     onSleepTimerClick: () -> Unit = {},
     initialFocusRequester: FocusRequester = remember { FocusRequester() },
+    /** Where Down from the transport lands (the Chapters/Queue chip below the deck). */
+    downFocusRequester: FocusRequester? = null,
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     /**
      * A tuner channel has no timeline to scrub. Drawing the aim bar over it left the viewer with
@@ -267,11 +270,19 @@ fun PlaybackControls(
                         .fillMaxWidth(.95f),
             )
         }
+        val downFocus = downFocusRequester
         Box(
             modifier =
                 Modifier
                     .padding(horizontal = 8.dp)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .then(
+                        if (downFocus != null) {
+                            Modifier.focusProperties { down = downFocus }
+                        } else {
+                            Modifier
+                        },
+                    ),
         ) {
             LeftPlaybackButtons(
                 onControllerInteraction = onControllerInteraction,

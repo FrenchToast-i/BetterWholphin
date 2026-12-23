@@ -56,6 +56,14 @@ fun QuickDetails(
      * minutes because the string inside the same sentence was too long.
      */
     oneLine: Boolean = false,
+    /**
+     * How many lines the [oneLine] form may use before it ellipsizes.
+     *
+     * An episode's line is longer than a movie's (episode code, date, runtime and finish time),
+     * so inside the glass pane's 60% column one line ended at "Ends…". A header that can spare
+     * the height passes 2 and lets the line wrap at its separators instead.
+     */
+    maxLines: Int = 1,
 ) {
     val enabled = LocalInterfaceCustomization.current.enabledDisplayToggles
     val inlineContentMap = rememberQuickDetailsContentMap(textStyle)
@@ -65,7 +73,7 @@ fun QuickDetails(
             color = MaterialTheme.colorScheme.onSurface,
             style = textStyle,
             inlineContent = inlineContentMap,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             modifier = modifier,
         )

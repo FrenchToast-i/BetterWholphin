@@ -89,6 +89,9 @@ fun ChapterRowOverlay(
         bringIntoViewRequester.bringIntoView()
         focusRequester.tryRequestFocus()
     }
+    // Keep the row open until the viewer presses Back or picks a chapter. The controls timer
+    // otherwise closed the row and reset the overlay, so the next Back left the player.
+    LaunchedEffect(Unit) { controllerViewState.pulseControls(Long.MAX_VALUE) }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
@@ -111,7 +114,7 @@ fun ChapterRowOverlay(
                     .focusRestorer(focusRequester)
                     .onFocusChanged {
                         if (it.hasFocus) {
-                            controllerViewState.pulseControls()
+                            controllerViewState.pulseControls(Long.MAX_VALUE)
                         }
                     }.focusProperties {
                         up = hiddenFocusRequester
@@ -122,7 +125,7 @@ fun ChapterRowOverlay(
                 val isFocused =
                     interactionSource.collectIsFocusedAsState().value
                 LaunchedEffect(isFocused) {
-                    if (isFocused) controllerViewState.pulseControls()
+                    if (isFocused) controllerViewState.pulseControls(Long.MAX_VALUE)
                 }
                 ChapterCard(
                     chapter = chapter,

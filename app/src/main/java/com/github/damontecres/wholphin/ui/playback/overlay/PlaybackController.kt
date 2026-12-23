@@ -27,6 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -91,6 +94,11 @@ fun PlaybackController(
     onRecord: () -> Unit = {},
     onShowChannelGuide: () -> Unit = {},
 ) {
+    // Down from the transport lands on the Chapters/Queue chip below the deck and Up from the
+    // chip returns to the play/pause key. The overlay's auto-hide puts focus back on the
+    // transport, so this order is what makes the chip reachable with the D-pad.
+    val transportFocusRequester = remember { FocusRequester() }
+    val rowChipFocusRequester = remember { FocusRequester() }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
@@ -122,32 +130,51 @@ fun PlaybackController(
             showRecord = showRecord,
             onRecord = onRecord,
             onShowChannelGuide = onShowChannelGuide,
+            initialFocusRequester = transportFocusRequester,
+            downFocusRequester = rowChipFocusRequester.takeIf { nextState != null },
             modifier = Modifier,
         )
         when (nextState) {
             OverlayViewState.CHAPTERS, OverlayViewState.QUEUE -> {
                 val glass = LocalLiquidGlass.current
+                val chipInteractionSource = remember { MutableInteractionSource() }
+                val chipFocused = chipInteractionSource.collectIsFocusedAsState().value
                 Text(
                     text = stringResource(
                         if (nextState == OverlayViewState.CHAPTERS) R.string.chapters else R.string.queue,
                     ),
                     style = if (glass) GlassType.rowTitle else MaterialTheme.typography.titleLarge,
-                    color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
+                    color =
+                        when {
+                            glass && chipFocused -> Color.Black
+                            glass -> Color.White
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
                     modifier =
                         Modifier
                             .padding(start = 24.dp, top = 4.dp, bottom = 4.dp)
                             .then(
                                 if (glass) {
                                     Modifier
-                                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                        .background(
+                                            if (chipFocused) Color.White else Color.Black.copy(alpha = 0.55f),
+                                            RoundedCornerShape(8.dp),
+                                        ).padding(horizontal = 12.dp, vertical = 4.dp)
                                 } else {
                                     Modifier
                                 },
                             // Open the row on select, not on focus: when Back returns from a row
                             // to the controller, focus restoration lands here, and a focus-triggered
                             // switch sent the viewer straight back into the row.
-                            ).clickable { onChangeState.invoke(nextState) },
+                            ).focusRequester(rowChipFocusRequester)
+                            .focusProperties {
+                                up = transportFocusRequester
+                            }.onFocusChanged {
+                                if (it.isFocused) controllerViewState.pulseControls()
+                            }.clickable(
+                                interactionSource = chipInteractionSource,
+                                indication = null,
+                            ) { onChangeState.invoke(nextState) },
                 )
             }
 
@@ -195,6 +222,8 @@ fun Controller(
     showRecord: Boolean = false,
     onRecord: () -> Unit = {},
     onShowChannelGuide: () -> Unit = {},
+    initialFocusRequester: FocusRequester = remember { FocusRequester() },
+    downFocusRequester: FocusRequester? = null,
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     val glass = LocalLiquidGlass.current
@@ -321,6 +350,8 @@ fun Controller(
             previousEnabled = previousEnabled,
             nextEnabled = nextEnabled,
             seekEnabled = seekEnabled,
+            initialFocusRequester = initialFocusRequester,
+            downFocusRequester = downFocusRequester,
             seekBarInteractionSource = seekBarInteractionSource,
             seekBarIntervals = 16,
             seekBack = seekBack,
