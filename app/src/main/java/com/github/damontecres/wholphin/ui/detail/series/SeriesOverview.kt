@@ -89,13 +89,6 @@ fun SeriesOverview(
 
     val position by viewModel.position.collectAsState(SeriesOverviewPosition(0, 0))
     val currentPosition by rememberUpdatedState(position)
-    LaunchedEffect(Unit) {
-        if (state.seasons.isNotEmpty()) {
-            state.seasons.getOrNull(position.seasonTabIndex)?.let {
-                viewModel.loadEpisodes(it.id, it.indexNumber)
-            }
-        }
-    }
 
     var overviewDialog by remember { mutableStateOf<ItemDetailsDialogInfo?>(null) }
     var showContextMenu by remember { mutableStateOf<ContextMenu?>(null) }

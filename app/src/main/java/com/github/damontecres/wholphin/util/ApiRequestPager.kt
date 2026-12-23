@@ -49,6 +49,12 @@ class ApiRequestPager<T>(
     pageSize: Int = DEFAULT_PAGE_SIZE,
     cacheSize: Long = 8,
     private val useSeriesForPrimary: Boolean = false,
+    /**
+     * Number of items the server puts before the list that this pager should not contain, such as
+     * a show's specials in a season's episode query. Pages start after this prefix and the total
+     * count excludes it.
+     */
+    private val startIndexOffset: Int = 0,
 ) : RequestPager<BaseItem>(scope, pageSize, cacheSize) {
     override suspend fun init(initialPosition: Int): ApiRequestPager<T> = super.init(initialPosition) as ApiRequestPager<T>
 
@@ -59,14 +65,15 @@ class ApiRequestPager<T>(
         val newRequest =
             requestHandler.prepare(
                 request,
-                pageNumber * pageSize,
+                pageNumber * pageSize + startIndexOffset,
                 pageSize,
                 includeTotalCount,
             )
         val result = requestHandler.execute(api, newRequest).content
         val data = mutableListOf<BaseItem>()
         result.items.forEach { data.add(BaseItem(it, useSeriesForPrimary)) }
-        return QueryResult(data, result.totalRecordCount)
+        val total = result.totalRecordCount?.let { (it - startIndexOffset).coerceAtLeast(0) }
+        return QueryResult(data, total)
     }
 
     suspend fun refreshItem(

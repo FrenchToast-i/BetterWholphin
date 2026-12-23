@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +67,7 @@ import com.github.damontecres.wholphin.ui.logTab
 import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
 import com.github.damontecres.wholphin.ui.onFocusEnter
 import com.github.damontecres.wholphin.ui.rememberInt
+import com.github.damontecres.wholphin.ui.requestFocusWhenReady
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
@@ -111,6 +113,9 @@ fun SeriesOverviewContent(
 ) {
     val scope = rememberCoroutineScope()
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    // The episode row scrolls itself into view: the whole header block above it is taller than
+    // the screen, so bringing that block into view left the focused episode cut off at the edge.
+    val episodeRowBringIntoView = remember { BringIntoViewRequester() }
     var selectedTabIndex by rememberSaveable(position.seasonTabIndex) { mutableIntStateOf(position.seasonTabIndex) }
     LaunchedEffect(selectedTabIndex) {
         logTab("series_overview", selectedTabIndex)
@@ -121,6 +126,13 @@ fun SeriesOverviewContent(
         (episodes as? EpisodeList.Success)?.episodes?.getOrNull(position.episodeRowIndex)
     var pageHasFocus by remember { mutableStateOf(false) }
     var cardRowHasFocus by remember { mutableStateOf(false) }
+    // The cast and guest rows below arrive just after the episode row first gets focus, which
+    // makes the page scrollable. Ask again so the focused episode is not left cut off at the edge.
+    LaunchedEffect(peopleInEpisode.isNotEmpty()) {
+        if (cardRowHasFocus && peopleInEpisode.isNotEmpty()) {
+            episodeRowBringIntoView.bringIntoView()
+        }
+    }
     val expressive = LocalMaterialExpressive.current
     val dimming by
         animateFloatAsState(
@@ -269,10 +281,13 @@ fun SeriesOverviewContent(
                     }
 
                     is EpisodeList.Success -> {
+                        // A new season is a new row: its scroll position and focus start at the
+                        // season's focused episode instead of the old season's scroll offset.
+                        key(eps.seasonId) {
                         if (requestFocusAfterSeason) {
                             // Changing seasons, so move focus once the new episodes are loaded
                             LaunchedEffect(Unit) {
-                                firstItemFocusRequester.tryRequestFocus()
+                                firstItemFocusRequester.requestFocusWhenReady()
                                 requestFocusAfterSeason = false
                             }
                         }
@@ -284,12 +299,13 @@ fun SeriesOverviewContent(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             modifier =
                                 Modifier
+                                    .bringIntoViewRequester(episodeRowBringIntoView)
                                     .focusRestorer(episodeRowFocusRequester)
 //                                    .focusRequester(episodeRowFocusRequester)
                                     .onFocusChanged {
                                         if (it.hasFocus && !cardRowHasFocus) {
                                             scope.launch {
-                                                bringIntoViewRequester.bringIntoView()
+                                                episodeRowBringIntoView.bringIntoView()
                                             }
                                         }
                                         cardRowHasFocus = it.hasFocus
@@ -367,6 +383,7 @@ fun SeriesOverviewContent(
                                     useSeriesForPrimary = false,
                                 )
                             }
+                        }
                         }
                     }
 //                    }

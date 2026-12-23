@@ -100,8 +100,16 @@ class MovieViewModel
             return item
         }
 
-        fun init(): Job =
-            viewModelScope.launchDefault {
+        private var initJob: Job? = null
+
+        /**
+         * Load the movie, or refresh it on resume. A second call while a load is still running is
+         * ignored: the screen resumed as it was composed used to start a duplicate request.
+         */
+        fun init(): Job {
+            initJob?.takeIf { it.isActive }?.let { return it }
+            return viewModelScope
+                .launchDefault {
                 val movie =
                     try {
                         getMovie()
@@ -176,7 +184,8 @@ class MovieViewModel
 
                     _state.update { it.copy(similar = similar) }
                 }
-            }
+            }.also { initJob = it }
+        }
 
         fun setWatched(
             itemId: UUID,

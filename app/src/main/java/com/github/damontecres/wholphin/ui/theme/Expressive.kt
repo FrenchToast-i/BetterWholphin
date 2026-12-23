@@ -410,36 +410,44 @@ fun Modifier.expressiveScale(
 @Composable
 fun Modifier.expressiveAnimateItem(scope: LazyItemScope): Modifier {
     if (LocalReduceMotion.current) return this
-    return when {
-        LocalMaterialExpressive.current ->
-            with(scope) {
-                animateItem(
-                    fadeInSpec = expressiveEffectsSpec(),
-                    placementSpec = expressiveSpatialSpec(),
-                    fadeOutSpec = expressiveEffectsSpec(),
-                )
-            }
-        LocalLiquidGlass.current -> with(scope) { glassAnimateItem() }
-        else -> with(scope) { animateItem() }
-    }
+    // Keep the caller's modifiers: returning only the item animation dropped every width,
+    // weight and focus requester chained before this call.
+    val itemModifier =
+        when {
+            LocalMaterialExpressive.current ->
+                with(scope) {
+                    animateItem(
+                        fadeInSpec = expressiveEffectsSpec(),
+                        placementSpec = expressiveSpatialSpec(),
+                        fadeOutSpec = expressiveEffectsSpec(),
+                    )
+                }
+            LocalLiquidGlass.current -> with(scope) { glassAnimateItem() }
+            else -> with(scope) { animateItem() }
+        }
+    return this.then(itemModifier)
 }
 
 /** Grid cells: the same placement motion as [expressiveAnimateItem] for rows. */
 @Composable
 fun Modifier.expressiveAnimateItem(scope: LazyGridItemScope): Modifier {
     if (LocalReduceMotion.current) return this
-    return when {
-        LocalMaterialExpressive.current ->
-            with(scope) {
-                animateItem(
-                    fadeInSpec = expressiveEffectsSpec(),
-                    placementSpec = expressiveSpatialSpec(),
-                    fadeOutSpec = expressiveEffectsSpec(),
-                )
-            }
-        LocalLiquidGlass.current -> with(scope) { glassAnimateItem() }
-        else -> with(scope) { animateItem() }
-    }
+    // Keep the caller's modifiers: returning only the item animation dropped every width,
+    // weight and focus requester chained before this call.
+    val itemModifier =
+        when {
+            LocalMaterialExpressive.current ->
+                with(scope) {
+                    animateItem(
+                        fadeInSpec = expressiveEffectsSpec(),
+                        placementSpec = expressiveSpatialSpec(),
+                        fadeOutSpec = expressiveEffectsSpec(),
+                    )
+                }
+            LocalLiquidGlass.current -> with(scope) { glassAnimateItem() }
+            else -> with(scope) { animateItem() }
+        }
+    return this.then(itemModifier)
 }
 
 /**
