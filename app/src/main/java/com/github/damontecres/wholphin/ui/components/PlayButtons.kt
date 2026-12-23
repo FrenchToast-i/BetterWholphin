@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -335,15 +337,20 @@ fun ExpandablePlayButton(
     val isFocused = interactionSource.collectIsFocusedAsState().value
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
+    // The label only shows while focused, so an unfocused icon button would otherwise have no
+    // accessible name for TalkBack.
+    val titleText = stringResource(title)
     Button(
         onClick = { onClick.invoke(resume) },
         enabled = enabled,
         modifier =
-            modifier.requiredSizeIn(
-                minWidth = MinButtonSize,
-                minHeight = MinButtonSize,
-                maxHeight = if (glass && prominent) 44.dp else MinButtonSize,
-            ),
+            modifier
+                .semantics { contentDescription = titleText }
+                .requiredSizeIn(
+                    minWidth = MinButtonSize,
+                    minHeight = MinButtonSize,
+                    maxHeight = if (glass && prominent) 44.dp else MinButtonSize,
+                ),
         contentPadding = if (glass && prominent) PaddingValues(horizontal = 18.dp) else DefaultButtonPadding,
         contentHeight = if (glass && prominent) 44.dp else MinButtonSize,
         glassProminent = glass && prominent,
@@ -410,15 +417,18 @@ fun ExpandableFaButton(
     val isFocused = interactionSource.collectIsFocusedAsState().value
     val liquidGlass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
+    val titleText = stringResource(title)
     Button(
         onClick = onClick,
         enabled = enabled,
         modifier =
-            modifier.requiredSizeIn(
-                minWidth = size,
-                minHeight = size,
-                maxHeight = if (liquidGlass && prominent) 44.dp else size,
-            ),
+            modifier
+                .semantics { contentDescription = titleText }
+                .requiredSizeIn(
+                    minWidth = size,
+                    minHeight = size,
+                    maxHeight = if (liquidGlass && prominent) 44.dp else size,
+                ),
         contentPadding = if (liquidGlass && prominent) PaddingValues(horizontal = 18.dp) else DefaultButtonPadding,
         contentHeight = if (liquidGlass && prominent) 44.dp else MinButtonSize,
         interactionSource = interactionSource,

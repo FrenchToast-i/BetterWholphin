@@ -1,11 +1,21 @@
 package com.github.damontecres.wholphin.services
 
+import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
+import com.github.damontecres.wholphin.data.JellyfinServerDao
+import com.github.damontecres.wholphin.data.MostRecentServerProvider
+import com.github.damontecres.wholphin.data.PlaybackLanguageChoiceDao
+import com.github.damontecres.wholphin.data.RememberedTabDao
+import com.github.damontecres.wholphin.data.SeerrServerDao
+import com.github.damontecres.wholphin.data.SeriesTrackChoiceDao
 import com.github.damontecres.wholphin.preferences.AppPreference
+import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.AppPreferencesSerializer
 import com.github.damontecres.wholphin.preferences.ChristmasSnowLevel
 import com.github.damontecres.wholphin.preferences.updateInterfacePreferences
 import com.github.damontecres.wholphin.util.Version
+import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +43,18 @@ class AppUpgradeHandlerMigrationTest {
             .assureDeletion()
             .build()
 
+    private fun handler(store: DataStore<AppPreferences>): AppUpgradeHandler =
+        AppUpgradeHandler(
+            context = mockk<Context>(relaxed = true),
+            appPreferences = store,
+            seerrServerDao = mockk<SeerrServerDao>(relaxed = true),
+            serverDao = mockk<JellyfinServerDao>(relaxed = true),
+            rememberedTabDao = mockk<RememberedTabDao>(relaxed = true),
+            mostRecentServerProvider = mockk<MostRecentServerProvider>(relaxed = true),
+            playbackLanguageChoiceDao = mockk<PlaybackLanguageChoiceDao>(relaxed = true),
+            seriesTrackChoiceDao = mockk<SeriesTrackChoiceDao>(relaxed = true),
+        )
+
     @Test
     fun `upgrade from 1_22 turns Christmas lights on and snow to medium`() =
         runBlocking {
@@ -52,7 +74,7 @@ class AppUpgradeHandlerMigrationTest {
                         christmasSnow = ChristmasSnowLevel.CHRISTMAS_SNOW_LOW
                     }
                 }
-                AppUpgradeHandler.upgradeApp(
+                handler(store).upgradeApp(
                     previous = Version.fromString("1.22.0-0-g0000000"),
                     current = Version.fromString("1.23.1"),
                     appPreferences = store,
@@ -86,7 +108,7 @@ class AppUpgradeHandlerMigrationTest {
                         christmasSnow = ChristmasSnowLevel.CHRISTMAS_SNOW_HIGH
                     }
                 }
-                AppUpgradeHandler.upgradeApp(
+                handler(store).upgradeApp(
                     previous = Version.fromString("1.23.0-0-g0000000"),
                     current = Version.fromString("1.23.1"),
                     appPreferences = store,
