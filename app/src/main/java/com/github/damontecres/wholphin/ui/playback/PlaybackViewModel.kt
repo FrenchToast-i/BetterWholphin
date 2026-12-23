@@ -831,12 +831,20 @@ class PlaybackViewModel
             // A resumed stream keeps the player it already has: rebuilding it would cost the
             // whole setup again in the middle of a failed hand-over.
             createPlayer(false, false)
+            // The session can be torn down while the library read above is in flight; there is
+            // then no player to hand the stream to, and pretending otherwise used to crash.
+            val backend = currentPlayer.value?.backend
+            if (backend == null) {
+                Timber.w("Stream started without a player, ignoring")
+                return
+            }
             val mediaItem =
                 MediaItem
                     .Builder()
                     .setMediaId(item.id.toString())
                     .setMediaMetadata(item.toMediaMetadata(null))
                     .setUri(source.url.toUri())
+                    .liveEdge()
                     .apply {
                         // The server's playlists are HLS; a direct file is sniffed from its URL.
                         if (source.url.contains(".m3u8", ignoreCase = true)) {
@@ -854,7 +862,7 @@ class PlaybackViewModel
                         CurrentPlayback(
                             item = item,
                             tracks = listOf(),
-                            backend = currentPlayer.value!!.backend,
+                            backend = backend,
                             playMethod = PlayMethod.DIRECT_PLAY,
                             playSessionId = null,
                             liveStreamId = null,
@@ -1140,6 +1148,7 @@ class PlaybackViewModel
                     .setMediaId(item.id.toString())
                     .setMediaMetadata(item.toMediaMetadata(null))
                     .setUri(next.toUri())
+                    .liveEdge()
                     .apply {
                         if (next.contains(".m3u8", ignoreCase = true)) {
                             setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -1397,6 +1406,12 @@ class PlaybackViewModel
         ): Unit =
             withContext(WholphinDispatchers.IO) {
                 val itemId = item.id
+                // A stream change crosses network calls. If the session was released while one
+                // was in flight there is no player left to receive the answer: stop quietly
+                // instead of failing on a null player far below.
+                val backend =
+                    currentPlayer.value?.backend
+                        ?: return@withContext
 
                 trackChangeListener?.let { onMain { player.removeListener(it) } }
                 trackChangeListener = null
@@ -1476,7 +1491,7 @@ class PlaybackViewModel
                                 PlaybackInfoDto(
                                     startTimeTicks = null,
                                     deviceProfile =
-                                        if (currentPlayer.value!!.backend == PlayerBackend.EXO_PLAYER) {
+                                        if (backend == PlayerBackend.EXO_PLAYER) {
                                             deviceProfileService.getOrCreateDeviceProfile(
                                                 preferences.appPreferences,
                                                 serverRepository.currentServer?.serverVersion,
@@ -1637,7 +1652,7 @@ class PlaybackViewModel
                         CurrentPlayback(
                             item = item,
                             tracks = listOf(),
-                            backend = currentPlayer.value!!.backend,
+                            backend = backend,
                             playMethod = transcodeType,
                             playSessionId = response.playSessionId,
                             liveStreamId = source.liveStreamId,
@@ -1775,6 +1790,8 @@ class PlaybackViewModel
                 }.getOrNull() ?: return false
             if (response.errorCode != null) return false
             val source = response.mediaSources.firstOrNull() ?: return false
+            // The session may have been released while the playback request was in flight.
+            val backend = currentPlayer.value?.backend ?: return false
             val providerUrl =
                 PlaybackSourcePolicy.resolveProviderUrl(
                     PlaybackSourcePolicy.directLiveUrl(source),
@@ -1804,6 +1821,7 @@ class PlaybackViewModel
                             ),
                         ),
                     ).setUri(providerUrl.toUri())
+                    .liveEdge()
                     .apply {
                         when {
                             providerUrl.contains(".m3u8", ignoreCase = true) ->
@@ -1823,7 +1841,7 @@ class PlaybackViewModel
                 CurrentPlayback(
                     item = item,
                     tracks = listOf(),
-                    backend = currentPlayer.value!!.backend,
+                    backend = backend,
                     playMethod = PlayMethod.DIRECT_PLAY,
                     playSessionId = response.playSessionId,
                     liveStreamId = source.liveStreamId,
@@ -2101,6 +2119,7 @@ class PlaybackViewModel
                             ),
                         ),
                     ).setUri(url.toUri())
+                    .liveEdge()
                     .apply {
                         when (currentPlayback.mediaSourceInfo.container) {
                             Codec.Container.HLS -> setMimeType(MimeTypes.APPLICATION_M3U8)

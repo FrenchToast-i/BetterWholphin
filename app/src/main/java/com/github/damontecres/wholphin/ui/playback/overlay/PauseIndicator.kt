@@ -44,7 +44,9 @@ fun PauseIndicator(
 ) {
     val state = rememberPauseState(player)
     val expressive = LocalMaterialExpressive.current
-    val reduced = LocalReduceMotion.current && expressive
+    // Reduced motion drops the scale in every look, not only in Expressive: the pause glyph
+    // still fades in, but it does not grow.
+    val reduced = LocalReduceMotion.current
     val fadeSpec = expressiveEffectsSpec<Float>()
     val scaleSpec = expressiveSpatialSpec<Float>()
     var visible by remember { mutableStateOf(false) }
@@ -55,6 +57,7 @@ fun PauseIndicator(
         visible = visible,
         enter =
             when {
+                reduced -> fadeIn(animationSpec = tween(120))
                 !expressive ->
                     scaleIn(
                         animationSpec =
@@ -62,13 +65,12 @@ fun PauseIndicator(
                                 durationMillis = duration.inWholeMilliseconds.toInt(),
                             ),
                     )
-                reduced -> fadeIn(animationSpec = fadeSpec)
                 else -> scaleIn(initialScale = 0.65f, animationSpec = scaleSpec) + fadeIn(animationSpec = fadeSpec)
             },
         exit =
             when {
+                reduced -> fadeOut(animationSpec = tween(120))
                 !expressive -> fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
-                reduced -> fadeOut(animationSpec = fadeSpec)
                 else -> scaleOut(targetScale = 0.8f, animationSpec = scaleSpec) + fadeOut(animationSpec = fadeSpec)
             },
         modifier = modifier,

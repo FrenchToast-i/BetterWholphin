@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -17,6 +18,7 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.PlayerFactory
 import com.github.damontecres.wholphin.ui.multiview.SplitGameStreamPolicy
+import com.github.damontecres.wholphin.ui.playback.liveEdge
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import com.github.damontecres.wholphin.util.profile.Codec
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,6 +44,9 @@ import javax.inject.Inject
 
 /** Wait for D-pad focus to rest before opening a stream while the viewer moves through the grid. */
 private const val SWITCH_DEBOUNCE_MS = 450L
+
+/** How many times a live preview may jump back to the live edge before it gives up to the still. */
+private const val MAX_LIVE_EDGE_RECOVERIES = 3
 
 /**
  * The muted live stream shown in the guide masthead.
@@ -88,12 +93,15 @@ class LiveTvPreviewViewModel
             var playSessionId: String? = null
             var liveStreamId: String? = null
             var candidate: StreamCandidate? = null
+            var liveEdgeRecoveries: Int = 0
+            var wasReady: Boolean = false
             var closed: Boolean = false
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (!isCurrent(this)) return
                 when (playbackState) {
                     Player.STATE_READY -> {
+                        wasReady = true
                         _state.update { current ->
                             if (current.channelId == channelId) {
                                 current.copy(status = Status.PLAYING)
@@ -109,6 +117,41 @@ class LiveTvPreviewViewModel
 
             override fun onPlayerError(error: PlaybackException) {
                 if (!isCurrent(this)) return
+                // A muted preview is the first thing to lose ground when the television is busy:
+                // the playlist moves on and the player is left behind the live window, or asks
+                // for a segment that has already slid out of the short provider window. Once the
+                // channel has shown a picture that is a stale position, not a dead stream, so
+                // jump back to the live edge and play on; only a stream that never starts, or
+                // keeps failing, gives way to the still.
+                val recoverable =
+                    error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW ||
+                        (
+                            wasReady &&
+                                error.errorCode in
+                                setOf(
+                                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                                    PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                                )
+                        )
+                if (recoverable && liveEdgeRecoveries < MAX_LIVE_EDGE_RECOVERIES) {
+                    liveEdgeRecoveries++
+                    Timber.w(
+                        "Live TV preview fell behind the live window, rejoining (%s/%s)",
+                        liveEdgeRecoveries,
+                        MAX_LIVE_EDGE_RECOVERIES,
+                    )
+                    runCatching {
+                        player?.seekToDefaultPosition()
+                        player?.prepare()
+                        player?.play()
+                    }.onFailure {
+                        Timber.w("Could not rejoin live TV preview: %s", it.javaClass.simpleName)
+                        fail(this)
+                    }
+                    return
+                }
                 Timber.w("Live TV preview failed: %s", error.errorCodeName)
                 fail(this)
             }
@@ -245,6 +288,13 @@ class LiveTvPreviewViewModel
                                 maxBitrate = 1_500_000,
                             ).also {
                                 it.volume = 0f
+                                // The preview is a silent picture: do not fetch a subtitle
+                                // playlist or draw captions over a thumbnail-sized box.
+                                it.trackSelectionParameters =
+                                    it.trackSelectionParameters
+                                        .buildUpon()
+                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                        .build()
                                 it.addListener(session)
                             }
                     session.player = created
@@ -268,6 +318,7 @@ class LiveTvPreviewViewModel
                     .Builder()
                     .setMediaId(session.channelId.toString())
                     .setUri(Uri.parse(candidate.url))
+                    .liveEdge()
             if (candidate.isHls) {
                 builder.setMimeType(MimeTypes.APPLICATION_M3U8)
             }

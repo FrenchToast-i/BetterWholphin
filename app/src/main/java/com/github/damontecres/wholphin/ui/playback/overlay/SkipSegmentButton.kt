@@ -27,6 +27,7 @@ import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.skipStringRes
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.PreviewInteractionSource
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import org.jellyfin.sdk.model.api.MediaSegmentType
 
@@ -39,9 +40,11 @@ fun SkipSegmentButton(
     interactionSource: MutableInteractionSource? = null,
 ) {
     val expressive = LocalMaterialExpressive.current
+    val reduced = LocalReduceMotion.current
+    val accent = if (expressive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
     val infiniteTransition = rememberInfiniteTransition("SkipSegmentButton")
-    val color by infiniteTransition.animateColor(
-        initialValue = if (expressive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
+    val pulse by infiniteTransition.animateColor(
+        initialValue = accent,
         targetValue = Color.Transparent,
         animationSpec =
             InfiniteRepeatableSpec(
@@ -50,6 +53,8 @@ fun SkipSegmentButton(
             ),
         label = "SkipSegmentButton_color",
     )
+    // Under reduced motion the skip prompt keeps a steady ring instead of pulsing.
+    val color = if (reduced) accent.copy(alpha = 0.85f) else pulse
     Button(
         onClick = onClick,
         modifier =
