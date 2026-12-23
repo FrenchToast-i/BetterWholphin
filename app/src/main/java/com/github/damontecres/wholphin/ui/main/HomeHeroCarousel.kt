@@ -104,6 +104,7 @@ internal fun HomeHeroCarousel(
     onPlay: (BaseItem) -> Unit,
     onDetails: (BaseItem) -> Unit,
     onUpdateBackdrop: (BaseItem) -> Unit,
+    onHeroFocusChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (slides.isEmpty()) return
@@ -159,7 +160,10 @@ internal fun HomeHeroCarousel(
             modifier
                 .background(Color.Black)
                 .onFocusChanged { state ->
-                    heroFocused = state.hasFocus
+                    if (state.hasFocus != heroFocused) {
+                        heroFocused = state.hasFocus
+                        onHeroFocusChange(state.hasFocus)
+                    }
                     if (state.hasFocus) {
                         interactionTick++
                         onUpdateBackdrop(active.item)
