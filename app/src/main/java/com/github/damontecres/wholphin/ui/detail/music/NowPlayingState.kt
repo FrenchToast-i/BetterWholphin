@@ -10,6 +10,7 @@ internal data class NowPlayingState(
     val musicServiceState: MusicServiceState,
     val currentMediaItem: AudioItem? = null,
     val lyrics: LyricSheet? = null,
+    val lyricOutcome: LyricOutcome = LyricOutcome.Loading,
     val currentLyricIndex: Int? = null,
     val visualizerPermissions: Boolean = false,
     val backdropResult: BackdropResult = BackdropResult.NONE,

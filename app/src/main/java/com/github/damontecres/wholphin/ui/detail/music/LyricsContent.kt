@@ -37,6 +37,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import kotlin.math.abs
 
 /**
@@ -85,6 +86,7 @@ internal fun LyricsContent(
     val lineHeight = 62.dp
     val anchor = remember(lines, current) { lyricAnchor(lines, current, lineHeight) }
     val expressive = LocalMaterialExpressive.current
+    val reduceMotion = LocalReduceMotion.current
 
     BoxWithConstraints(
         modifier =
@@ -116,11 +118,16 @@ internal fun LyricsContent(
                 tween(durationMillis = if (current == null) 300 else 520)
             }
 
-        LaunchedEffect(anchor) {
-            origin.animateTo(
-                targetValue = anchor,
-                animationSpec = scrollSpec,
-            )
+        LaunchedEffect(anchor, reduceMotion) {
+            if (reduceMotion) {
+                // Reduced motion snaps to the current line instead of gliding the sheet.
+                origin.snapTo(anchor)
+            } else {
+                origin.animateTo(
+                    targetValue = anchor,
+                    animationSpec = scrollSpec,
+                )
+            }
         }
 
         Column(
@@ -223,6 +230,7 @@ private fun LyricRow(
     waiting: Float,
 ) {
     val expressive = LocalMaterialExpressive.current
+    val reduceMotion = LocalReduceMotion.current
     val distance = if (current == null) Int.MAX_VALUE else abs(index - current)
     val isCurrent = current == index
     val ahead = current != null && index == current + 1
@@ -239,7 +247,7 @@ private fun LyricRow(
         animateFloatAsState(
             targetValue = size,
             animationSpec =
-                if (expressive) {
+                if (expressive && !reduceMotion) {
                     expressiveSpatialSpec()
                 } else {
                     androidx.compose.animation.core.snap()

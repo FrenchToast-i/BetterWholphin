@@ -1358,6 +1358,11 @@
     <string name="christmas_up_next">Up next · Christmas</string>
     <string name="music_lyrics_off">Turn lyrics on in the music options and they will follow the song here.</string>
     <string name="music_lyrics_off_kicker">Lyrics are off</string>
+    <string name="music_lyrics_permission_kicker">Lyrics need permission</string>
+    <string name="music_lyrics_permission">Lyrics need the Manage lyrics permission.</string>
+    <string name="music_lyrics_unavailable_kicker">Lyrics unavailable</string>
+    <string name="music_lyrics_unavailable">Could not load lyrics from the server.</string>
+    <string name="music_lyrics_loading">Looking for lyrics…</string>
     <!-- Material 3 Expressive overhaul -->
     <string name="look">Look</string>
     <string name="look_summary">How the app is drawn. Saved for this profile.</string>
