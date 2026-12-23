@@ -50,6 +50,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.sync.withLock
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.client.extensions.get
 import org.jellyfin.sdk.api.client.extensions.post
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
@@ -106,28 +107,31 @@ class NowPlayingViewModel
                 coerceInputValues = true
             }
 
-        private val lyricCache =
-            InMemoryKache<UUID, LyricOutcome>(20) {
-                creationScope = CoroutineScope(WholphinDispatchers.IO)
-            }
-
         private val lyricTransport =
             object : LyricsTransport {
                 override suspend fun get(
                     path: String,
                     pathParameters: Map<String, String>,
-                ): LyricsHttpResponse {
-                    val response = api.get<JsonElement>(path, pathParameters = pathParameters)
-                    return LyricsHttpResponse(response.status, response.content)
-                }
+                ): LyricsHttpResponse =
+                    try {
+                        val response = api.get<JsonElement>(path, pathParameters = pathParameters)
+                        LyricsHttpResponse(response.status, response.content)
+                    } catch (ex: InvalidStatusException) {
+                        // The SDK throws on a non-2xx answer (the saved lyric's 404, remote search's
+                        // 403); the loader decides from the status, so hand it over as data.
+                        LyricsHttpResponse(ex.status, null)
+                    }
 
                 override suspend fun post(
                     path: String,
                     pathParameters: Map<String, String>,
-                ): LyricsHttpResponse {
-                    val response = api.post<JsonElement>(path, pathParameters = pathParameters)
-                    return LyricsHttpResponse(response.status, response.content)
-                }
+                ): LyricsHttpResponse =
+                    try {
+                        val response = api.post<JsonElement>(path, pathParameters = pathParameters)
+                        LyricsHttpResponse(response.status, response.content)
+                    } catch (ex: InvalidStatusException) {
+                        LyricsHttpResponse(ex.status, null)
+                    }
             }
 
         private val lyricLoader = LyricsLoader(lyricTransport, lyricSheetFormat)
@@ -179,7 +183,7 @@ class NowPlayingViewModel
                         state.update {
                             it.copy(
                                 lyrics = null,
-                                lyricOutcome = LyricOutcome.Loading,
+                                lyricOutcome = LyricOutcome.NoLyrics,
                                 currentLyricIndex = null,
                             )
                         }
@@ -236,6 +240,20 @@ class NowPlayingViewModel
             lyricCache.getOrPut(audio.id) {
                 lyricLoader.load(audio.id)
             } ?: LyricOutcome.Unavailable
+
+        companion object {
+            /**
+             * Per-item lyric answers, including "no lyrics" and "no permission".
+             *
+             * The cache lives on the class rather than the instance because leaving and
+             * reopening Now Playing builds a new view model: the viewer's move between screens
+             * must not refetch the lyric or repeat the remote search for the same song.
+             */
+            private val lyricCache =
+                InMemoryKache<UUID, LyricOutcome>(20) {
+                    creationScope = CoroutineScope(WholphinDispatchers.IO)
+                }
+        }
 
         private fun listenForBackdrop() {
             viewModelScope.launchDefault {

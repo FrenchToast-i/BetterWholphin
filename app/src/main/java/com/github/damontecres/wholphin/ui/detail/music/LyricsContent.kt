@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -140,6 +141,10 @@ internal fun LyricsContent(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    // The column holds the whole sheet, not only the lines that fit the pane:
+                    // measured against the pane's bounded height, rows below the viewport were
+                    // collapsed to zero height and the current line vanished after row 7.
+                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
                     .padding(horizontal = 4.dp)
                     .graphicsLayer {
                         translationY = centrePx - origin.value.coerceAtLeast(0f)
