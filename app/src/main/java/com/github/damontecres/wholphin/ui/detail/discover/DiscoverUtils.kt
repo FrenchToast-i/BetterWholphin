@@ -169,8 +169,9 @@ suspend fun streamTmdbItem(
             title = item.displayTitle,
             season = item.season,
             episode = item.episode,
-            // Only a title watched from its first frame can cross to the library copy.
-            followLibrary = item.season == null && item.episode == null,
+            // The stream always starts at its first frame, so the library copy can take over
+            // when it lands: a film at its own item, an episode at the requested one.
+            followLibrary = true,
             headers = first.headers.map { (name, value) -> "$name=$value" },
             fallbackUrls = sources.drop(1).map { it.url },
             handledUrls = sources.map { it.url },

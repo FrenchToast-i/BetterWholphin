@@ -100,6 +100,7 @@ import com.github.damontecres.wholphin.ui.seasonEpisode
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
@@ -192,6 +193,7 @@ fun PlaybackPageContent(
 
     val prefs = preferences.appPreferences.playbackPreferences
     val scope = rememberCoroutineScope()
+    val reduceMotion = LocalReduceMotion.current
     val liveGames by viewModel.liveGames.collectAsState()
     // The strip is built from the games that are on, so it is loaded once the channel is up
     // rather than held from the page that opened it: the player can be reached from the guide,
@@ -792,18 +794,20 @@ fun PlaybackPageContent(
         AnimatedVisibility(
             visible = showSegment,
             enter =
-                if (expressiveSkip) {
-                    fadeIn(animationSpec = expressiveEffectsSpec()) +
-                        scaleIn(animationSpec = expressiveSpatialSpec(), initialScale = 0.92f)
-                } else {
-                    fadeIn() + expandIn()
+                when {
+                    reduceMotion -> fadeIn(tween(120))
+                    expressiveSkip ->
+                        fadeIn(animationSpec = expressiveEffectsSpec()) +
+                            scaleIn(animationSpec = expressiveSpatialSpec(), initialScale = 0.92f)
+                    else -> fadeIn() + expandIn()
                 },
             exit =
-                if (expressiveSkip) {
-                    fadeOut(animationSpec = expressiveEffectsSpec()) +
-                        scaleOut(animationSpec = expressiveSpatialSpec(), targetScale = 0.92f)
-                } else {
-                    shrinkOut() + fadeOut()
+                when {
+                    reduceMotion -> fadeOut(tween(120))
+                    expressiveSkip ->
+                        fadeOut(animationSpec = expressiveEffectsSpec()) +
+                            scaleOut(animationSpec = expressiveSpatialSpec(), targetScale = 0.92f)
+                    else -> shrinkOut() + fadeOut()
                 },
             modifier =
                 Modifier
@@ -840,18 +844,20 @@ fun PlaybackPageContent(
         AnimatedVisibility(
             visible = state.nextUp != null,
             enter =
-                if (expressiveSkip) {
-                    fadeIn(animationSpec = expressiveEffectsSpec()) +
-                        scaleIn(animationSpec = expressiveSpatialSpec(), initialScale = 0.92f)
-                } else {
-                    fadeIn() + expandIn()
+                when {
+                    reduceMotion -> fadeIn(tween(120))
+                    expressiveSkip ->
+                        fadeIn(animationSpec = expressiveEffectsSpec()) +
+                            scaleIn(animationSpec = expressiveSpatialSpec(), initialScale = 0.92f)
+                    else -> fadeIn() + expandIn()
                 },
             exit =
-                if (expressiveSkip) {
-                    fadeOut(animationSpec = expressiveEffectsSpec()) +
-                        scaleOut(animationSpec = expressiveSpatialSpec(), targetScale = 0.92f)
-                } else {
-                    shrinkOut() + fadeOut()
+                when {
+                    reduceMotion -> fadeOut(tween(120))
+                    expressiveSkip ->
+                        fadeOut(animationSpec = expressiveEffectsSpec()) +
+                            scaleOut(animationSpec = expressiveSpatialSpec(), targetScale = 0.92f)
+                    else -> shrinkOut() + fadeOut()
                 },
             modifier =
                 Modifier

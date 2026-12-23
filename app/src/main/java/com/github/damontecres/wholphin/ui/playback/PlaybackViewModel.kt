@@ -286,6 +286,13 @@ class PlaybackViewModel
         /** Attempts already spent on this channel's not-yet-ready stream. */
         private var liveStreamRetries: Int = 0
 
+        /** Failures that mean a live channel's own stream could not be reached at all. */
+        private val liveConnectionErrors =
+            setOf(
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            )
+
         /** When the current title was started, used to tell a failed open from a finished film. */
         private var playbackStartedAtMs: Long = 0L
 
@@ -345,6 +352,12 @@ class PlaybackViewModel
 
         /** The library item the stream started on, so the hand-over knows when it has a new one. */
         private var streamEpisodeId: UUID? = null
+
+        /** The library copy found for this stream, film or episode, once one is known. */
+        private var libraryCopyId: UUID? = null
+
+        /** Whether this session should hand over to the library copy when it lands. */
+        private var followLibraryEnabled: Boolean = false
 
         /** True from the moment a hand-over starts, so it is made exactly once. */
         private var switchingToLibrary = false
@@ -808,6 +821,9 @@ class PlaybackViewModel
             val item = libraryItem ?: streamPlaceholderItem(d)
             currentItem = PlaylistItem.Media(item)
             itemId = item.id
+            libraryCopyId = libraryItem?.id
+            streamEpisodeId = libraryItem?.id
+            followLibraryEnabled = follow && d.followLibrary && d.tmdbId != null
             val source = d.sources().first()
             streamSource = source
             streamSourceTried = 0
@@ -815,12 +831,20 @@ class PlaybackViewModel
             // A resumed stream keeps the player it already has: rebuilding it would cost the
             // whole setup again in the middle of a failed hand-over.
             createPlayer(false, false)
+            // The session can be torn down while the library read above is in flight; there is
+            // then no player to hand the stream to, and pretending otherwise used to crash.
+            val backend = currentPlayer.value?.backend
+            if (backend == null) {
+                Timber.w("Stream started without a player, ignoring")
+                return
+            }
             val mediaItem =
                 MediaItem
                     .Builder()
                     .setMediaId(item.id.toString())
                     .setMediaMetadata(item.toMediaMetadata(null))
                     .setUri(source.url.toUri())
+                    .liveEdge()
                     .apply {
                         // The server's playlists are HLS; a direct file is sniffed from its URL.
                         if (source.url.contains(".m3u8", ignoreCase = true)) {
@@ -838,7 +862,7 @@ class PlaybackViewModel
                         CurrentPlayback(
                             item = item,
                             tracks = listOf(),
-                            backend = currentPlayer.value!!.backend,
+                            backend = backend,
                             playMethod = PlayMethod.DIRECT_PLAY,
                             playSessionId = null,
                             liveStreamId = null,
@@ -934,13 +958,13 @@ class PlaybackViewModel
 
         /** Where the library's file for this stream is, once there is one. */
         private suspend fun findLibraryItem(d: Destination.PlaybackStream): UUID? =
-            streamUpgradeService.findLibraryItem(
-                tmdbId = d.tmdbId ?: return null,
-                isMovie = d.season == null && d.episode == null,
-                title = d.title,
-                season = d.season,
-                episode = d.episode,
-            )
+            streamUpgradeService
+                .findLibraryItem(
+                    tmdbId = d.tmdbId ?: return null,
+                    isMovie = d.season == null && d.episode == null,
+                    season = d.season,
+                    episode = d.episode,
+                ).also { if (it != null) libraryCopyId = it }
 
         /**
          * What the page draws when the library has nothing for this title yet.
@@ -1012,10 +1036,11 @@ class PlaybackViewModel
          * that has already happened (the page is then the library's), and while there is no copy.
          */
         fun leaveStreamForLibrary(): LibraryResume? {
-            val stream = streamDestination ?: return null
-            if (switchingToLibrary || !stream.followLibrary || stream.tmdbId == null) return null
-            val id = streamUpgradeService.libraryItemId.value ?: return null
-            if (id == streamEpisodeId) return null
+            if (streamDestination == null || switchingToLibrary || !followLibraryEnabled) return null
+            val id = libraryCopyId ?: return null
+            // A stub item exists long before its file does. Only a copy Seerr calls available is
+            // reopened, so leaving the stream never lands on an unplayable page.
+            if (streamUpgradeService.availability.value != SeerrAvailability.AVAILABLE) return null
             val position = runCatching { player.currentPosition }.getOrDefault(0L).coerceAtLeast(0L)
             return LibraryResume(id, position)
         }
@@ -1089,10 +1114,11 @@ class PlaybackViewModel
                         }
                     }
                 }.onFailure {
-                    // Still streaming: the viewer has a picture, and the copy can be tried again
-                    // on the next poll or simply when they next press play on it.
+                    // Still streaming: the viewer has a picture. Keep polling, because a failed
+                    // read of the library item is usually transient and the copy is still wanted.
                     currentItem = saved
                     switchingToLibrary = false
+                    if (followLibraryEnabled) streamDestination?.let(::followLibraryCopy)
                 }
             }
         }
@@ -1122,6 +1148,7 @@ class PlaybackViewModel
                     .setMediaId(item.id.toString())
                     .setMediaMetadata(item.toMediaMetadata(null))
                     .setUri(next.toUri())
+                    .liveEdge()
                     .apply {
                         if (next.contains(".m3u8", ignoreCase = true)) {
                             setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -1379,6 +1406,12 @@ class PlaybackViewModel
         ): Unit =
             withContext(WholphinDispatchers.IO) {
                 val itemId = item.id
+                // A stream change crosses network calls. If the session was released while one
+                // was in flight there is no player left to receive the answer: stop quietly
+                // instead of failing on a null player far below.
+                val backend =
+                    currentPlayer.value?.backend
+                        ?: return@withContext
 
                 trackChangeListener?.let { onMain { player.removeListener(it) } }
                 trackChangeListener = null
@@ -1458,7 +1491,7 @@ class PlaybackViewModel
                                 PlaybackInfoDto(
                                     startTimeTicks = null,
                                     deviceProfile =
-                                        if (currentPlayer.value!!.backend == PlayerBackend.EXO_PLAYER) {
+                                        if (backend == PlayerBackend.EXO_PLAYER) {
                                             deviceProfileService.getOrCreateDeviceProfile(
                                                 preferences.appPreferences,
                                                 serverRepository.currentServer?.serverVersion,
@@ -1619,7 +1652,7 @@ class PlaybackViewModel
                         CurrentPlayback(
                             item = item,
                             tracks = listOf(),
-                            backend = currentPlayer.value!!.backend,
+                            backend = backend,
                             playMethod = transcodeType,
                             playSessionId = response.playSessionId,
                             liveStreamId = source.liveStreamId,
@@ -1757,6 +1790,8 @@ class PlaybackViewModel
                 }.getOrNull() ?: return false
             if (response.errorCode != null) return false
             val source = response.mediaSources.firstOrNull() ?: return false
+            // The session may have been released while the playback request was in flight.
+            val backend = currentPlayer.value?.backend ?: return false
             val providerUrl =
                 PlaybackSourcePolicy.resolveProviderUrl(
                     PlaybackSourcePolicy.directLiveUrl(source),
@@ -1786,6 +1821,7 @@ class PlaybackViewModel
                             ),
                         ),
                     ).setUri(providerUrl.toUri())
+                    .liveEdge()
                     .apply {
                         when {
                             providerUrl.contains(".m3u8", ignoreCase = true) ->
@@ -1805,7 +1841,7 @@ class PlaybackViewModel
                 CurrentPlayback(
                     item = item,
                     tracks = listOf(),
-                    backend = currentPlayer.value!!.backend,
+                    backend = backend,
                     playMethod = PlayMethod.DIRECT_PLAY,
                     playSessionId = response.playSessionId,
                     liveStreamId = source.liveStreamId,
@@ -2083,6 +2119,7 @@ class PlaybackViewModel
                             ),
                         ),
                     ).setUri(url.toUri())
+                    .liveEdge()
                     .apply {
                         when (currentPlayback.mediaSourceInfo.container) {
                             Codec.Container.HLS -> setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -2910,13 +2947,15 @@ class PlaybackViewModel
             // on the stack-trace page, which reads as the app breaking rather than as a game
             // that has not started. Say which it is and go back to the card.
             if (item.type == BaseItemKind.TV_CHANNEL &&
-                error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+                (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+                    error.errorCode in liveConnectionErrors)
             ) {
                 val playback = state.value.currentPlayback
                 // A channel the server is still starting answers 5xx until its encoder has made
                 // the first segment. Leaving the player for that turned a one-second wait into a
                 // re-tune; a direct play runs no encoder, so its bad status is a real answer.
-                if (playback != null &&
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                    playback != null &&
                     PlaybackSourcePolicy.retriesLiveStream(
                         type = item.type,
                         badHttpStatus = true,
@@ -2938,12 +2977,16 @@ class PlaybackViewModel
                     }
                     return
                 }
+                // A channel that could not be reached at all gets a message about the connection;
+                // a server that answered badly is a channel that is not on the air.
+                val message =
+                    if (error.errorCode in liveConnectionErrors) {
+                        R.string.live_tv_channel_unreachable
+                    } else {
+                        R.string.live_tv_channel_not_streaming
+                    }
                 viewModelScope.launch(WholphinDispatchers.Main + ExceptionHandler()) {
-                    showToast(
-                        context,
-                        context.getString(R.string.live_tv_channel_not_streaming),
-                        Toast.LENGTH_LONG,
-                    )
+                    showToast(context, context.getString(message), Toast.LENGTH_LONG)
                     navigationManager.goBack()
                 }
                 return

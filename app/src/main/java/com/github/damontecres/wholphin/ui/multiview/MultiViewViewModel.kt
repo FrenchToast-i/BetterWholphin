@@ -24,6 +24,7 @@ import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.ui.multiview.SplitGamesPlanner.WallMode
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.playback.PlaybackSourcePolicy
+import com.github.damontecres.wholphin.ui.playback.liveEdge
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import com.github.damontecres.wholphin.util.profile.Codec
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -635,6 +636,7 @@ class MultiViewViewModel
                     .Builder()
                     .setMediaId(session.channelId.toString())
                     .setUri(Uri.parse(candidate.url))
+                    .liveEdge()
             if (candidate.isHls) {
                 builder.setMimeType(MimeTypes.APPLICATION_M3U8)
             }

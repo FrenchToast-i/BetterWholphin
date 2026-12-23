@@ -43,9 +43,11 @@ fun SkipSegmentButton(
     val restingColor =
         if (expressive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
     val reduced = LocalReduceMotion.current
+    // Under reduced motion the skip prompt keeps a steady ring instead of pulsing, and no
+    // infinite transition is created.
     val color =
         if (reduced) {
-            restingColor
+            restingColor.copy(alpha = 0.85f)
         } else {
             val infiniteTransition = rememberInfiniteTransition("SkipSegmentButton")
             val animated by infiniteTransition.animateColor(

@@ -97,6 +97,7 @@ import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
@@ -692,6 +693,7 @@ fun PlaybackButton(
     val selectedColor = MaterialTheme.colorScheme.border
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
+    val reducedMotion = LocalReduceMotion.current
     val fadeSpec = expressiveEffectsSpec<Float>()
     val scaleSpec = expressiveSpatialSpec<Float>()
     var focused by remember { mutableStateOf(false) }
@@ -721,13 +723,17 @@ fun PlaybackButton(
             AnimatedContent(
                 targetState = iconRes,
                 transitionSpec = {
-                    (
-                        fadeIn(animationSpec = fadeSpec) +
-                            scaleIn(initialScale = 0.86f, animationSpec = scaleSpec)
-                    ).togetherWith(
-                        fadeOut(animationSpec = fadeSpec) +
-                            scaleOut(targetScale = 0.86f, animationSpec = scaleSpec),
-                    )
+                    if (reducedMotion) {
+                        fadeIn(animationSpec = fadeSpec).togetherWith(fadeOut(animationSpec = fadeSpec))
+                    } else {
+                        (
+                            fadeIn(animationSpec = fadeSpec) +
+                                scaleIn(initialScale = 0.86f, animationSpec = scaleSpec)
+                        ).togetherWith(
+                            fadeOut(animationSpec = fadeSpec) +
+                                scaleOut(targetScale = 0.86f, animationSpec = scaleSpec),
+                        )
+                    }
                 },
                 modifier = Modifier.fillMaxSize(),
                 label = "playbackIcon",

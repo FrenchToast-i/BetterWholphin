@@ -1,12 +1,30 @@
 package com.github.damontecres.wholphin.ui.playback
 
 import androidx.compose.ui.layout.ContentScale
+import androidx.media3.common.MediaItem
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.PrefContentScale
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
 
 val playbackSpeedOptions = listOf(".25", ".5", ".75", "1.0", "1.25", "1.5", "1.75", "2.0")
+
+/** Where a live HLS item starts relative to its live edge, in milliseconds. */
+const val LIVE_EDGE_TARGET_OFFSET_MS = 6_000L
+
+/**
+ * Start a live item near the live edge instead of near the back of its window.
+ *
+ * Live provider playlists are short (three five-second segments, fifteen seconds in all).
+ * ExoPlayer's default target sits far enough back that a slow frame or a brief stall asks for a
+ * segment that has already slid out of the window, and the channel fails with a 502 or a
+ * behind-live-window error although it is on the air. A small speed range nudges playback back to
+ * the edge after a hiccup. VOD items ignore these values.
+ */
+fun MediaItem.Builder.liveEdge(): MediaItem.Builder =
+    setLiveTargetOffsetMs(LIVE_EDGE_TARGET_OFFSET_MS)
+        .setLiveMinPlaybackSpeed(0.96f)
+        .setLiveMaxPlaybackSpeed(1.08f)
 
 val playbackScaleOptions =
     mapOf(

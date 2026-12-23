@@ -24,7 +24,9 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 /**
@@ -40,6 +42,7 @@ fun SkipIndicator(
     var currentRotation by remember { mutableFloatStateOf(0f) }
     val rotation = remember { Animatable(currentRotation) }
     val expressive = LocalMaterialExpressive.current
+    val reduced = LocalReduceMotion.current
     val rotationSpec =
         if (expressive) {
             expressiveSpatialSpec<Float>()
@@ -49,11 +52,16 @@ fun SkipIndicator(
             )
         }
     LaunchedEffect(durationMs, backward, onFinish, rotationSpec) {
-        rotation.animateTo(
-            targetValue = currentRotation + if (backward) -270f else 270f,
-            animationSpec = rotationSpec,
-        ) {
-            currentRotation = value
+        if (reduced) {
+            // Under reduced motion the arrow stays put and the count still shows for a moment.
+            delay(500)
+        } else {
+            rotation.animateTo(
+                targetValue = currentRotation + if (backward) -270f else 270f,
+                animationSpec = rotationSpec,
+            ) {
+                currentRotation = value
+            }
         }
         onFinish()
     }

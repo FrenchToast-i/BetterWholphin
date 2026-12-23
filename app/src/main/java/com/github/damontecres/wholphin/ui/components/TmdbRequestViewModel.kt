@@ -162,8 +162,8 @@ class TmdbRequestViewModel
                     title = item.displayTitle,
                     season = item.season,
                     episode = item.episode,
-                    /** Only a title watched from its first frame can cross to the library copy. */
-                    followLibrary = item.season == null && item.episode == null,
+                    /** The stream starts at its first frame, so a film or episode may hand over. */
+                    followLibrary = true,
                     headers = first.headers.map { (name, value) -> "$name=$value" },
                     fallbackUrls = sources.drop(1).map { it.url },
                     handledUrls = sources.map { it.url },

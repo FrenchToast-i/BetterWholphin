@@ -201,6 +201,7 @@
     <string name="sports">Sports</string>
     <string name="sports_live">Live</string>
     <string name="live_tv_channel_not_streaming">This channel is not streaming yet</string>
+    <string name="live_tv_channel_unreachable">Could not reach this channel. Check the connection and try again.</string>
     <string name="close">Close</string>
     <string name="tv_season">Season</string>
     <string name="tv_seasons">Seasons</string>

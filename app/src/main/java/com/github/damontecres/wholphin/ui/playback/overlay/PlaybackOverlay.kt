@@ -62,6 +62,7 @@ import com.github.damontecres.wholphin.ui.playback.CurrentPlayback
 import com.github.damontecres.wholphin.ui.playback.LiveGame
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import org.jellyfin.sdk.model.api.ImageType
@@ -158,19 +159,24 @@ fun PlaybackOverlay(
     // non-overshooting effects spring for fades. Classic keeps the original springs. Precomputed
     // here because transitionSpec lambdas are not composable.
     val expressive = LocalMaterialExpressive.current
+    val reduceMotion = LocalReduceMotion.current
     val overlayFade: androidx.compose.animation.core.FiniteAnimationSpec<Float> =
-        if (expressive) expressiveEffectsSpec() else spring(stiffness = Spring.StiffnessMediumLow)
+        when {
+            reduceMotion -> androidx.compose.animation.core.tween(120)
+            expressive -> expressiveEffectsSpec()
+            else -> spring(stiffness = Spring.StiffnessMediumLow)
+        }
     val overlaySlide: androidx.compose.animation.core.FiniteAnimationSpec<IntOffset> =
-        if (expressive) {
-            expressiveSpatialSpec()
-        } else {
-            spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+        when {
+            reduceMotion -> androidx.compose.animation.core.tween(120)
+            expressive -> expressiveSpatialSpec()
+            else -> spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
         }
     val overlaySize: androidx.compose.animation.core.FiniteAnimationSpec<IntSize> =
-        if (expressive) {
-            expressiveSpatialSpec()
-        } else {
-            spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = IntSize.VisibilityThreshold)
+        when {
+            reduceMotion -> androidx.compose.animation.core.tween(120)
+            expressive -> expressiveSpatialSpec()
+            else -> spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = IntSize.VisibilityThreshold)
         }
 
     Box(
