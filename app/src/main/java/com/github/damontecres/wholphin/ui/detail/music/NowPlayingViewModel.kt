@@ -50,7 +50,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.sync.withLock
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.client.extensions.get
+import org.jellyfin.sdk.api.client.extensions.post
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.ImageType
@@ -105,10 +107,34 @@ class NowPlayingViewModel
                 coerceInputValues = true
             }
 
-        private val lyricCache =
-            InMemoryKache<UUID, LyricSheet>(20) {
-                creationScope = CoroutineScope(WholphinDispatchers.IO)
+        private val lyricTransport =
+            object : LyricsTransport {
+                override suspend fun get(
+                    path: String,
+                    pathParameters: Map<String, String>,
+                ): LyricsHttpResponse =
+                    try {
+                        val response = api.get<JsonElement>(path, pathParameters = pathParameters)
+                        LyricsHttpResponse(response.status, response.content)
+                    } catch (ex: InvalidStatusException) {
+                        // The SDK throws on a non-2xx answer (the saved lyric's 404, remote search's
+                        // 403); the loader decides from the status, so hand it over as data.
+                        LyricsHttpResponse(ex.status, null)
+                    }
+
+                override suspend fun post(
+                    path: String,
+                    pathParameters: Map<String, String>,
+                ): LyricsHttpResponse =
+                    try {
+                        val response = api.post<JsonElement>(path, pathParameters = pathParameters)
+                        LyricsHttpResponse(response.status, response.content)
+                    } catch (ex: InvalidStatusException) {
+                        LyricsHttpResponse(ex.status, null)
+                    }
             }
+
+        private val lyricLoader = LyricsLoader(lyricTransport, lyricSheetFormat)
 
         init {
             state.update {
@@ -153,27 +179,42 @@ class NowPlayingViewModel
         private fun listenForLyrics() {
             viewModelScope.launchDefault {
                 state.map { it.currentMediaItem }.distinctUntilChanged().collectLatest { audio ->
-                    if (audio != null && audio.hasLyrics) {
-                        val lyrics = fetchAndUpdateLyrics(audio)
-                        Timber.d("Got lyrics for %s: %s", audio.id, lyrics != null)
-                        while (lyrics != null && isActive) {
-                            // A word-timed lyric moves its fill along the words, so its clock is
-                            // read at the same cadence as the sheet's line: 150 ms is a syllab
-                            // that a karaoke line cannot be late by. `WordHighlight` adds the
-                            // file's offset itself; this loop only finds the line.
-                            val positionMs =
-                                onMain { player.currentPosition }
-                            val offsetMs = lyrics.offsetMs
-                            val lyricalPositionMs = offsetMs + positionMs
-                            val lyricIndex = LyricScroller.indexAt(lyrics.lyrics, lyricalPositionMs)
-                            state.update {
-                                it.copy(
-                                    lyrics = lyrics,
-                                    currentLyricIndex = lyricIndex,
-                                )
-                            }
-                            delay(150.milliseconds)
+                    if (audio == null) {
+                        state.update {
+                            it.copy(
+                                lyrics = null,
+                                lyricOutcome = LyricOutcome.NoLyrics,
+                                currentLyricIndex = null,
+                            )
                         }
+                        return@collectLatest
+                    }
+                    // The outcome (including "no lyrics" and "no permission") is cached per
+                    // item, so moving between screens or tracks does not refetch or re-search.
+                    val outcome = fetchLyrics(audio)
+                    val lyrics = (outcome as? LyricOutcome.Loaded)?.sheet
+                    Timber.d("Got lyrics for %s: %s", audio.id, outcome.javaClass.simpleName)
+                    state.update {
+                        it.copy(
+                            lyrics = lyrics,
+                            lyricOutcome = outcome,
+                            currentLyricIndex = null,
+                        )
+                    }
+                    while (lyrics != null && isActive) {
+                        // A word-timed lyric moves its fill along the words, so its clock is
+                        // read at the same cadence as the sheet's line: 150 ms is a syllable
+                        // that a karaoke line cannot be late by. `WordHighlight` adds the
+                        // file's offset itself; this loop only finds the line.
+                        val positionMs =
+                            onMain { player.currentPosition }
+                        val offsetMs = lyrics.offsetMs
+                        val lyricalPositionMs = offsetMs + positionMs
+                        val lyricIndex = LyricScroller.indexAt(lyrics.lyrics, lyricalPositionMs)
+                        state.update {
+                            it.copy(currentLyricIndex = lyricIndex)
+                        }
+                        delay(150.milliseconds)
                     }
                 }
             }
@@ -189,41 +230,30 @@ class NowPlayingViewModel
                 it.copy(
                     currentMediaItem = audio,
                     lyrics = null,
+                    lyricOutcome = LyricOutcome.Loading,
                     currentLyricIndex = null,
                 )
             }
         }
 
-        private suspend fun fetchAndUpdateLyrics(audio: AudioItem?): LyricSheet? =
-            audio?.let { audio ->
-                if (audio.hasLyrics) {
-                    lyricCache.getOrPut(audio.id) {
-                        // Jellyfin's own lyric route answers the saved lyric (an .elrc, from the
-                        // ArchiveTune Lyrics plugin or any other source) as LyricDto JSON. The
-                        // SDK's model drops word cues, so the same bytes are read into
-                        // `LyricSheet`, which keeps them: a TTML source gives karaoke fill.
-                        try {
-                            // The SDK's decoder sees only Text and Start, so the answer is read
-                            // again from the raw json, where the cues still are.
-                            // Read as a JsonElement, not a String: the route answers a JSON object,
-                            // and a String target makes the SDK try to deserialize an object into a
-                            // string literal, which fails before any lyric is parsed.
-                            val json =
-                                api.get<JsonElement>("/Audio/{itemId}/Lyrics", pathParameters = mapOf("itemId" to audio.id))
-                                    .content
-                                    .toString()
-                            lyricSheetFormat.decodeFromString<LyricSheet>(json)
-                        } catch (ex: CancellationException) {
-                            throw ex
-                        } catch (ex: Exception) {
-                            Timber.e(ex, "Error fetching lyrics for %s", audio.id)
-                            null
-                        }
-                    }
-                } else {
-                    null
+        private suspend fun fetchLyrics(audio: AudioItem): LyricOutcome =
+            lyricCache.getOrPut(audio.id) {
+                lyricLoader.load(audio.id)
+            } ?: LyricOutcome.Unavailable
+
+        companion object {
+            /**
+             * Per-item lyric answers, including "no lyrics" and "no permission".
+             *
+             * The cache lives on the class rather than the instance because leaving and
+             * reopening Now Playing builds a new view model: the viewer's move between screens
+             * must not refetch the lyric or repeat the remote search for the same song.
+             */
+            private val lyricCache =
+                InMemoryKache<UUID, LyricOutcome>(20) {
+                    creationScope = CoroutineScope(WholphinDispatchers.IO)
                 }
-            }
+        }
 
         private fun listenForBackdrop() {
             viewModelScope.launchDefault {

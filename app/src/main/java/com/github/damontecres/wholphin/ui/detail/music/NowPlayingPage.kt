@@ -491,15 +491,43 @@ private fun NowPlayingBody(
                 // Two different facts, said differently: a song with nothing saved, and a song
                 // whose words are there but switched off. Saying "no lyrics" for the second one
                 // tells the viewer the file has none, which is not true.
-                if (state.hasLyrics) {
-                    MusicKicker(stringResource(R.string.music_lyrics_off_kicker))
-                    Text(
-                        text = stringResource(R.string.music_lyrics_off),
-                        style = GlassType.meta,
-                        color = Color.White.copy(alpha = 0.6f),
-                    )
-                } else {
-                    MusicKicker(stringResource(R.string.music_no_lyrics))
+                when {
+                    state.hasLyrics -> {
+                        MusicKicker(stringResource(R.string.music_lyrics_off_kicker))
+                        Text(
+                            text = stringResource(R.string.music_lyrics_off),
+                            style = GlassType.meta,
+                            color = Color.White.copy(alpha = 0.6f),
+                        )
+                    }
+
+                    state.lyricOutcome == LyricOutcome.PermissionRequired -> {
+                        MusicKicker(stringResource(R.string.music_lyrics_permission_kicker))
+                        Text(
+                            text = stringResource(R.string.music_lyrics_permission),
+                            style = GlassType.meta,
+                            color = Color.White.copy(alpha = 0.6f),
+                        )
+                    }
+
+                    state.lyricOutcome == LyricOutcome.Unavailable -> {
+                        MusicKicker(stringResource(R.string.music_lyrics_unavailable_kicker))
+                        Text(
+                            text = stringResource(R.string.music_lyrics_unavailable),
+                            style = GlassType.meta,
+                            color = Color.White.copy(alpha = 0.6f),
+                        )
+                    }
+
+                    state.lyricOutcome == LyricOutcome.Loading -> {
+                        Text(
+                            text = stringResource(R.string.music_lyrics_loading),
+                            style = GlassType.meta,
+                            color = Color.White.copy(alpha = 0.5f),
+                        )
+                    }
+
+                    else -> MusicKicker(stringResource(R.string.music_no_lyrics))
                 }
             }
         }

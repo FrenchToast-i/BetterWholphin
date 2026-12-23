@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,12 +32,14 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import kotlin.math.abs
 
 /**
@@ -83,8 +86,13 @@ internal fun LyricsContent(
     val sheetPosition = positionMs?.plus(lyrics?.offsetMs ?: 0L)?.let { LyricsParse.msToTicks(it) }
     val waiting = remember(lines, current, sheetPosition) { WordHighlight.waitingShares(lines, current, sheetPosition) }
     val lineHeight = 62.dp
-    val anchor = remember(lines, current) { lyricAnchor(lines, current, lineHeight) }
+    val density = LocalDensity.current
+    // The sheet moves in pixels, not in dp numbers: `graphicsLayer.translationY` is pixels,
+    // so a dp value used raw moved half as far as the lines on a 2.0-density television and the
+    // current line drifted off the bottom of the pane after a few lines.
+    val anchor = remember(lines, current, lineHeight, density) { with(density) { lyricAnchor(lines, current, lineHeight).toPx() } }
     val expressive = LocalMaterialExpressive.current
+    val reduceMotion = LocalReduceMotion.current
 
     BoxWithConstraints(
         modifier =
@@ -105,7 +113,7 @@ internal fun LyricsContent(
                 ),
     ) {
         val paneHeight = maxHeight
-        val centre = (paneHeight - lineHeight).value / 2f
+        val centrePx = with(density) { ((paneHeight - lineHeight) / 2).toPx() }
         // One suspension per line change, not a layout per frame: the sheet glides to the next
         // line and rests, which is how a singer's eye wants it.
         val origin = remember { Animatable(0f) }
@@ -116,11 +124,16 @@ internal fun LyricsContent(
                 tween(durationMillis = if (current == null) 300 else 520)
             }
 
-        LaunchedEffect(anchor) {
-            origin.animateTo(
-                targetValue = anchor,
-                animationSpec = scrollSpec,
-            )
+        LaunchedEffect(anchor, reduceMotion) {
+            if (reduceMotion) {
+                // Reduced motion snaps to the current line instead of gliding the sheet.
+                origin.snapTo(anchor)
+            } else {
+                origin.animateTo(
+                    targetValue = anchor,
+                    animationSpec = scrollSpec,
+                )
+            }
         }
 
         Column(
@@ -128,9 +141,13 @@ internal fun LyricsContent(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    // The column holds the whole sheet, not only the lines that fit the pane:
+                    // measured against the pane's bounded height, rows below the viewport were
+                    // collapsed to zero height and the current line vanished after row 7.
+                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
                     .padding(horizontal = 4.dp)
                     .graphicsLayer {
-                        translationY = centre - origin.value.coerceAtLeast(0f)
+                        translationY = centrePx - origin.value.coerceAtLeast(0f)
                     },
         ) {
             lines.forEachIndexed { index, line ->
@@ -223,6 +240,7 @@ private fun LyricRow(
     waiting: Float,
 ) {
     val expressive = LocalMaterialExpressive.current
+    val reduceMotion = LocalReduceMotion.current
     val distance = if (current == null) Int.MAX_VALUE else abs(index - current)
     val isCurrent = current == index
     val ahead = current != null && index == current + 1
@@ -239,7 +257,7 @@ private fun LyricRow(
         animateFloatAsState(
             targetValue = size,
             animationSpec =
-                if (expressive) {
+                if (expressive && !reduceMotion) {
                     expressiveSpatialSpec()
                 } else {
                     androidx.compose.animation.core.snap()
@@ -332,7 +350,7 @@ internal fun lyricAnchor(
     lines: List<LyricSheetLine>,
     current: Int?,
     lineHeight: Dp,
-): Float {
-    if (current == null || current <= 0) return 0f
-    return current.toFloat() * lineHeight.value
+): Dp {
+    if (current == null || current <= 0) return 0.dp
+    return lineHeight * current
 }

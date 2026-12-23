@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.detail.music
 
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -52,5 +53,13 @@ class LyricScrollerTest {
     fun `blank lines are breaks`() {
         assertTrue(LyricScroller.isBreak(LyricSheetLine("  ", 0L)))
         assertFalse(LyricScroller.isBreak(LyricSheetLine("word", 0L)))
+    }
+
+    @Test
+    fun `the sheet anchor is in line heights of dp`() {
+        val lines = timed(1_000, 2_000, 3_000)
+        assertEquals(0.dp, lyricAnchor(lines, null, 62.dp))
+        assertEquals(0.dp, lyricAnchor(lines, 0, 62.dp))
+        assertEquals(124.dp, lyricAnchor(lines, 2, 62.dp))
     }
 }
