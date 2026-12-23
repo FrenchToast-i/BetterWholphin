@@ -159,10 +159,10 @@ class PlaybackKeyHandler(
             }
         } else if (isEnterKey(it) && !controllerViewState.controlsVisible) {
             controllerViewState.showControls()
-        } else if (isBackKey(it) && controllerViewState.controlsVisible) {
-            // TODO change this to a BackHandler?
-            controllerViewState.hideControls()
         } else {
+            // Back is owned by the BackHandler in PlaybackOverlay. Handling it here on the key-up
+            // as well hid the transport right after that handler had brought it back from a
+            // chapter or queue row.
             controllerViewState.pulseControls()
             result = false
         }

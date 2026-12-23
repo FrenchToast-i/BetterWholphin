@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -244,24 +245,36 @@ fun NowPlayingPage(
                     }.focusRequester(pageFocus)
                     .focusable(),
         )
-        NowPlayingBody(
-            current = current,
-            state = state,
-            seasonCaption = seasonCaption,
-            showLyrics = musicPrefs.showLyrics && state.hasLyrics,
-            playing = playing,
-            position = position,
-            duration = duration,
-            onPrevious = {
-                if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)) player.seekToPrevious()
-            },
-            onNext = {
-                if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)) player.seekToNext()
-            },
-            onPlayPause = viewModel::togglePlayPause,
-            onOpenDeck = { deckRequested = true },
+        val deckVisible = controllerViewState.controlsVisible || deckRequested
+        // The deck is a sheet over the bottom of the page. Leaving the body underneath put the
+        // cover, the big track title and the page's transport behind the sheet's own clock,
+        // buttons and queue, so the two sets of text read through each other. Fade the body out
+        // while the deck is up; the backdrop, lights and snow stay.
+        AnimatedVisibility(
+            visible = !deckVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
-        )
+        ) {
+            NowPlayingBody(
+                current = current,
+                state = state,
+                seasonCaption = seasonCaption,
+                showLyrics = musicPrefs.showLyrics && state.hasLyrics,
+                playing = playing,
+                position = position,
+                duration = duration,
+                onPrevious = {
+                    if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)) player.seekToPrevious()
+                },
+                onNext = {
+                    if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT)) player.seekToNext()
+                },
+                onPlayPause = viewModel::togglePlayPause,
+                onOpenDeck = { deckRequested = true },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         val showContextForItem =
             remember {
@@ -286,12 +299,12 @@ fun NowPlayingPage(
                 }
             }
 
-        BackHandler(controllerViewState.controlsVisible || deckRequested) {
+        BackHandler(deckVisible) {
             deckRequested = false
             controllerViewState.hideControls()
         }
         AnimatedVisibility(
-            visible = controllerViewState.controlsVisible || deckRequested,
+            visible = deckVisible,
             enter =
                 if (LocalMaterialExpressive.current) {
                     slideInVertically(animationSpec = expressiveSpatialSpec()) { it } +
@@ -322,7 +335,9 @@ fun NowPlayingPage(
                 onClickMoreItem = { index, song -> showContextForItem.invoke(false, index, song) },
                 onLongClickSong = { index, song -> showContextForItem.invoke(true, index, song) },
                 onClickStop = { viewModel.stop() },
-                kicker = if (christmas) stringResource(R.string.music_up_next) else null,
+                // The line above the clock is the season's caption, not an "up next" label:
+                // the old label only appeared at Christmas and drew over the cover art.
+                kicker = seasonCaption,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -398,21 +413,40 @@ private fun NowPlayingBody(
     onOpenDeck: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(40.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            modifier
-                .padding(start = 56.dp, end = 56.dp, top = 64.dp, bottom = 168.dp),
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.width(if (showLyrics) 400.dp else 520.dp),
+    // A 1080p television is only 540dp tall. The roomy layout (250dp cover, 168dp bottom
+    // gutter for the deck) is taller than that, which clipped the track heading in half and
+    // pushed the page's transport off screen. Tighten the cover and the gutters when the page
+    // is short; large panels keep the original proportions.
+    BoxWithConstraints(modifier) {
+        val compact = maxHeight < 600.dp
+        val gap = if (compact) 10.dp else 16.dp
+        val coverSize =
+            when {
+                showLyrics -> if (compact) 210.dp else 250.dp
+                compact -> 250.dp
+                else -> 300.dp
+            }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 32.dp else 40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = 56.dp,
+                        end = 56.dp,
+                        top = if (compact) 36.dp else 64.dp,
+                        bottom = if (compact) 32.dp else 168.dp,
+                    ),
         ) {
-            AlbumCover(
-                current = current,
-                size = if (showLyrics) 250.dp else 300.dp,
-            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(gap),
+                modifier = Modifier.width(if (showLyrics) 400.dp else 520.dp),
+            ) {
+                AlbumCover(
+                    current = current,
+                    size = coverSize,
+                )
             if (seasonCaption != null) {
                 SeasonCaption(seasonCaption)
             }
@@ -469,6 +503,7 @@ private fun NowPlayingBody(
                 }
             }
         }
+    }
     }
 }
 

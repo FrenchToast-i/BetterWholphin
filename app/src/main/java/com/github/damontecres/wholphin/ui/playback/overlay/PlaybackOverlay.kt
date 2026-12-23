@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.playback.overlay
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -38,6 +39,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -151,6 +157,24 @@ fun PlaybackOverlay(
     LaunchedEffect(gamesOpen) {
         if (gamesOpen && games.isNotEmpty()) state = OverlayViewState.GAMES
     }
+    // Back steps up one level inside the overlay instead of leaving the player: a chapter or
+    // queue row returns to the transport, and the transport hides itself. Only a Back press on
+    // the bare picture exits playback.
+    val overlayShown =
+        controllerViewState.controlsVisible ||
+            state == OverlayViewState.CHAPTERS ||
+            state == OverlayViewState.QUEUE
+    // Fallback for when focus is outside the overlay (on the bare player).
+    BackHandler(enabled = overlayShown) {
+        when (state) {
+            OverlayViewState.CHAPTERS, OverlayViewState.QUEUE, OverlayViewState.GAMES -> {
+                controllerViewState.hideControls()
+                state = OverlayViewState.HIDDEN
+            }
+            OverlayViewState.CONTROLLER -> controllerViewState.hideControls()
+            else -> Unit
+        }
+    }
     LaunchedEffect(state) {
         if (state != OverlayViewState.GAMES) onGamesOpenChange(false)
     }
@@ -179,8 +203,31 @@ fun PlaybackOverlay(
             else -> spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = IntSize.VisibilityThreshold)
         }
 
+    // Back is caught on the preview pass so the first press always lands here, even while a
+    // chapter or queue card owns focus. Without it the focused card swallowed the press and the
+    // row only closed on the second Back.
+    val handleBack: () -> Boolean = {
+        when (state) {
+            OverlayViewState.CHAPTERS, OverlayViewState.QUEUE, OverlayViewState.GAMES -> {
+                controllerViewState.hideControls()
+                state = OverlayViewState.HIDDEN
+                true
+            }
+            OverlayViewState.CONTROLLER -> {
+                controllerViewState.hideControls()
+                true
+            }
+            else -> false
+        }
+    }
     Box(
-        modifier = modifier,
+        modifier =
+            modifier.onPreviewKeyEvent { event ->
+                event.type == KeyEventType.KeyDown &&
+                    event.key == Key.Back &&
+                    overlayShown &&
+                    handleBack()
+            },
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(

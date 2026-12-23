@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
@@ -65,6 +66,7 @@ fun LiveChannelGuideDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         val expressive = LocalMaterialExpressive.current
+        val glass = LocalLiquidGlass.current
         val panelShape = if (expressive) ExpressiveTokens.panelShape else RoundedCornerShape(18.dp)
         Box(Modifier.padding(24.dp)) {
             Column(
@@ -75,8 +77,15 @@ fun LiveChannelGuideDialog(
                         .widthIn(max = 760.dp)
                         .width(760.dp)
                         .height(430.dp)
-                        .background(Color.Black.copy(alpha = 0.92f), panelShape)
-                        .padding(20.dp),
+                        // BasicDialog already draws the pane (glass in Liquid Glass). Painting an
+                        // opaque slab inside it hid the frosted material completely.
+                        .then(
+                            if (glass) {
+                                Modifier
+                            } else {
+                                Modifier.background(Color.Black.copy(alpha = 0.92f), panelShape)
+                            },
+                        ).padding(20.dp),
             ) {
                 Text(
                     text = stringResource(R.string.live_game_guide_title),

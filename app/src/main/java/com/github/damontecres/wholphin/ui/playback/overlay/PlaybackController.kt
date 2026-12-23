@@ -4,8 +4,11 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,10 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
@@ -119,29 +125,29 @@ fun PlaybackController(
             modifier = Modifier,
         )
         when (nextState) {
-            OverlayViewState.CHAPTERS -> {
+            OverlayViewState.CHAPTERS, OverlayViewState.QUEUE -> {
+                val glass = LocalLiquidGlass.current
                 Text(
-                    text = stringResource(R.string.chapters),
-                    style = MaterialTheme.typography.titleLarge,
+                    text = stringResource(
+                        if (nextState == OverlayViewState.CHAPTERS) R.string.chapters else R.string.queue,
+                    ),
+                    style = if (glass) GlassType.rowTitle else MaterialTheme.typography.titleLarge,
+                    color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
                     modifier =
                         Modifier
-                            .padding(start = 16.dp, top = 0.dp)
-                            .onFocusChanged {
-                                if (it.isFocused) onChangeState.invoke(nextState)
-                            }.focusable(),
-                )
-            }
-
-            OverlayViewState.QUEUE -> {
-                Text(
-                    text = stringResource(R.string.queue),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier =
-                        Modifier
-                            .padding(start = 16.dp, top = 0.dp)
-                            .onFocusChanged {
-                                if (it.isFocused) onChangeState.invoke(nextState)
-                            }.focusable(),
+                            .padding(start = 24.dp, top = 4.dp, bottom = 4.dp)
+                            .then(
+                                if (glass) {
+                                    Modifier
+                                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                } else {
+                                    Modifier
+                                },
+                            // Open the row on select, not on focus: when Back returns from a row
+                            // to the controller, focus restoration lands here, and a focus-triggered
+                            // switch sent the viewer straight back into the row.
+                            ).clickable { onChangeState.invoke(nextState) },
                 )
             }
 
@@ -191,6 +197,7 @@ fun Controller(
     onShowChannelGuide: () -> Unit = {},
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
+    val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
     val reduceMotion = LocalReduceMotion.current
     val verticalOffset by animateDpAsState(
@@ -216,7 +223,7 @@ fun Controller(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier =
                 Modifier
-                    .padding(start = 16.dp)
+                    .padding(start = if (glass) 24.dp else 16.dp)
                     .offset(y = verticalOffset),
         ) {
             title?.let {
