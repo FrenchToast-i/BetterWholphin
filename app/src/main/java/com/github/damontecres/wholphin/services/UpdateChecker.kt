@@ -146,7 +146,7 @@ class UpdateChecker
          */
         fun getInstalledVersion(): Version {
             val pkgInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            return Version.fromString(pkgInfo.versionName!!)
+            return Version.tryFromString(pkgInfo.versionName) ?: Version(0, 0, 0)
         }
 
         /**

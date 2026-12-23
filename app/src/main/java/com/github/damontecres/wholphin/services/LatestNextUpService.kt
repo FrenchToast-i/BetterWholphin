@@ -174,12 +174,7 @@ class LatestNextUpService
             favoriteWatchManager.setWatched(episode.id, false)
             episode.data.seriesId?.let { seriesId ->
                 displayPreferencesService.updateDisplayPreferences(userId) {
-                    val removedIds =
-                        get(REMOVED_KEY)
-                            ?.let {
-                                Json.decodeFromString<RemovedSeriesIds>(it).value
-                            }.orEmpty()
-                            .toMutableMap()
+                    val removedIds = decodeRemovedSeriesIds(get(REMOVED_KEY)).toMutableMap()
                     removedIds[seriesId] = LocalDateTime.now()
                     put(
                         REMOVED_KEY,
@@ -193,24 +188,18 @@ class LatestNextUpService
          * Get when series were removed from next up
          */
         suspend fun getRemovedFromNextUp(userId: UUID): Map<UUID, LocalDateTime> =
-            displayPreferencesService
-                .getDisplayPreferences(userId)
-                .customPrefs[REMOVED_KEY]
-                ?.let {
-                    Json.decodeFromString<RemovedSeriesIds>(it).value
-                }.orEmpty()
+            decodeRemovedSeriesIds(
+                displayPreferencesService
+                    .getDisplayPreferences(userId)
+                    .customPrefs[REMOVED_KEY],
+            )
 
         suspend fun allowSeriesRemovedFromNextUp(
             userId: UUID,
             seriesId: UUID,
         ) {
             displayPreferencesService.updateDisplayPreferences(userId) {
-                val ids =
-                    get(REMOVED_KEY)
-                        ?.let {
-                            Json.decodeFromString<RemovedSeriesIds>(it).value
-                        }.orEmpty()
-                        .toMutableMap()
+                val ids = decodeRemovedSeriesIds(get(REMOVED_KEY)).toMutableMap()
                 ids.remove(seriesId)
                 put(
                     REMOVED_KEY,
@@ -262,6 +251,18 @@ class LatestNextUpService
                 }
             }
         }
+
+        /**
+         * Decodes the series the viewer removed from Next Up. A malformed or older server value
+         * is treated as "nothing removed" instead of failing the whole Next Up row.
+         */
+        private fun decodeRemovedSeriesIds(raw: String?): Map<UUID, LocalDateTime> =
+            raw?.let {
+                runCatching { Json.decodeFromString<RemovedSeriesIds>(it).value }
+                    .onFailure { ex ->
+                        Timber.w("Could not decode removed next up data: %s", ex.javaClass.simpleName)
+                    }.getOrNull()
+            }.orEmpty()
 
         companion object {
             const val REMOVED_KEY = "removeNextUp"

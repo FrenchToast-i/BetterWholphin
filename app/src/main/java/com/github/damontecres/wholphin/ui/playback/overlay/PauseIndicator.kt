@@ -44,7 +44,7 @@ fun PauseIndicator(
 ) {
     val state = rememberPauseState(player)
     val expressive = LocalMaterialExpressive.current
-    val reduced = LocalReduceMotion.current && expressive
+    val reduced = LocalReduceMotion.current
     val fadeSpec = expressiveEffectsSpec<Float>()
     val scaleSpec = expressiveSpatialSpec<Float>()
     var visible by remember { mutableStateOf(false) }
@@ -55,6 +55,7 @@ fun PauseIndicator(
         visible = visible,
         enter =
             when {
+                reduced -> fadeIn(animationSpec = fadeSpec)
                 !expressive ->
                     scaleIn(
                         animationSpec =
@@ -62,13 +63,12 @@ fun PauseIndicator(
                                 durationMillis = duration.inWholeMilliseconds.toInt(),
                             ),
                     )
-                reduced -> fadeIn(animationSpec = fadeSpec)
                 else -> scaleIn(initialScale = 0.65f, animationSpec = scaleSpec) + fadeIn(animationSpec = fadeSpec)
             },
         exit =
             when {
-                !expressive -> fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
                 reduced -> fadeOut(animationSpec = fadeSpec)
+                !expressive -> fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
                 else -> scaleOut(targetScale = 0.8f, animationSpec = scaleSpec) + fadeOut(animationSpec = fadeSpec)
             },
         modifier = modifier,

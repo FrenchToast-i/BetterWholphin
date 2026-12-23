@@ -7,6 +7,7 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import com.github.damontecres.wholphin.data.AppDatabase
@@ -95,7 +96,9 @@ object DatabaseModule {
             produceFile = { context.dataStoreFile("app_preferences.pb") },
             corruptionHandler =
                 ReplaceFileCorruptionHandler(
-                    produceNewData = { AppPreferences.getDefaultInstance() },
+                    // Reset to the same defaults a fresh install gets, including Liquid Glass
+                    // and the Christmas decorations, not bare proto3 zero values.
+                    produceNewData = { userPreferencesSerializer.defaultValue },
                 ),
         )
 
@@ -106,5 +109,9 @@ object DatabaseModule {
     ): DataStore<Preferences> =
         PreferenceDataStoreFactory.create(
             produceFile = { context.preferencesDataStoreFile("key_value") },
+            corruptionHandler =
+                ReplaceFileCorruptionHandler(
+                    produceNewData = { emptyPreferences() },
+                ),
         )
 }

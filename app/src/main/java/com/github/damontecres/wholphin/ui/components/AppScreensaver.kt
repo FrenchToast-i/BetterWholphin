@@ -60,6 +60,7 @@ import com.github.damontecres.wholphin.ui.CrossFadeFactory
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_ALPHA
 import com.github.damontecres.wholphin.ui.nav.TOP_SCRIM_END_FRACTION
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -121,19 +122,27 @@ fun AppScreensaverContent(
         modifier
             .background(Color.Black),
     ) {
-        val infiniteTransition = rememberInfiniteTransition()
-        val scale by infiniteTransition.animateFloat(
-            1f,
-            if (animate) 1.1f else 1f,
-            infiniteRepeatable(
-                tween(
-                    durationMillis = duration.inWholeMilliseconds.toInt(),
-                    delayMillis = 500,
-                    easing = LinearEasing,
-                ),
-                repeatMode = RepeatMode.Reverse,
-            ),
-        )
+        // The slow push-in is the only motion here, so reduced motion stops it in every look.
+        val reduced = LocalReduceMotion.current
+        val scale =
+            if (animate && !reduced) {
+                val infiniteTransition = rememberInfiniteTransition()
+                val animated by infiniteTransition.animateFloat(
+                    1f,
+                    1.1f,
+                    infiniteRepeatable(
+                        tween(
+                            durationMillis = duration.inWholeMilliseconds.toInt(),
+                            delayMillis = 500,
+                            easing = LinearEasing,
+                        ),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                )
+                animated
+            } else {
+                1f
+            }
         when (currentItem) {
             ScreensaverItem.Empty -> {
                 ScreensaverPlaceholder(

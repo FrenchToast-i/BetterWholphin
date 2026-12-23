@@ -74,6 +74,17 @@ class VersionCompareTests {
     }
 
     @Test
+    fun testTryFromStringRejectsBadInputWithoutThrowing() {
+        Assert.assertNull(Version.tryFromString(null))
+        Assert.assertNull(Version.tryFromString(""))
+        Assert.assertNull(Version.tryFromString("not a version"))
+        // Enormous numbers must not throw NumberFormatException.
+        Assert.assertNull(Version.tryFromString("99999999999999999999.0.0"))
+        Assert.assertNull(Version.tryFromString("1.0.0-99999999999999999999-gabc1234"))
+        Assert.assertEquals(V_0_2_0, Version.tryFromString("v0.2.0"))
+    }
+
+    @Test
     fun testToString() {
         Assert.assertEquals("v0.2.0", V_0_2_0.toString())
         Assert.assertEquals("v0.2.0", V_0_2_0_0.toString())

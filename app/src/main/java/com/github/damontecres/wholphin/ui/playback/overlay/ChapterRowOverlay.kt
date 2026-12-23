@@ -56,21 +56,25 @@ fun ChapterRowOverlay(
         remember {
             val position = player.currentPosition.milliseconds
             val index =
-                chapters
-                    .indexOfFirst { it.position > position }
-                    .minus(1)
-                    .let {
-                        if (it < 0) {
-                            // Didn't find a chapter, so it's either the first or last
-                            if (position < chapters.first().position) {
-                                0
+                if (chapters.isEmpty()) {
+                    0
+                } else {
+                    chapters
+                        .indexOfFirst { it.position > position }
+                        .minus(1)
+                        .let {
+                            if (it < 0) {
+                                // Didn't find a chapter, so it's either the first or last
+                                if (position < chapters.first().position) {
+                                    0
+                                } else {
+                                    chapters.lastIndex
+                                }
                             } else {
-                                chapters.lastIndex
+                                it
                             }
-                        } else {
-                            it
-                        }
-                    }.coerceIn(0, chapters.lastIndex)
+                        }.coerceIn(0, chapters.lastIndex)
+                }
             index
         }
     val listState = rememberLazyListState(chapterIndex)

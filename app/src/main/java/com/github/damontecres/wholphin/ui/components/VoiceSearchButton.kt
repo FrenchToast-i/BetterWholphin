@@ -60,6 +60,7 @@ import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import kotlinx.coroutines.delay
 
@@ -268,47 +269,76 @@ private fun VoiceSearchOverlay(
             Color.White
         }
 
-    val animatedSoundLevel by animateFloatAsState(
-        targetValue = soundLevel,
-        animationSpec = tween(durationMillis = SOUND_LEVEL_ANIM_MS),
-        label = "soundLevel",
-    )
+    // Reduced motion holds the bubble, the ripple and the dots still. The ripples and dots only
+    // animate while they are actually shown (listening, or waiting for the first result), so the
+    // dialog is not running three transitions behind a static screen.
+    val reduced = LocalReduceMotion.current
+    val animatedSoundLevel =
+        if (reduced) {
+            soundLevel
+        } else {
+            val byAnimation by animateFloatAsState(
+                targetValue = soundLevel,
+                animationSpec = tween(durationMillis = SOUND_LEVEL_ANIM_MS),
+                label = "soundLevel",
+            )
+            byAnimation
+        }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val basePulse by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.05f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(durationMillis = BASE_PULSE_ANIM_MS),
-                repeatMode = RepeatMode.Reverse,
-            ),
-        label = "basePulse",
-    )
+    val transition = if (reduced) null else rememberInfiniteTransition(label = "pulse")
+    val basePulse =
+        if (transition != null) {
+            val byPulse by transition.animateFloat(
+                initialValue = 1f,
+                targetValue = 1.05f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(durationMillis = BASE_PULSE_ANIM_MS),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                label = "basePulse",
+            )
+            byPulse
+        } else {
+            1f
+        }
 
     // Only animate ripples when actively listening (not starting, processing, or in error)
-    val shouldAnimateRipples = !isStarting && !isProcessing && errorMessage == null
-    val rippleProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (shouldAnimateRipples) 1f else 0f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(durationMillis = RIPPLE_ANIM_MS),
-                repeatMode = RepeatMode.Restart,
-            ),
-        label = "ripple",
-    )
+    val shouldAnimateRipples = !reduced && !isStarting && !isProcessing && errorMessage == null
+    val rippleProgress =
+        if (transition != null && shouldAnimateRipples) {
+            val byRipple by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(durationMillis = RIPPLE_ANIM_MS),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                label = "ripple",
+            )
+            byRipple
+        } else {
+            0f
+        }
 
-    val dotAnimation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 4f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(durationMillis = DOTS_ANIM_MS),
-                repeatMode = RepeatMode.Restart,
-            ),
-        label = "dots",
-    )
+    val dotsActive = !reduced && (isStarting || isProcessing)
+    val dotAnimation =
+        if (transition != null && dotsActive) {
+            val byDots by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 4f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(durationMillis = DOTS_ANIM_MS),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                label = "dots",
+            )
+            byDots
+        } else {
+            0f
+        }
 
     val bubbleScale = basePulse + (animatedSoundLevel * SOUND_LEVEL_SCALE_FACTOR)
 

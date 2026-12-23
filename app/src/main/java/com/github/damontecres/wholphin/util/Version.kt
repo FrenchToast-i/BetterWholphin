@@ -102,11 +102,13 @@ data class Version(
             return if (m == null) {
                 null
             } else {
-                val major = m.groups[1]!!.value.toInt()
-                val minor = m.groups[2]!!.value.toInt()
-                val patch = m.groups[3]!!.value.toInt()
+                // toIntOrNull: a stored or server-provided string with an enormous number must
+                // make tryFromString return null, not throw NumberFormatException.
+                val major = m.groups[1]?.value?.toIntOrNull() ?: return null
+                val minor = m.groups[2]?.value?.toIntOrNull() ?: return null
+                val patch = m.groups[3]?.value?.toIntOrNull() ?: return null
                 // group 4 is the optional commit info
-                val numCommits = m.groups[5]?.value?.toInt()
+                val numCommits = m.groups[5]?.value?.let { it.toIntOrNull() ?: return null }
                 val hash = m.groups[6]?.value
                 Version(major, minor, patch, numCommits, hash)
             }
