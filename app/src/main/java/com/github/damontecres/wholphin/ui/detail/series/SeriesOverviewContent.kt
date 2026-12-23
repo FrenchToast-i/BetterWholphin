@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.R
@@ -116,6 +118,12 @@ fun SeriesOverviewContent(
     // The episode row scrolls itself into view: the whole header block above it is taller than
     // the screen, so bringing that block into view left the focused episode cut off at the edge.
     val episodeRowBringIntoView = remember { BringIntoViewRequester() }
+    // Top of the focused-episode pane inside the scrolling column. The page is taller than the
+    // screen, so the initial focus on the episode row used to scroll just far enough to show the
+    // row and sliced the pane above it into a thin strip of clipped overview text. Anchoring the
+    // scroll to the pane's top shows the whole pane and the focused row together.
+    var headerPaneTop by remember { mutableIntStateOf(0) }
+    val scrollState = rememberScrollState()
     var selectedTabIndex by rememberSaveable(position.seasonTabIndex) { mutableIntStateOf(position.seasonTabIndex) }
     LaunchedEffect(selectedTabIndex) {
         logTab("series_overview", selectedTabIndex)
@@ -130,7 +138,11 @@ fun SeriesOverviewContent(
     // makes the page scrollable. Ask again so the focused episode is not left cut off at the edge.
     LaunchedEffect(peopleInEpisode.isNotEmpty()) {
         if (cardRowHasFocus && peopleInEpisode.isNotEmpty()) {
-            episodeRowBringIntoView.bringIntoView()
+            if (headerPaneTop > 0) {
+                scrollState.animateScrollTo(headerPaneTop)
+            } else {
+                episodeRowBringIntoView.bringIntoView()
+            }
         }
     }
     val expressive = LocalMaterialExpressive.current
@@ -141,7 +153,6 @@ fun SeriesOverviewContent(
             label = "pageDimming",
         )
 
-    val scrollState = rememberScrollState()
     val scrollConnection = rememberDelayedNestedScroll()
     var requestFocusAfterSeason by remember { mutableStateOf(false) }
 
@@ -235,7 +246,13 @@ fun SeriesOverviewContent(
                     },
                     // The pane's own drop shadow would otherwise fill the column's 4dp gap and
                     // fuse it to the season strip above and the episode row below.
-                    modifier = Modifier.fillMaxWidth(.6f).padding(top = 8.dp, bottom = 10.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth(.6f)
+                            .padding(top = 8.dp, bottom = 10.dp)
+                            .onGloballyPositioned {
+                                headerPaneTop = it.positionInParent().y.toInt()
+                            },
                 )
 
                 // The actions belong above the episode row. Below it they sat past the bottom
@@ -305,7 +322,11 @@ fun SeriesOverviewContent(
                                     .onFocusChanged {
                                         if (it.hasFocus && !cardRowHasFocus) {
                                             scope.launch {
-                                                episodeRowBringIntoView.bringIntoView()
+                                                if (headerPaneTop > 0) {
+                                                    scrollState.animateScrollTo(headerPaneTop)
+                                                } else {
+                                                    episodeRowBringIntoView.bringIntoView()
+                                                }
                                             }
                                         }
                                         cardRowHasFocus = it.hasFocus

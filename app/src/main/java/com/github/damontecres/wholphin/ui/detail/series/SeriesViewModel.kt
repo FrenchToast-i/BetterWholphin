@@ -452,28 +452,33 @@ class SeriesViewModel
          * playback progress, else the first unwatched episode, else the first episode.
          */
         private suspend fun findNextUpEpisodeIndex(pager: ApiRequestPager<GetEpisodesRequest>): Int {
-            val count = minOf(pager.size, pager.pageSize)
+            // Scan the whole season, not just the first page: a show with more than 100 episodes
+            // can be mid-way through a later page, and that is exactly the episode the viewer
+            // expects the season card to land on.
+            val count = pager.size
             if (count <= 0) return 0
-            val episodes =
-                (0 until count).mapNotNull {
-                    try {
-                        pager.getBlocking(it)
-                    } catch (ex: CancellationException) {
-                        throw ex
-                    } catch (ex: Exception) {
-                        null
-                    }
+            suspend fun episodeAt(index: Int): BaseItem? =
+                try {
+                    pager.getBlocking(index)
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    null
                 }
             val resumeIndex =
-                episodes.indexOfFirst { episode ->
-                    val userData = episode.data.userData
+                (0 until count).firstOrNull { index ->
+                    val userData = episodeAt(index)?.data?.userData
                     userData != null &&
                         (userData.playbackPositionTicks ?: 0L) > 0L &&
                         userData.played != true
                 }
-            if (resumeIndex >= 0) return resumeIndex
-            val firstUnwatched = episodes.indexOfFirst { it.data.userData?.played != true }
-            return firstUnwatched.coerceAtLeast(0)
+            if (resumeIndex != null) return resumeIndex
+            val firstUnwatched =
+                (0 until count).firstOrNull { index ->
+                    val episode = episodeAt(index) ?: return@firstOrNull false
+                    episode.data.userData?.played != true
+                }
+            return firstUnwatched ?: 0
         }
 
         fun loadEpisodes(
