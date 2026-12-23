@@ -345,7 +345,7 @@ fun PreferencesContent(
                                 installedVersion.toString().takeIf { it.isNotBlank() },
                             ).joinToString("  \u00B7  "),
                         style = GlassType.settingsSummary,
-                        color = Color.White.copy(alpha = 0.48f),
+                        color = Color.White.copy(alpha = 0.68f),
                     )
                     // The rail names sections in one word each; this line says what the chosen
                     // one is for, so a viewer does not have to open three of them to learn
@@ -1256,9 +1256,11 @@ fun PreferencesPage(
                                     shape = RoundedCornerShape(GlassTokens.panelRadius),
                                     // A settings sheet is a text surface, not a hero: it takes a
                                     // light, even smoke so the list holds over any artwork, while
-                                    // the edges still refract. The lens is never turned off.
-                                    tint = Color.Black.copy(alpha = 0.30f),
-                                    scrim = 0.55f,
+                                    // the edges still refract. The lens is never turned off. 40%
+                                    // keeps white rows legible over a bright poster without
+                                    // hiding the artwork behind the sheet.
+                                    tint = Color.Black.copy(alpha = 0.40f),
+                                    scrim = 0.70f,
                                 ),
                     )
                 }

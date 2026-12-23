@@ -32,8 +32,13 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -379,7 +384,11 @@ fun GlassTopBar(
                         }
                     total + measure(item.label, style) + pillPadding * 2
                 }
-            return pills + pillGap * (barItems.size - 1) + capsulePadding * 2
+            // A small safety margin per label keeps rounding in the text measurer from shrinking
+            // the capsule below what the pills actually draw (which clipped the first and last
+            // labels instead of letting the capsule scroll).
+            val safety = 2.dp * barItems.size
+            return pills + pillGap * (barItems.size - 1) + capsulePadding * 2 + safety
         }
 
         val discCount =
@@ -391,37 +400,44 @@ fun GlassTopBar(
         // rather than counting it as one pillHeight; otherwise the bar claims to fit and clips.
         val settingsWidth = if (showSettings) (if (miniBar) SettingsDiscWidth else SettingsDiscWidth + 6.dp) else 0.dp
         val discWidth = if (showSettings) pillHeight * (discCount - 1) + settingsWidth else pillHeight * discCount
-        val gaps = (slots - 1).coerceAtLeast(0)
         val fullClockWidth = measure(time, GlassType.clock) + 26.dp
 
+        // The non-scrolling row carries an extra Spacer child to hold the trailing cluster against
+        // the edge, and Arrangement.spacedBy puts a gap on both sides of it. Counting the gaps from
+        // the capsule and disc slots alone under-measured the row by one gap, which is what let the
+        // right-hand cluster run past the screen edge and sit on top of the clock.
         fun total(
             compact: Boolean,
             clockWidth: Dp,
-        ): Dp =
-            capsuleWidth(compact) +
+            scrolling: Boolean,
+        ): Dp {
+            val extraChild = if (!scrolling && barItems.isNotEmpty()) 1 else 0
+            val gaps = (slots - 1 + extraChild).coerceAtLeast(0)
+            return capsuleWidth(compact) +
                 discWidth +
                 clockWidth * clockCount +
                 barGap * gaps
+        }
 
         // Spacious until the labels stop fitting, compact until even the smaller type stops
         // fitting, and only then a capsule that scrolls. A television with every control turned
         // off gets one small capsule hugging three labels rather than a bar-wide sheet of glass.
         val available = if (maxWidth.value.isFinite()) maxWidth else Dp.Infinity
         val spacious =
-            !miniBar && total(compact = false, clockWidth = fullClockWidth) <= available
+            !miniBar && total(compact = false, clockWidth = fullClockWidth, scrolling = false) <= available
         val compact = miniBar || !spacious
         val scrolling =
-            !spacious && total(compact = true, clockWidth = if (showClock) pillHeight else 0.dp) > available
+            !spacious &&
+                total(compact = true, clockWidth = if (showClock) pillHeight else 0.dp, scrolling = false) > available
         val watchFace = compact && meridiem.isNotEmpty()
 
         val selectedItemIndex = barItems.indexOfFirst { it.selected }
         // A tab bar that scrolls has to keep the current tab on screen, otherwise the bar drifts
-        // away from the page it is describing.
+        // away from the page it is describing. The row fades its own edges while it scrolls (see
+        // the LazyRow below), so aligning the tab before the current one gives the viewer one
+        // neighbour of context without a hard-sliced label.
         LaunchedEffect(selectedItemIndex, barItems.size, scrolling) {
             if (scrolling && selectedItemIndex >= 0) {
-                // Align the tab *before* the current one to the edge. Landing the selected tab
-                // exactly on the edge leaves the previous label sliced in half ("earch"), which
-                // reads as a rendering bug rather than as a row that scrolls.
                 listState.animateScrollToItem((selectedItemIndex - 1).coerceAtLeast(0))
             }
         }
@@ -494,6 +510,30 @@ fun GlassTopBar(
                         state = listState,
                         horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            if (scrolling) {
+                                // Soft edges instead of a hard clip: a destination sliced mid-label at
+                                // the capsule edge reads as a rendering fault, while a short fade
+                                // reads as a row with more to the left or right.
+                                Modifier
+                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                    .drawWithContent {
+                                        drawContent()
+                                        val fade = 14.dp.toPx().coerceAtMost(size.width / 3f)
+                                        drawRect(
+                                            brush =
+                                                Brush.horizontalGradient(
+                                                    0f to Color.Transparent,
+                                                    fade / size.width to Color.Black,
+                                                    (size.width - fade) / size.width to Color.Black,
+                                                    1f to Color.Transparent,
+                                                ),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
+                            } else {
+                                Modifier
+                            },
                     ) {
                         itemsIndexed(barItems, key = { _, item -> item.key }) { index, item ->
                             BarPill(
@@ -779,7 +819,7 @@ private fun SettingsPill(
 }
 
 /** The gear's fixed slot width: a disc plus a short label. */
-private val SettingsDiscWidth = 96.dp
+private val SettingsDiscWidth = 104.dp
 
 @Composable
 private fun IconPill(
