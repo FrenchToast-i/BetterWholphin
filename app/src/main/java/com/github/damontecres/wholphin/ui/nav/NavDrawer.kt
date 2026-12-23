@@ -427,11 +427,17 @@ fun NavDrawer(
         viewModel.setShowMore(false)
     }
     // Back out of the drawer itself. Without this the press fell through to the page (popping it
-    // from under the open drawer) or, on Home, left the app entirely.
+    // from under the open drawer) or, on Home, left the app entirely. On Home the drawer is the
+    // root menu, so a second Back there leaves the app instead of closing and reopening the
+    // drawer forever.
     BackHandler(
         enabled = !liquidGlass && !expressiveShell && drawerState.currentValue == DrawerValue.Open && !moreExpanded,
     ) {
-        leaveDrawer()
+        if (destination is Destination.Home) {
+            viewModel.navigationManager.goBack()
+        } else {
+            leaveDrawer()
+        }
     }
 
     if (expressiveShell && !liquidGlass) {

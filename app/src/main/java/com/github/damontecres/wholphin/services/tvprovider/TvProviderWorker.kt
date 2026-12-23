@@ -96,48 +96,53 @@ class TvProviderWorker
 
                 Timber.v("potentialItemsToAddIds=%s", potentialItemsToAddIds)
                 val currentItems = getCurrentTvChannelNextUp()
-                val currentItemIds = currentItems.map { it.internalProviderId }
+                val currentItemIds = currentItems.mapNotNull { it.internalProviderId }
 
-                // TODO Remove after v0.6.5 release
-                // This cleans up movies that are using the poster image, see https://github.com/damontecres/Wholphin/issues/1425
+                // A row the viewer removed from the launcher is marked not browsable. Remember
+                // those ids so the next refresh does not put them straight back, and forget an
+                // id once the server no longer offers it (watched or left Next Up).
+                val channelsPrefs = context.getSharedPreferences(CHANNELS_PREFS, Context.MODE_PRIVATE)
+                val dismissedKey = KEY_DISMISSED_PREFIX + userId
+                val previouslyDismissed = channelsPrefs.getStringSet(dismissedKey, emptySet()).orEmpty()
+                val userRemovedIds = currentItems.filterNot { it.isBrowsable }.mapNotNull { it.internalProviderId }
+                val dismissed =
+                    mergeDismissedIds(
+                        previouslyDismissed = previouslyDismissed,
+                        userRemovedIds = userRemovedIds,
+                        potentialIds = potentialItemsToAddIds,
+                    )
+                if (dismissed != previouslyDismissed) {
+                    channelsPrefs.edit(true) { putStringSet(dismissedKey, dismissed) }
+                }
+
+                val desired =
+                    potentialItemsToAdd
+                        .filter { it.id.toString() !in dismissed }
+                        .mapNotNull { convert(it) }
+                // Replace the whole row, not only the added and removed ids: a title already on
+                // the row still changes its episode, resume position and engagement time.
                 currentItems
-                    .filter {
-                        it.type == WatchNextPrograms.TYPE_MOVIE &&
-                            it.posterArtUri
-                                .toString()
-                                .lowercase()
-                                .contains("primary")
-                    }.map { TvContractCompat.buildWatchNextProgramUri(it.id) }
-                    .forEach {
-                        context.contentResolver.delete(it, null, null)
-                    }
-                // End temporary clean up
-
-                val toRemove =
-                    currentItems.filterNot { it.internalProviderId in potentialItemsToAddIds }
-
-                val userRemoved = currentItems.filterNot { it.isBrowsable }
-                val userRemovedIds = userRemoved.map { it.internalProviderId }
-                Timber.v("toRemove (%s)=%s", toRemove.size, toRemove.map { it.internalProviderId })
-                val toAdd =
-                    potentialItemsToAdd.filter { it.id.toString() !in currentItemIds && it.id.toString() !in userRemovedIds }
-                Timber.v("toAdd (%s)=%s", toAdd.size, toAdd.map { it.id })
-
-                // Remove existing items if they are no longer in the next up from server
-                (toRemove + userRemoved)
                     .map { TvContractCompat.buildWatchNextProgramUri(it.id) }
                     .forEach {
                         context.contentResolver.delete(it, null, null)
                     }
+                Timber.v(
+                    "Replacing watch next row: current=%s desired=%s dismissed=%s",
+                    currentItemIds.size,
+                    desired.size,
+                    dismissed.size,
+                )
 
-                // Add new ones
+                // Add the fresh rows
                 val addedCount =
-                    context.contentResolver.bulkInsert(
-                        WatchNextPrograms.CONTENT_URI,
-                        toAdd
-                            .map { convert(it).toContentValues() }
-                            .toTypedArray(),
-                    )
+                    if (desired.isEmpty()) {
+                        0
+                    } else {
+                        context.contentResolver.bulkInsert(
+                            WatchNextPrograms.CONTENT_URI,
+                            desired.map { it.toContentValues() }.toTypedArray(),
+                        )
+                    }
                 Timber.v("Added %s", addedCount)
 
                 addOtherChannels()
@@ -180,7 +185,7 @@ class TvProviderWorker
                 )?.map(WatchNextProgram::fromCursor)
                 .orEmpty()
 
-        private fun convert(item: BaseItem): WatchNextProgram =
+        private fun convert(item: BaseItem): WatchNextProgram? =
             WatchNextProgram
                 .Builder()
                 .apply {
@@ -210,11 +215,7 @@ class TvProviderWorker
                         ?.let(::setDurationMillis)
 
                     setLastEngagementTimeUtcMillis(
-                        dto.userData
-                            ?.lastPlayedDate
-                            ?.atZone(ZoneId.systemDefault())
-                            ?.toEpochSecond()
-                            ?: Date().time, // TODO
+                        watchNextEngagementMillis(dto.userData?.lastPlayedDate),
                     )
 
                     setTitle(item.title)
@@ -231,7 +232,9 @@ class TvProviderWorker
                             BaseItemKind.EPISODE -> ImageType.THUMB
                             else -> if (ImageType.THUMB in item.data.imageTags.orEmpty()) ImageType.THUMB else ImageType.PRIMARY
                         }
-                    setPosterArtUri(imageUrlService.getItemImageUrl(item, imageType)!!.toUri())
+                    setPosterArtUri(
+                        imageUrlService.getItemImageUrl(item, imageType)?.toUri() ?: return null,
+                    )
 
                     setIntent(
                         Intent(context, MainActivity::class.java)
@@ -296,11 +299,7 @@ class TvProviderWorker
 
                 // Delete & replace this channel's own rows only. Deleting every preview program
                 // wiped the live sport row every time the recently added row refreshed.
-                context.contentResolver.delete(
-                    TvContractCompat.PreviewPrograms.CONTENT_URI,
-                    "${TvContractCompat.PreviewPrograms.COLUMN_CHANNEL_ID}=?",
-                    arrayOf(ContentUris.parseId(channelId).toString()),
-                )
+                deleteChannelPrograms(ContentUris.parseId(channelId))
                 val count =
                     context.contentResolver.bulkInsert(
                         TvContractCompat.PreviewPrograms.CONTENT_URI,
@@ -411,11 +410,7 @@ class TvProviderWorker
             val channelsPrefs = context.getSharedPreferences(CHANNELS_PREFS, Context.MODE_PRIVATE)
             val channelUri = resolveChannel(channelsPrefs, KEY_SPORT_CHANNEL, R.string.live_sport_row)
             // Replace only this row. The recently added row has its own programs.
-            context.contentResolver.delete(
-                TvContractCompat.PreviewPrograms.CONTENT_URI,
-                "${TvContractCompat.PreviewPrograms.COLUMN_CHANNEL_ID}=?",
-                arrayOf(ContentUris.parseId(channelUri).toString()),
-            )
+            deleteChannelPrograms(ContentUris.parseId(channelUri))
             val rows =
                 games.mapNotNull { (channelId, dto) ->
                     val channel = channels[channelId] ?: return@mapNotNull null
@@ -465,6 +460,38 @@ class TvProviderWorker
                     rows.map { it.toContentValues() }.toTypedArray(),
                 )
             Timber.v("Inserted %s live sport rows", count)
+        }
+
+        /**
+         * Delete this channel's preview programs.
+         *
+         * Android's TvProvider rejects a delete (or a query) with a selection on
+         * `preview_program` ("Selection not allowed for content://android.media.tv/preview_program"),
+         * so read the rows and delete each one by its own URI. That was throwing out of
+         * [addOtherChannels] and failing the whole worker on recent Android TV builds.
+         */
+        private fun deleteChannelPrograms(channelId: Long) {
+            val projection =
+                arrayOf(
+                    TvContractCompat.BaseTvColumns._ID,
+                    TvContractCompat.PreviewPrograms.COLUMN_CHANNEL_ID,
+                )
+            context.contentResolver
+                .query(TvContractCompat.PreviewPrograms.CONTENT_URI, projection, null, null, null)
+                ?.use { cursor ->
+                    val idIndex = cursor.getColumnIndexOrThrow(TvContractCompat.BaseTvColumns._ID)
+                    val channelIndex = cursor.getColumnIndexOrThrow(TvContractCompat.PreviewPrograms.COLUMN_CHANNEL_ID)
+                    while (cursor.moveToNext()) {
+                        if (cursor.getLong(channelIndex) == channelId) {
+                            val uri =
+                                ContentUris.withAppendedId(
+                                    TvContractCompat.PreviewPrograms.CONTENT_URI,
+                                    cursor.getLong(idIndex),
+                                )
+                            context.contentResolver.delete(uri, null, null)
+                        }
+                    }
+                }
         }
 
         private fun channelExists(channelUri: Uri): Boolean =
@@ -556,6 +583,7 @@ class TvProviderWorker
             private const val CHANNELS_PREFS = "channels"
             private const val KEY_LATEST_CHANNEL = "latest"
             private const val KEY_SPORT_CHANNEL = "sport"
+            private const val KEY_DISMISSED_PREFIX = "dismissed_"
 
             /**
              * One rebuild of a vanished channel, then give up: a second failure is not a stale id.

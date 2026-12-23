@@ -170,6 +170,9 @@ class MainActivity : AppCompatActivity() {
     private var playerBackend: PlayerBackend? = null
     private var pendingBugReport = false
 
+    /** Identity-guarded so a finishing activity does not clear the next activity's callback. */
+    private val exitApp: () -> Unit = { finish() }
+
     private val bugReportLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val data = result.data
@@ -182,6 +185,19 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         instance = this
+        navigationManager.onExit = exitApp
+        // Returning Home after watching something is the moment the launcher's Play Next row is
+        // most visibly stale. Refresh it now instead of waiting for the hourly worker or the app
+        // being stopped.
+        var previousTop: Destination? = null
+        navigationManager.stackVersion
+            .onEach {
+                val top = navigationManager.backStack.lastOrNull()
+                if (top is Destination.Home && previousTop != null && previousTop !is Destination.Home) {
+                    tvProviderSchedulerService.launchOneTimeRefresh()
+                }
+                previousTop = top
+            }.launchIn(lifecycleScope)
         maybeStartBugReport(intent)
         Timber.i("MainActivity.onCreate: savedInstanceState is null=${savedInstanceState == null}")
         lifecycle.addObserver(playbackLifecycleObserver)
@@ -303,10 +319,33 @@ class MainActivity : AppCompatActivity() {
             screensaverService.stop(false)
             screensaverService.pulse()
             return true
-        } else {
-            screensaverService.pulse()
-            return super.dispatchKeyEvent(event)
         }
+        screensaverService.pulse()
+        // Compose handles the D-pad and Enter keys itself; a gamepad sends A and B instead.
+        // Translate them once at the window so every focusable card, button and dialog works
+        // from a controller without each screen knowing about gamepads.
+        val mappedKeyCode =
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_DPAD_CENTER
+                KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BACK
+                else -> 0
+            }
+        if (mappedKeyCode != 0) {
+            val mapped =
+                KeyEvent(
+                    event.downTime,
+                    event.eventTime,
+                    event.action,
+                    mappedKeyCode,
+                    event.repeatCount,
+                    event.metaState,
+                    event.deviceId,
+                    event.scanCode,
+                    event.flags,
+                )
+            return super.dispatchKeyEvent(mapped)
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onResume() {
@@ -384,6 +423,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (navigationManager.onExit === exitApp) {
+            navigationManager.onExit = null
+        }
         super.onDestroy()
         Timber.d("onDestroy")
     }
