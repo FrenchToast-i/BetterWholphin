@@ -319,6 +319,9 @@ fun TvGuideGrid(
  * The reference EPG is denser than the glass guide: 44dp channel rows and 40dp programme blocks,
  * a narrow number-plus-logo identity column, and half-hour columns wide enough for a full title.
  */
+/** Programmes longer than this are treated as spanning the timeline when they take focus. */
+private const val LONG_PROGRAMME_HOURS = 8f
+
 private val epgGuideDimensions =
     ProgramGuideDimensions(
         timelineHourWidth = 300.dp,
@@ -699,10 +702,16 @@ internal fun TvGuideGridContent(
                     // Using the duration for endHour accounts for daylight savings switch
                     // Eg a 1:30am-1:00am show
                     val duration = abs(program.endHours - program.startHours)
+                    // A programme that began before the guide window has a negative start hour.
+                    // Left unclamped its cell is laid out to the left of the timeline, over the
+                    // channel column, and a focused 48-hour entry painted a white band across the
+                    // whole guide. Clamp the cell to the timeline so it stays inside its slot.
+                    val start = program.startHours.coerceAtLeast(0f)
+                    val end = (program.startHours + duration).coerceAtLeast(start + 0.01f)
                     ProgramGuideItem.Program(
                         channelIndex,
-                        program.startHours,
-                        program.startHours + duration,
+                        start,
+                        end,
                     )
                 },
             ) { programIndex ->
@@ -744,12 +753,25 @@ internal fun TvGuideGridContent(
                                     onFocusProgram.invoke(program)
                                     onFocusChannel.invoke(channels.getOrNull(channelIndex) ?: return@onFocusChanged)
                                     if (!suppressFocusScroll) {
+                                        // A long event (the 48-hour NFL entries) spans the whole
+                                        // timeline. Centring it scrolled the guide to the middle of
+                                        // the event (Thursday 1 AM); scroll only vertically so the
+                                        // row comes into view and the timeline stays put.
+                                        val longProgramme =
+                                            abs(program.endHours - program.startHours) > LONG_PROGRAMME_HOURS
                                         scope.launch {
                                             try {
-                                                state.animateToProgram(
-                                                    programIndex,
-                                                    Alignment.Center,
-                                                )
+                                                if (longProgramme) {
+                                                    state.animateToChannel(
+                                                        channelIndex,
+                                                        Alignment.CenterVertically,
+                                                    )
+                                                } else {
+                                                    state.animateToProgram(
+                                                        programIndex,
+                                                        Alignment.Center,
+                                                    )
+                                                }
                                             } catch (ex: Exception) {
                                                 Timber.e(ex, "Couldn't scroll to $programIndex")
                                             }
