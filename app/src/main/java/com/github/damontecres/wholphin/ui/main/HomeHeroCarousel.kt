@@ -288,7 +288,7 @@ internal fun HomeHeroCarousel(
 
 /** The full-bleed artwork for one carousel slide, with a slow push-in. */
 @Composable
-private fun HeroBackdrop(
+internal fun HeroBackdrop(
     item: BaseItem,
     reduced: Boolean,
 ) {
@@ -346,10 +346,11 @@ private fun HeroBackdrop(
 
 /** Kicker, logo (or title), metadata, synopsis and resume rule for one carousel slide. */
 @Composable
-private fun HeroCopy(
+internal fun HeroCopy(
     slide: HomeCarouselSlide,
     now: LocalDateTime,
     showLogo: Boolean,
+    compact: Boolean = false,
 ) {
     val item = slide.item
     val expressive = LocalMaterialExpressive.current
@@ -400,34 +401,36 @@ private fun HeroCopy(
         }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 5.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (isLive) {
-                if (glass) {
-                    LivePulseDot(modifier = Modifier.size(8.dp), color = LiveRed)
-                } else {
-                    Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
+        if (!compact) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (isLive) {
+                    if (glass) {
+                        LivePulseDot(modifier = Modifier.size(8.dp), color = LiveRed)
+                    } else {
+                        Box(Modifier.size(7.dp).background(LiveRed, CircleShape))
+                    }
                 }
+                Text(
+                    text = kicker,
+                    style = homeSectionLabelStyle(),
+                    color = Color.White.copy(alpha = 0.80f),
+                    fontWeight = if (expressive) FontWeight.Bold else FontWeight.SemiBold,
+                    letterSpacing = if (expressive) 1.2.sp else 1.1.sp,
+                )
             }
-            Text(
-                text = kicker,
-                style = homeSectionLabelStyle(),
-                color = Color.White.copy(alpha = 0.80f),
-                fontWeight = if (expressive) FontWeight.Bold else FontWeight.SemiBold,
-                letterSpacing = if (expressive) 1.2.sp else 1.1.sp,
-            )
         }
         TitleOrLogo(
             title = title,
             logoImageUrl = logoUrl,
             showLogo = showLogo,
-            modifier = Modifier.fillMaxWidth(0.88f),
-            logoHeight = 64.dp,
+            modifier = Modifier.fillMaxWidth(if (compact) 0.78f else 0.88f),
+            logoHeight = if (compact) 36.dp else 64.dp,
         )
         if (meta.isNotBlank()) {
             Text(
@@ -444,7 +447,7 @@ private fun HeroCopy(
                 modifier =
                     Modifier
                         .padding(top = 2.dp)
-                        .width(220.dp)
+                        .width(if (compact) 160.dp else 220.dp)
                         .height(3.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(Color.White.copy(alpha = 0.24f)),
@@ -457,7 +460,7 @@ private fun HeroCopy(
                 )
             }
         }
-        if (overview != null) {
+        if (!compact && overview != null) {
             Text(
                 text = overview,
                 style =
@@ -544,7 +547,7 @@ private fun HomeCarouselArrow(
 
 /** The carousel's position dots: the active slide is a long bright pill. */
 @Composable
-private fun HomeCarouselDots(
+internal fun HomeCarouselDots(
     count: Int,
     activeIndex: Int,
     modifier: Modifier = Modifier,

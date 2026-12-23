@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -44,6 +46,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -165,6 +168,10 @@ internal fun RenovatedHomeContent(
     // Kept here, not inside the carousel item: scrolling the hero out of the LazyColumn and back
     // must return to the same title instead of resetting to the first slide.
     var activeSlideKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // Glass collapses the full-screen hero into a compact row at the top of the shelves while the
+    // viewer is in the shelves, and expands it again when focus returns to the hero.
+    var heroExpanded by rememberSaveable { mutableStateOf(true) }
+    val focusManager = LocalFocusManager.current
     // "Waiting for you": when nothing is mid-watch, the shows with an episode already in the
     // library lead the page instead of the newest arrival. See [WaitingForYouPlanner].
     val waitingForYou =
@@ -243,60 +250,7 @@ internal fun RenovatedHomeContent(
                 .orEmpty()
         }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(if (expressive) 20.dp else 18.dp),
-            // No content padding: fillParentMaxHeight subtracts it, so any bottom padding would
-            // shrink the "full-screen" hero below the screen height and let rows peek in. The
-            // bottom clearance lives in the trailing spacer item instead.
-            contentPadding = PaddingValues(0.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item(key = "lead") {
-                if (carouselSlides.isNotEmpty()) {
-                    HomeHeroCarousel(
-                        slides = carouselSlides,
-                        activeSlideKey = activeSlideKey,
-                        onActiveSlideKeyChange = { activeSlideKey = it },
-                        now = now,
-                        greeting = greeting,
-                        greetingSubtitle = greetingSubtitle,
-                        focusRequester = leadFocus,
-                        onPlay = onPlayItem,
-                        onDetails = onOpenItem,
-                        onUpdateBackdrop = onUpdateBackdrop,
-                        onHeroFocusChange = { focused ->
-                            // Returning to the hero from the shelves used to leave the list
-                            // part-scrolled, tucking the greeting, kicker and logo of the focused
-                            // hero control under the floating top bar. Anchor the carousel again
-                            // so the full hero copy is in view.
-                            if (
-                                focused &&
-                                (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0)
-                            ) {
-                                scope.launch {
-                                    if (reduceMotion) {
-                                        listState.scrollToItem(0)
-                                    } else {
-                                        listState.animateScrollToItem(0)
-                                    }
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().fillParentMaxHeight(),
-                    )
-                } else {
-                    val topInset = if (glass) GlassTokens.contentTop else 8.dp
-                    Box(Modifier.fillMaxWidth().padding(top = topInset).then(shelfInset)) {
-                        when {
-                            homeRows.any { it is HomeRowLoadingState.Pending || it is HomeRowLoadingState.Loading } -> HomeLeadSkeleton()
-                            else -> HomeEmptyState()
-                        }
-                    }
-                }
-            }
-
+    fun LazyListScope.emitShelves() {
             if (liveRail.isNotEmpty()) {
                 item(key = "live") {
                     LiveNowSection(
@@ -436,8 +390,128 @@ internal fun RenovatedHomeContent(
             }
 
             item(key = "bottom") { Spacer(Modifier.height(Cards.height2x3 + 24.dp)) }
-        }
+    }
 
+    val shelfSpacing = if (expressive) 20.dp else 18.dp
+    if (glass) {
+        Column(modifier = modifier.fillMaxSize()) {
+            if (carouselSlides.isNotEmpty()) {
+                GlassHomeHeroStage(
+                    slides = carouselSlides,
+                    activeSlideKey = activeSlideKey,
+                    onActiveSlideKeyChange = { activeSlideKey = it },
+                    expanded = heroExpanded,
+                    onHeroFocusChange = { focused -> if (focused) heroExpanded = true },
+                    onRequestFocusDown = {
+                        // Collapse first, then wait for the shelf list to grow under the compact
+                        // row and move focus into the first shelf card.
+                        heroExpanded = false
+                        scope.launch {
+                            repeat(48) {
+                                if (focusManager.moveFocus(FocusDirection.Down)) return@launch
+                                delay(24)
+                            }
+                        }
+                    },
+                    now = now,
+                    greeting = greeting,
+                    greetingSubtitle = greetingSubtitle,
+                    focusRequester = leadFocus,
+                    onPlay = onPlayItem,
+                    onDetails = onOpenItem,
+                    onUpdateBackdrop = onUpdateBackdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            LazyColumn(
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(shelfSpacing),
+                contentPadding = PaddingValues(0.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        // Any focus inside the shelves collapses the hero, including touch and
+                        // discovery shelves whose focus callbacks do not go through a card.
+                        .onFocusChanged { if (it.hasFocus) heroExpanded = false },
+            ) {
+                if (carouselSlides.isEmpty()) {
+                    item(key = "lead_fallback") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = GlassTokens.contentTop)
+                                .then(shelfInset),
+                        ) {
+                            when {
+                                homeRows.any { it is HomeRowLoadingState.Pending || it is HomeRowLoadingState.Loading } ->
+                                    HomeLeadSkeleton()
+                                else -> HomeEmptyState()
+                            }
+                        }
+                    }
+                }
+                emitShelves()
+            }
+        }
+    } else {
+        Box(modifier = modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(shelfSpacing),
+                // No content padding: fillParentMaxHeight subtracts it, so any bottom padding would
+                // shrink the "full-screen" hero below the screen height and let rows peek in. The
+                // bottom clearance lives in the trailing spacer item instead.
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+            item(key = "lead") {
+                if (carouselSlides.isNotEmpty()) {
+                    HomeHeroCarousel(
+                        slides = carouselSlides,
+                        activeSlideKey = activeSlideKey,
+                        onActiveSlideKeyChange = { activeSlideKey = it },
+                        now = now,
+                        greeting = greeting,
+                        greetingSubtitle = greetingSubtitle,
+                        focusRequester = leadFocus,
+                        onPlay = onPlayItem,
+                        onDetails = onOpenItem,
+                        onUpdateBackdrop = onUpdateBackdrop,
+                        onHeroFocusChange = { focused ->
+                            // Returning to the hero from the shelves used to leave the list
+                            // part-scrolled, tucking the greeting, kicker and logo of the focused
+                            // hero control under the floating top bar. Anchor the carousel again
+                            // so the full hero copy is in view.
+                            if (
+                                focused &&
+                                (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0)
+                            ) {
+                                scope.launch {
+                                    if (reduceMotion) {
+                                        listState.scrollToItem(0)
+                                    } else {
+                                        listState.animateScrollToItem(0)
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().fillParentMaxHeight(),
+                    )
+                } else {
+                    val topInset = if (glass) GlassTokens.contentTop else 8.dp
+                    Box(Modifier.fillMaxWidth().padding(top = topInset).then(shelfInset)) {
+                        when {
+                            homeRows.any { it is HomeRowLoadingState.Pending || it is HomeRowLoadingState.Loading } -> HomeLeadSkeleton()
+                            else -> HomeEmptyState()
+                        }
+                    }
+                }
+            }
+
+                emitShelves()
+            }
+        }
     }
 }
 

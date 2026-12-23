@@ -60,6 +60,25 @@ a setting it never opens.
   with `adb exec-out run-as com.github.damontecres.wholphin.debug cat files/datastore/app_preferences.pb`
   and inspect them with `.emu-test/inspect_prefs.py` (the TMDB key field is masked; do not paste
   raw output that contains account data).
+- Second slim emulator `wholphin_tv_b` for a parallel UI check without touching `wholphin_tv`
+  or its lock. Create it once (same Android TV 34 x86 image, 1920x1080 density 320, but 1536 MB
+  RAM and 2 cores):
+  `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"; echo no | "$LOCALAPPDATA/Android/Sdk/cmdline-tools/latest/bin/avdmanager.bat" create avd -n wholphin_tv_b -k "system-images;android-34;android-tv;x86" -d tv_1080p --force`,
+  then set `hw.ramSize=1536` and `hw.cpu.ncore=2` in
+  `~/.android/avd/wholphin_tv_b.avd/config.ini`.
+  Launch it on its own ports (console 5556, adb serial `emulator-5556`):
+  `"$LOCALAPPDATA/Android/Sdk/emulator/emulator.exe" -avd wholphin_tv_b -no-window -no-audio -no-boot-anim -no-snapshot -memory 1536 -cores 2 -gpu swiftshader_indirect -port 5556`.
+  Use lock `.emu-test/emulator-lock-b`, never `emulator-lock`. Point your serial at the shared
+  relays with `adb -s emulator-5556 reverse tcp:<port> tcp:<port>` for 18096, 15055, 18080 and
+  8101; the four host relay processes are shared and only need one set running.
+  On a fresh `wholphin_tv_b`, add server `http://127.0.0.1:18096`, pick profile `Main` (approve
+  its Quick Connect code with the Jellyfin Admin login through `/QuickConnect/Authorize`, using
+  the local credentials file without echoing secrets). New installs already default to Liquid
+  Glass; choose the Christmas theme in Look & Feel if it is not already selected. The slim AVD
+  fits beside the main one on a 14 GB / 12-core machine (about 0.4-2.5 GB host memory free), but
+  software GPU rendering is slow and screenshot capture takes about a second. Stop only your own
+  emulator (`adb -s emulator-5556 emu kill`) and remove `.emu-test/emulator-lock-b`; leave the
+  shared relays running only while the main chat is still using them.
 - `.emu-test/` and `movies/` are local-only and excluded through `.git/info/exclude`. `.emu-test/`
   holds helper scripts that may contain household credentials (`seerr_request.py`) and database
   copies. Never stage, commit, screenshot or paste them, and do not run `git add -A` in this repo.
