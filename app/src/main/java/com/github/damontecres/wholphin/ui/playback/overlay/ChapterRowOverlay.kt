@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.playback.overlay
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -13,6 +14,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -22,6 +24,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
@@ -35,6 +38,8 @@ import com.github.damontecres.wholphin.ui.cards.ChapterCard
 import com.github.damontecres.wholphin.ui.components.HiddenFocusBox
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
+import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlin.time.Duration.Companion.milliseconds
@@ -91,9 +96,10 @@ fun ChapterRowOverlay(
         HiddenFocusBox(hiddenFocusRequester) {
             onChangeState.invoke(OverlayViewState.CONTROLLER)
         }
-        Text(
+        val glass = LocalLiquidGlass.current
+        OverlayRowHeading(
             text = stringResource(R.string.chapters),
-            style = MaterialTheme.typography.titleLarge,
+            glass = glass,
         )
         LazyRow(
             state = listState,
@@ -151,10 +157,12 @@ fun ChapterRowOverlay(
         if (hasNext) {
             Text(
                 text = stringResource(R.string.queue),
-                style = MaterialTheme.typography.titleLarge,
+                style = if (glass) GlassType.rowTitle else MaterialTheme.typography.titleLarge,
+                color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
                 modifier =
                     Modifier
-                        .padding(bottom = 8.dp)
+                        .padding(start = 16.dp, bottom = 8.dp)
+                        .then(if (glass) Modifier.overlayHeadingChip() else Modifier)
                         .onFocusChanged {
                             if (it.isFocused) onChangeState.invoke(OverlayViewState.QUEUE)
                         }.focusable(),
@@ -162,3 +170,27 @@ fun ChapterRowOverlay(
         }
     }
 }
+
+/**
+ * The heading of a row overlay (chapters, queue). Over video the bare white title had nothing
+ * behind it, so in Liquid Glass it sits on a smoked chip aligned with the row's first card.
+ */
+@Composable
+internal fun OverlayRowHeading(
+    text: String,
+    glass: Boolean,
+) {
+    Text(
+        text = text,
+        style = if (glass) GlassType.rowTitle else MaterialTheme.typography.titleLarge,
+        color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
+        modifier =
+            Modifier
+                .padding(start = 16.dp)
+                .then(if (glass) Modifier.overlayHeadingChip() else Modifier),
+    )
+}
+
+internal fun Modifier.overlayHeadingChip(): Modifier =
+    background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+        .padding(horizontal = 12.dp, vertical = 4.dp)

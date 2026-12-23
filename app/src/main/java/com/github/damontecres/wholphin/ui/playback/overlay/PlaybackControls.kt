@@ -895,6 +895,7 @@ fun <T> BottomDialog(
                         .fillMaxWidth()
 //                        .widthIn(max = 240.dp)
                         .wrapContentWidth(),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

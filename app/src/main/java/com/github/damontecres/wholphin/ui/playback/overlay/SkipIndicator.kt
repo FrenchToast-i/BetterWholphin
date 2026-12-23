@@ -3,9 +3,12 @@ package com.github.damontecres.wholphin.ui.playback.overlay
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,11 +70,19 @@ fun SkipIndicator(
         onFinish()
     }
 
-    Box(modifier = modifier.size(55.dp, 55.dp)) {
+    // A smoked disc keeps the arrow and count readable over bright frames; bare white ink on
+    // white snow (or a bright wall) disappeared completely.
+    Box(
+        modifier =
+            modifier
+                .size(55.dp, 55.dp)
+                .background(Color.Black.copy(alpha = 0.55f), CircleShape),
+    ) {
         Image(
             modifier =
                 Modifier
                     .fillMaxSize()
+                    .padding(8.dp)
                     .rotate(currentRotation)
                     .ifElse(backward, Modifier.scale(scaleX = -1f, scaleY = 1f)),
             painter = painterResource(id = R.drawable.circular_arrow_right),
@@ -78,7 +90,7 @@ fun SkipIndicator(
         )
         Text(
             modifier = Modifier.align(Alignment.Center),
-            color = MaterialTheme.colorScheme.onBackground,
+            color = Color.White,
             fontSize = 13.sp,
             style = MaterialTheme.typography.bodySmall,
             text = abs(durationMs / 1000).toString(),
