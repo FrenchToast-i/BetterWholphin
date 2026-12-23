@@ -348,7 +348,10 @@ private fun DiscoverRowData.leadingWith(
     val lead = (items as? DataLoadingState.Success)?.data.orEmpty().filter { it.type == type }
     val rest = (other.items as? DataLoadingState.Success)?.data.orEmpty().filter { it.type == type }
     val merged = (lead + rest).distinctBy { it.id }
-    return copy(
+    // Keep the medium's own row (its heading "Movies" or "TV Shows" and its request type).
+    // `copy` on the trending row kept the heading "Trending" on both shelves, so the page
+    // showed the same word twice and lost which row was films and which was television.
+    return other.copy(
         items =
             when {
                 items is DataLoadingState.Success || other.items is DataLoadingState.Success ->
