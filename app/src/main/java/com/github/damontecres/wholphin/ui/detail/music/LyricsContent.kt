@@ -31,6 +31,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -84,7 +85,11 @@ internal fun LyricsContent(
     val sheetPosition = positionMs?.plus(lyrics?.offsetMs ?: 0L)?.let { LyricsParse.msToTicks(it) }
     val waiting = remember(lines, current, sheetPosition) { WordHighlight.waitingShares(lines, current, sheetPosition) }
     val lineHeight = 62.dp
-    val anchor = remember(lines, current) { lyricAnchor(lines, current, lineHeight) }
+    val density = LocalDensity.current
+    // The sheet moves in pixels, not in dp numbers: `graphicsLayer.translationY` is pixels,
+    // so a dp value used raw moved half as far as the lines on a 2.0-density television and the
+    // current line drifted off the bottom of the pane after a few lines.
+    val anchor = remember(lines, current, lineHeight, density) { with(density) { lyricAnchor(lines, current, lineHeight).toPx() } }
     val expressive = LocalMaterialExpressive.current
     val reduceMotion = LocalReduceMotion.current
 
@@ -107,7 +112,7 @@ internal fun LyricsContent(
                 ),
     ) {
         val paneHeight = maxHeight
-        val centre = (paneHeight - lineHeight).value / 2f
+        val centrePx = with(density) { ((paneHeight - lineHeight) / 2).toPx() }
         // One suspension per line change, not a layout per frame: the sheet glides to the next
         // line and rests, which is how a singer's eye wants it.
         val origin = remember { Animatable(0f) }
@@ -137,7 +142,7 @@ internal fun LyricsContent(
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp)
                     .graphicsLayer {
-                        translationY = centre - origin.value.coerceAtLeast(0f)
+                        translationY = centrePx - origin.value.coerceAtLeast(0f)
                     },
         ) {
             lines.forEachIndexed { index, line ->
@@ -340,7 +345,7 @@ internal fun lyricAnchor(
     lines: List<LyricSheetLine>,
     current: Int?,
     lineHeight: Dp,
-): Float {
-    if (current == null || current <= 0) return 0f
-    return current.toFloat() * lineHeight.value
+): Dp {
+    if (current == null || current <= 0) return 0.dp
+    return lineHeight * current
 }
