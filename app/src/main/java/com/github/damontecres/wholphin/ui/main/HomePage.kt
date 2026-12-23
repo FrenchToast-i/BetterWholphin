@@ -265,6 +265,7 @@ fun HomePage(
                                         },
                                         onClearChosenStreams = {},
                                         onClickRemoveFromNextUp = viewModel::removeFromNextUp,
+                                        onClickPlayMusic = viewModel::playMusic,
                                     ),
                             )
                     }
