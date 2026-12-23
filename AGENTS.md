@@ -45,14 +45,16 @@ a setting it never opens.
     (18096 → 192.168.1.88:8096) and `adb reverse tcp:18096 tcp:18096`.
   - Seerr (`http://127.0.0.1:15055/`): `python .emu-test/tunnel.py 15055 192.168.1.88 5055` and
     `adb reverse tcp:15055 tcp:15055`.
-  - Personal stream server (`http://127.0.0.1:18080`): `python .emu-test/tunnel.py 18080 192.168.1.88 8101`
-    and `adb reverse tcp:18080 tcp:18080`.
-- Keys and accounts: `LOCAL-CREDENTIALS.md` (ignored) is where the household TMDB key, Seerr
-  account and Jellyfin account/API key belong; it was missing from the working folder on
-  22 December 2026. The emulator already has the `Main` Jellyfin profile on `sullivan-server`,
-  the Seerr server/login and the three relay URLs saved. The TMDB key is the one missing piece:
-  without it the TMDB/Seerr discovery shelves stay hidden. Ask for the key or add it in
-  Settings → Discovery. Never echo, log or commit a key.
+  - Personal stream server (`http://127.0.0.1:18080` on the device): `python .emu-test/tunnel.py 18080 192.168.1.88 8080`
+    and `adb reverse tcp:18080 tcp:18080`. The household URL is `http://192.168.1.88:8080`
+    (Jellyfin Companion); the emulator's saved stream URL is the relay `http://127.0.0.1:18080`.
+- Keys and accounts: `LOCAL-CREDENTIALS.md` (ignored) exists in the working folder since
+  23 December 2026 and holds the household TMDB v3 key and v4 read token, Seerr server and Admin
+  account, Jellyfin server/profile names and the relay table. The emulator has the `Main` Jellyfin
+  profile on `sullivan-server`, the Seerr server/login, the TMDB v3 key saved for profile `Main`
+  (Settings → Discovery → TMDB API key; stored in `AccountPreferences.tmdbApiKey`) and the three
+  relay URLs saved. Never echo, log or commit a key. Adding or changing the key: enter it in
+  Settings → Discovery on the emulator; no rebuild is needed.
 - Helpers: `python .emu-test/shot.py <name> [delay]` saves `.emu-test/<name>.png` and a 1200px
   `<name>s.jpg`; `adb shell input keyevent KEYCODE_DPAD_*` drives the D-pad; read saved device prefs
   with `adb exec-out run-as com.github.damontecres.wholphin.debug cat files/datastore/app_preferences.pb`
@@ -1038,10 +1040,11 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
   before starting a new UI pass and update it in the same change as the work. Do not delete
   finished entries; they are the record of what a previous pass decided and why.
 - `LOCAL-CREDENTIALS.md` holds the household's TMDB key, Seerr server/account and Jellyfin
-  server/account/API key (missing from this folder on 22 December 2026; see Emulator testing). It is
-  ignored by `.gitignore` **and** `.git/info/exclude` and must never
-  be committed, screenshotted, logged or pasted into a release. Deeper agent notes in this file
-  must likewise never contain a key.
+  server/profile names (the Jellyfin API key can be added when available; it is not needed for the
+  emulator, which is already signed in as `Main`). See **Emulator testing** for the current file
+  contents, relay table and emulator state. It is ignored by `.gitignore` **and**
+  `.git/info/exclude` and must never be committed, screenshotted, logged or pasted into a release.
+  Deeper agent notes in this file must likewise never contain a key.
 
 ## Profiles (glass setup screen)
 
