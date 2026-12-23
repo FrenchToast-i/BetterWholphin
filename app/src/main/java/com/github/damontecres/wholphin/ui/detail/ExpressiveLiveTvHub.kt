@@ -112,6 +112,9 @@ fun ExpressiveLiveTvHub(
     val tabs = LiveTab.entries
     var chosenTab by rememberSaveable { mutableStateOf<LiveTab?>(null) }
     val tab = chosenTab ?: if (sportCount > 0) LiveTab.Sports else LiveTab.OnNow
+    // The preview stream belongs to the grid while the viewer is moving through it, not to
+    // the page: focus on a pill or another tab releases the player.
+    var guideFocused by remember { mutableStateOf(false) }
     val contentTabFocus = remember { FocusRequester() }
     val lastChannel = lastChannelId?.let { channelsById[it] }
     val headerChannel = headerProgram?.let { channelsById[it.channelId] }
@@ -230,7 +233,7 @@ fun ExpressiveLiveTvHub(
                     Column(Modifier.fillMaxSize()) {
                         GuideInfoHeader(
                             program = headerProgram,
-                            channel = headerChannel,
+                            channel = if (guideFocused) headerChannel else null,
                             filters = filters,
                             now = now,
                             onOpenFilters = onOpenFilters,
@@ -249,6 +252,7 @@ fun ExpressiveLiveTvHub(
                             dense = true,
                             onProgramActions = onOpenProgram,
                             onChannelActions = onOpenChannelActions,
+                            onGuideFocusChange = { guideFocused = it },
                         )
                     }
                 }

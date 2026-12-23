@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,6 +105,8 @@ fun TvGuideGrid(
     onProgramActions: (TvProgram) -> Unit = {},
     /** Long press on a channel: the channel's own actions, not a second OK path. */
     onChannelActions: (TvChannel) -> Unit = {},
+    /** Whether focus is anywhere inside the guide grid; gates the masthead's live preview. */
+    onGuideFocusChange: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val state by viewModel.state.collectAsState()
@@ -285,6 +288,7 @@ fun TvGuideGrid(
                             // is watching; the slow path is everything else.
                             onProgramActions(program)
                         },
+                        onGuideFocusChange = onGuideFocusChange,
                         focusRequester = focusRequester,
                         // The page keeps the artwork behind it in glass mode; the guide itself
                         // draws one smoked sheet in TvGuideGridContent. Painting the theme
@@ -379,6 +383,7 @@ internal fun TvGuideGridContent(
     dense: Boolean = false,
     jumpRequest: GuideJump? = null,
     onJumpHandled: () -> Unit = {},
+    onGuideFocusChange: (Boolean) -> Unit = {},
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
@@ -526,7 +531,10 @@ internal fun TvGuideGridContent(
         }
     }
     Box(
-        modifier = modifier,
+        modifier =
+            modifier
+                .onFocusChanged { onGuideFocusChange(it.hasFocus) }
+                .focusGroup(),
     ) {
         // A guide is a spreadsheet of small white type, not a control that floats over artwork, so
         // it is the one surface in the app that is deliberately opaque: the slate (see

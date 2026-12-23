@@ -41,10 +41,32 @@ class StreamUpgradeService
         /** The last availability read for the title on screen, or null when it could not be read. */
         val availability = MutableStateFlow<SeerrAvailability?>(null)
 
+        /**
+         * The title the cached values above belong to.
+         *
+         * This service is a singleton, so without the key a second streamed title would inherit
+         * the first one's Jellyfin item: its metadata would describe another film and a hand-over
+         * could open the wrong title. A different title clears both values.
+         */
+        private var cachedFor: Pair<Int, Boolean>? = null
+
+        private fun noteTitle(
+            tmdbId: Int,
+            isMovie: Boolean,
+        ) {
+            val key = tmdbId to isMovie
+            if (cachedFor != key) {
+                cachedFor = key
+                libraryItemId.value = null
+                availability.value = null
+            }
+        }
+
         suspend fun findJellyfinItem(
             tmdbId: Int,
             isMovie: Boolean,
         ): UUID? {
+            noteTitle(tmdbId, isMovie)
             libraryItemId.value?.let { return it }
             val mediaInfo = readQuietly(tmdbId, isMovie) ?: return null
             availability.value = SeerrAvailability.from(mediaInfo.status)
@@ -62,7 +84,6 @@ class StreamUpgradeService
         suspend fun findLibraryItem(
             tmdbId: Int,
             isMovie: Boolean,
-            title: String,
             season: Int?,
             episode: Int?,
         ): UUID? {
@@ -80,8 +101,9 @@ class StreamUpgradeService
                         // Both index numbers are always on the DTO; asking for fields the SDK
                         // does not name would only be noise.
                         fields = null,
-                        searchTerm = title,
-                        limit = 200,
+                        // Not searched by the title passed in: for a series destination that is
+                        // the show's name, and an episode's own name is what Jellyfin indexes.
+                        limit = 500,
                     ).content.items
                     .firstOrNull { it.indexNumber == episodeNumber && it.parentIndexNumber == seasonNumber }
                     ?.id
@@ -122,10 +144,12 @@ class StreamUpgradeService
         suspend fun availabilityFor(
             tmdbId: Int,
             isMovie: Boolean,
-        ): SeerrAvailability? =
-            readQuietly(tmdbId, isMovie)?.let { SeerrAvailability.from(it.status) }?.also {
+        ): SeerrAvailability? {
+            noteTitle(tmdbId, isMovie)
+            return readQuietly(tmdbId, isMovie)?.let { SeerrAvailability.from(it.status) }?.also {
                 availability.value = it
             }
+        }
 
         private suspend fun readQuietly(
             tmdbId: Int,

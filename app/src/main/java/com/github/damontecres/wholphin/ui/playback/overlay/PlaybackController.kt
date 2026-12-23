@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -191,17 +192,19 @@ fun Controller(
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     val expressive = LocalMaterialExpressive.current
+    val reduceMotion = LocalReduceMotion.current
     val verticalOffset by animateDpAsState(
         targetValue = if (seekBarFocused) (-32).dp else 0.dp,
         label = "TitleBumpOffset",
         animationSpec =
-            if (expressive) {
-                expressiveSpatialSpec<Dp>()
-            } else {
-                spring(
-                    stiffness = Spring.StiffnessMediumLow,
-                    visibilityThreshold = Dp.VisibilityThreshold,
-                )
+            when {
+                reduceMotion -> androidx.compose.animation.core.tween(0)
+                expressive -> expressiveSpatialSpec<Dp>()
+                else ->
+                    spring(
+                        stiffness = Spring.StiffnessMediumLow,
+                        visibilityThreshold = Dp.VisibilityThreshold,
+                    )
             },
     )
 

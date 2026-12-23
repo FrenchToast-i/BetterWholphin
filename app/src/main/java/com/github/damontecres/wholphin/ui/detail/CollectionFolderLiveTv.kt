@@ -100,6 +100,10 @@ fun CollectionFolderLiveTv(
     var channelActions by remember { mutableStateOf<TvChannel?>(null) }
     var programActions by remember { mutableStateOf<TvProgram?>(null) }
     var headerProgram by remember { mutableStateOf<TvProgram?>(null) }
+    // The masthead's live preview only plays while focus is in the guide grid. With focus on
+    // the filter disc or in a dialog the viewer is no longer browsing channels, so a stream is
+    // released rather than left running for a channel nobody is looking at.
+    var guideFocused by remember { mutableStateOf(false) }
     val filterFocusRequester = remember { FocusRequester() }
     val dvrFocusRequester = remember { FocusRequester() }
 
@@ -242,7 +246,7 @@ fun CollectionFolderLiveTv(
             Column(Modifier.fillMaxSize()) {
                 GuideInfoHeader(
                     program = header,
-                    channel = headerChannel,
+                    channel = if (guideFocused && !showFilters && !showSearch) headerChannel else null,
                     filters = filters,
                     now = now,
                     onOpenFilters = { showFilters = true },
@@ -264,6 +268,7 @@ fun CollectionFolderLiveTv(
                     onChannelActions = { channelActions = it },
                     showToolbar = false,
                     dense = true,
+                    onGuideFocusChange = { guideFocused = it },
                 )
             }
         }
