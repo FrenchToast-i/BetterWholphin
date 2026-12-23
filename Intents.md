@@ -65,6 +65,10 @@ Shorthand action: `view`
 Parameters:
 - `itemId` - Optional, the UUID of the media item, if not set, goes to home screen
 
+Path links are also accepted for films, series and episodes: `wholphin://movie/<id>`,
+`wholphin://series/<id>`, `wholphin://episode/<id>` and `wholphin://item/<id>`. `wholphin://play/<id>`
+starts playback directly.
+
 
 ### Examples
 
@@ -128,6 +132,22 @@ adb shell am start \
 
 adb shell am start -d 'wholphin://play?itemId=5cf8f8e7-2a5f-4aa9-8c12-ddf63d42ee6d\&shuffle=true'
 ```
+
+## Assistant and voice search
+
+Action: `android.intent.action.SEARCH` with the `query` parameter (also accepts
+`android.intent.action.MEDIA_SEARCH`) opens the app's Search page with the text filled in.
+
+Action: `android.media.action.MEDIA_PLAY_FROM_SEARCH` with the `query` parameter searches the
+library first. A film or episode opens the item page and starts playback at the saved position; a
+series opens its page; no match falls back to Search with the same text.
+
+## Continue watching
+
+Link: `wholphin://resume` (also `wholphin://continue` and `wholphin://continue-watching`)
+
+Opens the title with the newest timestamp in the viewer's Continue Watching row and starts
+playback at its saved position. With nothing in progress it goes to Home.
 
 ## More examples
 

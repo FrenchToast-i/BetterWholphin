@@ -25,7 +25,16 @@ class NavigationManager
      * sink is invoked from [log], which every mutator already funnels through, so no navigation
      * can be forgotten.
      */
-    var onBackStackChanged: ((List<Destination>) -> Unit)? = null
+            var onBackStackChanged: ((List<Destination>) -> Unit)? = null
+
+        /**
+         * Called when Back is pressed at the root of the stack.
+         *
+         * A page launched directly (a deep link, a Play Next tile, or a channel that replaces the
+         * stack) has no Home under it. Without this, Back reached [goBack] at size one, did
+         * nothing, and the viewer was stuck in a page that would not close.
+         */
+        var onExit: (() -> Unit)? = null
 
     /**
      * Increments whenever [backStack] changes, including a wholesale restore.
@@ -58,12 +67,20 @@ class NavigationManager
          * Go to the previous page
          */
         fun goBack() {
-            synchronized(this) {
-                if (backStack.size > 1) {
-                    backStack.removeLastOrNull()
+            val popped =
+                synchronized(this) {
+                    if (backStack.size > 1) {
+                        backStack.removeLastOrNull()
+                        true
+                    } else {
+                        false
+                    }
                 }
+            if (popped) {
+                log()
+            } else {
+                onExit?.invoke()
             }
-            log()
         }
 
         /**

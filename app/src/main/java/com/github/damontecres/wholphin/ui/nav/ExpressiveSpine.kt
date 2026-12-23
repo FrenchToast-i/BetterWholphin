@@ -168,7 +168,13 @@ fun ExpressiveShell(
         librariesFocusRequester.tryRequestFocus("expressive libraries")
     }
     BackHandler(enabled = expanded && !switcherOpen) {
-        focusContent()
+        if (isHomeDestination) {
+            // Back on Home opens the Spine when it is collapsed; a second Back there leaves the
+            // app rather than collapsing and reopening the Spine forever.
+            viewModel.navigationManager.goBack()
+        } else {
+            focusContent()
+        }
     }
     // Back on Home with the Spine collapsed opens the Spine, per the brief. On every other page
     // Back keeps its normal navigation meaning.

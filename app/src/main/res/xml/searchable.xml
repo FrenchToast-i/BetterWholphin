@@ -7,4 +7,6 @@
     android:searchSuggestAuthority="com.github.damontecres.wholphin.search"
     android:searchSuggestIntentAction="android.intent.action.VIEW"
     android:searchSuggestSelection=" ?"
-    android:searchSuggestThreshold="2" />
+    android:searchSuggestThreshold="2"
+    android:voicePromptText="@string/voice_search_prompt"
+    android:voiceSearchMode="showVoiceSearchButton|launchRecognizer" />

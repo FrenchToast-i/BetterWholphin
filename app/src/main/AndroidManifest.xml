@@ -28,6 +28,9 @@
     <uses-feature
         android:name="android.hardware.microphone"
         android:required="false" />
+    <uses-feature
+        android:name="android.hardware.gamepad"
+        android:required="false" />
 
     <!-- Required for Android 11+ to query voice recognition availability -->
     <queries>
@@ -68,7 +71,22 @@
                 <action android:name="com.github.damontecres.wholphin.PLAYBACK" />
 
                 <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="wholphin" />
+            </intent-filter>
+            <!-- Android TV search and the Google Assistant send SEARCH with no data URI,
+                 and "play <title>" arrives as MEDIA_PLAY_FROM_SEARCH. The scheme filter above
+                 only matches wholphin:// links, so these need their own filters. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH" />
+                <action android:name="android.intent.action.MEDIA_SEARCH" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <!-- Put the app in the television's global search. -->
             <meta-data
