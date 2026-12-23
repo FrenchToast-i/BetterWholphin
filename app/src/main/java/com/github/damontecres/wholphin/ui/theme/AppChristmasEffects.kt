@@ -53,8 +53,8 @@ internal fun shouldShowAppChristmasEffects(
  * one field; the player destinations are excluded by [shouldShowAppChristmasEffects]. Snow is
  * drawn first and the bulbs on top. Neither takes focus or pointer input. When the shell provides
  * a shared backdrop clock (Glass, and every look while these decorations are on), both layers
- * ride it like every other slow moving decoration; reduced motion draws still snow and unlit
- * bulbs. Snow has no glow halo over copy. The top string sits above the nav host so the bulbs
+ * ride it like every other slow moving decoration; reduced motion draws a still snow field and
+ * freezes the bulb twinkle. Snow has no glow halo over copy. The top string sits above the nav host so the bulbs
  * hang over the top bar in every look.
  */
 @Composable

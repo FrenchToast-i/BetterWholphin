@@ -56,7 +56,11 @@ a setting it never opens.
 - Helpers: `python .emu-test/shot.py <name> [delay]` saves `.emu-test/<name>.png` and a 1200px
   `<name>s.jpg`; `adb shell input keyevent KEYCODE_DPAD_*` drives the D-pad; read saved device prefs
   with `adb exec-out run-as com.github.damontecres.wholphin.debug cat files/datastore/app_preferences.pb`
-  and inspect them with `.emu-test/inspect_prefs.py` (which masks secrets).
+  and inspect them with `.emu-test/inspect_prefs.py` (the TMDB key field is masked; do not paste
+  raw output that contains account data).
+- `.emu-test/` and `movies/` are local-only and excluded through `.git/info/exclude`. `.emu-test/`
+  holds helper scripts that may contain household credentials (`seerr_request.py`) and database
+  copies. Never stage, commit, screenshot or paste them, and do not run `git add -A` in this repo.
 
 ## Liquid Glass mode
 
@@ -663,7 +667,7 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
   (`AppPreference.ChristmasSnow`, proto `christmas_snow`, LOW 24 / MEDIUM 40 / HIGH 64 flakes,
   default MEDIUM); the top light string is a toggle (`AppPreference.ChristmasLights`, proto
   `christmas_lights`, default on). Both rows live in Look & Feel only while the Christmas theme is
-  enabled. Reduced motion draws still snow and unlit bulbs in every look; in every look the snow
+  enabled. Reduced motion draws a still snow field and freezes the bulb twinkle in every look; in every look the snow
   and lights ride the shared backdrop clock while the dressing is shown (it pauses during remote
   input bursts and open dialogs), and standalone previews keep the local loops. The dead
   `ChristmasScene`/`WindowLight` composables were removed. Home no longer draws its own header snow
@@ -1034,7 +1038,8 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
   before starting a new UI pass and update it in the same change as the work. Do not delete
   finished entries; they are the record of what a previous pass decided and why.
 - `LOCAL-CREDENTIALS.md` holds the household's TMDB key, Seerr server/account and Jellyfin
-  server/account/API key. It is ignored by `.gitignore` **and** `.git/info/exclude` and must never
+  server/account/API key (missing from this folder on 22 December 2026; see Emulator testing). It is
+  ignored by `.gitignore` **and** `.git/info/exclude` and must never
   be committed, screenshotted, logged or pasted into a release. Deeper agent notes in this file
   must likewise never contain a key.
 
