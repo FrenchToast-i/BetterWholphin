@@ -170,9 +170,11 @@ fun PersonCard(
                 useFallbackText = true,
                 contentScale = ContentScale.Crop,
                 fallback = {
+                    // Only the card's own size: the card's modifier carries the item width, the
+                    // focus requester and lazy-item animation, none of which belong inside it.
                     Box(
                         modifier =
-                            modifier
+                            Modifier
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .fillMaxSize()
                                 .align(Alignment.Center),

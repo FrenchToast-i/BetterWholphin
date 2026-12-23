@@ -63,6 +63,7 @@ import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.playback.scale
+import com.github.damontecres.wholphin.ui.requestFocusWhenReady
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
@@ -1117,7 +1118,9 @@ fun CollectionFolderViewContent(
                                         pager.data.isNotEmpty() -> gridFocusRequester
                                         else -> focusRequesterOnEmpty ?: headerRowFocusRequester
                                     }
-                                focusRequester?.tryRequestFocus()
+                                // The grid builds its cards on the next layout pass, so wait for the
+                                // focused card instead of losing the request and landing on the rail.
+                                focusRequester?.requestFocusWhenReady()
                             }
                             val gridItems =
                                 remember(pager.data, leadingItems) {

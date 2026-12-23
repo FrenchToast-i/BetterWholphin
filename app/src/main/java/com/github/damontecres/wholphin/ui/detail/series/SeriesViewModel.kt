@@ -27,6 +27,7 @@ import com.github.damontecres.wholphin.services.ThemeSongPlayer
 import com.github.damontecres.wholphin.services.TrailerService
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.services.deleteItem
+import com.github.damontecres.wholphin.ui.DEFAULT_PAGE_SIZE
 import com.github.damontecres.wholphin.ui.ItemRowFields
 import com.github.damontecres.wholphin.ui.equalsNotNull
 import com.github.damontecres.wholphin.ui.gt
@@ -156,7 +157,11 @@ class SeriesViewModel
                                     seasonEpisodeIds.episodeNumber,
                                 )
                             } else {
-                                seasonsDeferred.await().firstOrNull()?.let {
+                                val seasons = seasonsDeferred.await()
+                                // A regular season, never Specials (season 0), when no season was asked for.
+                                val season =
+                                    seasons.firstOrNull { it?.indexNumber != 0 } ?: seasons.firstOrNull()
+                                season?.let {
                                     loadEpisodesInternal(
                                         it.id,
                                         it.indexNumber,
@@ -376,8 +381,25 @@ class SeriesViewModel
                 episodeId,
                 episodeNumber,
             )
-            val pager = ApiRequestPager(api, request, GetEpisodesRequestHandler, viewModelScope)
+            // Jellyfin's episode query for a season also returns the show's Specials (season 0)
+            // and counts them in the total. They come before the season's own episodes, so the
+            // pager starts after that prefix and the page size shrinks by the same amount to keep
+            // page boundaries aligned with the season's list.
+            val skippedSpecials = countPrecedingSpecials(seasonId, seasonNum)
+            val pager =
+                ApiRequestPager(
+                    api,
+                    request,
+                    GetEpisodesRequestHandler,
+                    viewModelScope,
+                    pageSize = (DEFAULT_PAGE_SIZE - skippedSpecials).coerceAtLeast(1),
+                    startIndexOffset = skippedSpecials,
+                )
             pager.init(episodeNumber ?: 0)
+            // Force the first page to be fetched
+            if (pager.isNotEmpty()) {
+                pager.getBlocking(0)
+            }
             val initialIndex =
                 if (episodeId != null || episodeNumber != null) {
                     findIndexByNumberOrIdFast(
@@ -388,14 +410,70 @@ class SeriesViewModel
                         parentIndex = seasonNum,
                     ).coerceAtLeast(0)
                 } else {
-                    // Force the first page to be fetched
-                    if (pager.isNotEmpty()) {
-                        pager.getBlocking(0)
-                    }
-                    0
+                    findNextUpEpisodeIndex(pager)
                 }
             Timber.v("Loaded ${pager.size} episodes for season $seasonId, initialIndex=$initialIndex")
             return EpisodeList.Success(seasonId, pager, initialIndex)
+        }
+
+        /**
+         * Number of the show's Specials that the server lists before the requested season.
+         *
+         * Specials themselves need no adjustment because their query returns only specials.
+         */
+        private suspend fun countPrecedingSpecials(
+            seasonId: UUID,
+            seasonNum: Int?,
+        ): Int {
+            if (seasonNum == null || seasonNum == 0) return 0
+            return try {
+                val firstPage =
+                    api.tvShowsApi
+                        .getEpisodes(
+                            GetEpisodesRequest(
+                                seriesId = seriesId,
+                                seasonId = seasonId,
+                                sortBy = ItemSortBy.INDEX_NUMBER,
+                                startIndex = 0,
+                                limit = DEFAULT_PAGE_SIZE,
+                            ),
+                        ).content.items
+                firstPage.takeWhile { it.parentIndexNumber == 0 }.size
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "Could not count specials before season %s", seasonId)
+                0
+            }
+        }
+
+        /**
+         * Index of the episode to focus for a season opened without an episode: the episode with
+         * playback progress, else the first unwatched episode, else the first episode.
+         */
+        private suspend fun findNextUpEpisodeIndex(pager: ApiRequestPager<GetEpisodesRequest>): Int {
+            val count = minOf(pager.size, pager.pageSize)
+            if (count <= 0) return 0
+            val episodes =
+                (0 until count).mapNotNull {
+                    try {
+                        pager.getBlocking(it)
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        null
+                    }
+                }
+            val resumeIndex =
+                episodes.indexOfFirst { episode ->
+                    val userData = episode.data.userData
+                    userData != null &&
+                        (userData.playbackPositionTicks ?: 0L) > 0L &&
+                        userData.played != true
+                }
+            if (resumeIndex >= 0) return resumeIndex
+            val firstUnwatched = episodes.indexOfFirst { it.data.userData?.played != true }
+            return firstUnwatched.coerceAtLeast(0)
         }
 
         fun loadEpisodes(
@@ -420,6 +498,12 @@ class SeriesViewModel
                         Timber.e(e, "Error loading episodes for $seriesId for season $seasonId")
                         EpisodeList.Error(e)
                     }
+                if (episodes is EpisodeList.Success) {
+                    // Focus the new season's next-up episode before the row composes.
+                    position.update {
+                        it.copy(episodeRowIndex = episodes.initialEpisodeIndex)
+                    }
+                }
                 _state.update { it.copy(episodes = episodes) }
             }
             viewModelScope.launchIO {

@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
@@ -92,6 +93,24 @@ fun FocusRequester.tryRequestFocus(tag: String? = null): Boolean =
         Timber.w(ex, "Failed to request focus, tag=%s", tag)
         false
     }
+
+/**
+ * Request focus once the target exists.
+ *
+ * Lazy rows and grids compose their cards in a layout pass after the data arrives, so a one-shot
+ * request right after the data loads throws and leaves focus to whatever is focusable first (for
+ * example the alphabet rail on a library page). Retrying on the following frames lands focus on
+ * the intended card.
+ *
+ * @return true when focus was requested
+ */
+suspend fun FocusRequester.requestFocusWhenReady(maxAttempts: Int = 12): Boolean {
+    repeat(maxAttempts) {
+        if (tryRequestFocus()) return true
+        withFrameNanos { }
+    }
+    return false
+}
 
 /**
  * Runs [onEnter] only when focus enters this component or one of its children from outside.
@@ -208,7 +227,7 @@ fun RequestOrRestoreFocus(
     if (focusRequester != null) {
         LaunchedEffect(Unit) {
             debugKey?.let { Timber.v("RequestOrRestoreFocus: %s", it) }
-            focusRequester.tryRequestFocus()
+            focusRequester.requestFocusWhenReady()
         }
 //        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
 //            debugKey?.let { Timber.v("RequestOrRestoreFocus onResume: %s", it) }
