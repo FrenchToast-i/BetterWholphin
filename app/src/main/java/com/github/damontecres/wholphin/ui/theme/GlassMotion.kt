@@ -128,6 +128,13 @@ object GlassSprings {
      */
     val HeroCollapse: SpringSpec<Float> =
         spring(dampingRatio = 1f, stiffness = 380f, visibilityThreshold = 0.001f)
+
+    /**
+     * Hero slide: the carousel page glide. Critically damped so the pager never overshoots past
+     * the settled page and never reveals a strip of the next slide at the card's right edge.
+     */
+    val HeroSlide: SpringSpec<Float> =
+        spring(dampingRatio = 1f, stiffness = 320f, visibilityThreshold = 0.001f)
 }
 
 /** Tween lengths (ms) for the glass fades that sit beside the springs above. */

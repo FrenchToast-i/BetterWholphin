@@ -1036,6 +1036,8 @@ private fun GlassTopBarScaffold(
     // the page itself (Home resumes its last row, a library its grid), so this is only the
     // explicit "put me back in this page" request.
     val contentFocusRequester = remember(destination) { FocusRequester() }
+    // Home's hero sends Up to the bar through this requester, so Up always reaches the bar.
+    val topBarFocusRequester = remember { FocusRequester() }
     // ArchiveTune's nav bar records the whole screen content under it into a layer and floats the
     // bar above as a sibling, so the capsules blur and bend the cards, text and art scrolling
     // behind them rather than only the flat colour wash. The page is recorded here; the bar stays
@@ -1055,30 +1057,32 @@ private fun GlassTopBarScaffold(
                 .fillMaxSize()
                 .background(if (liveTvGuide) Color.Black else Color.Unspecified),
     ) {
-        DestinationContent(
-            destination = destination,
-            preferences = preferences,
-            onClearBackdrop = onClearBackdrop,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(pageBackdrop)
-                    .focusRequester(contentFocusRequester)
-                    .padding(
-                        start = if (fullBleed) 0.dp else GlassTokens.screenInset,
-                        end = if (fullBleed) 0.dp else GlassTokens.screenInset,
-                        // Home and Kids own their top inset so their content can scroll under the
-                        // floating bar. Live TV leaves only the compact bar's height; every other
-                        // page keeps the padded shell.
-                        top =
-                            when {
-                                liveTvGuide -> compactTop
-                                destination is Destination.Home -> 0.dp
-                                kidsPage -> 0.dp
-                                else -> GlassTokens.contentTop
-                            },
-                    ),
-        )
+        CompositionLocalProvider(LocalGlassTopBarFocus provides topBarFocusRequester) {
+            DestinationContent(
+                destination = destination,
+                preferences = preferences,
+                onClearBackdrop = onClearBackdrop,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(pageBackdrop)
+                        .focusRequester(contentFocusRequester)
+                        .padding(
+                            start = if (fullBleed) 0.dp else GlassTokens.screenInset,
+                            end = if (fullBleed) 0.dp else GlassTokens.screenInset,
+                            // Home and Kids own their top inset so their content can scroll under
+                            // the floating bar. Live TV leaves only the compact bar's height;
+                            // every other page keeps the padded shell.
+                            top =
+                                when {
+                                    liveTvGuide -> compactTop
+                                    destination is Destination.Home -> 0.dp
+                                    kidsPage -> 0.dp
+                                    else -> GlassTokens.contentTop
+                                },
+                        ),
+            )
+        }
         CompositionLocalProvider(LocalLiquidGlassBackdrop provides barBackdrop) {
             GlassTopBar(
                 items = serviceState.items,
@@ -1140,6 +1144,7 @@ private fun GlassTopBarScaffold(
                 // came back empty, which left the page unreachable from the bar.
                 onDownFromBar = { contentFocusRequester.tryRequestFocus("bar down") },
                 miniBar = liveTvGuide,
+                barFocusRequester = topBarFocusRequester,
                 modifier =
                     Modifier
                         .align(Alignment.TopCenter)

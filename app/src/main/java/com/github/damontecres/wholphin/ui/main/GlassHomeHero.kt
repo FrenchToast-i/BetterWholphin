@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -44,6 +46,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -52,14 +55,21 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.ui.nav.LocalGlassTopBarFocus
 import com.github.damontecres.wholphin.ui.nav.LocalUserPreferences
 import com.github.damontecres.wholphin.ui.theme.GlassSprings
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Virtual loop start for the Glass pager: page modulo the slide count picks the title. */
@@ -157,15 +167,35 @@ internal fun GlassHomeHeroStage(
     var heroFocused by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    val slideSpec: FiniteAnimationSpec<Float> = if (reduced) snap() else GlassSprings.Settle
+    val focusManager = LocalFocusManager.current
+    val topBarFocus = LocalGlassTopBarFocus.current
+    val slideSpec: FiniteAnimationSpec<Float> = if (reduced) snap() else GlassSprings.HeroSlide
+    // Cancelling a pager animation can leave the pager parked between two pages, which paints a
+    // strip of the neighbour at the card's edge and reads as a clipped slide. A cancelled slide
+    // must finish by snapping to the page it was heading for, unless a newer slide has already
+    // taken over (its generation is newer and it will settle on its own).
+    var slideGeneration by remember { mutableIntStateOf(0) }
+    val settleCanceledSlide: suspend (Int) -> Unit = { generation ->
+        val current = currentCoroutineContext()
+        if (!current.isActive && generation == slideGeneration) {
+            withContext(NonCancellable) {
+                runCatching { pagerState.scrollToPage(pagerState.targetPage) }
+            }
+        }
+    }
     val slideBy: (Int) -> Unit = { delta ->
         if (slideCount > 1) {
             interactionTick++
+            val generation = ++slideGeneration
             scope.launch {
-                pagerState.animateScrollToPage(
-                    page = pagerState.currentPage + delta,
-                    animationSpec = slideSpec,
-                )
+                try {
+                    pagerState.animateScrollToPage(
+                        page = pagerState.currentPage + delta,
+                        animationSpec = slideSpec,
+                    )
+                } finally {
+                    settleCanceledSlide(generation)
+                }
             }
         }
     }
@@ -189,13 +219,34 @@ internal fun GlassHomeHeroStage(
         }
     }
 
+    // A cancelled slide (an auto-advance interrupted by a key or by focus leaving the hero) can
+    // leave the pager parked between two pages, which paints a strip of the neighbour at the
+    // card's edge and reads as a clipped slide. Whenever the pager rests off a page boundary,
+    // settle it onto the nearer page so no neighbour page is ever left visible.
+    LaunchedEffect(pagerState, slideSpec) {
+        snapshotFlow { pagerState.isScrollInProgress to pagerState.currentPageOffsetFraction }
+            .distinctUntilChanged()
+            .collect { (scrolling, offset) ->
+                if (!scrolling && abs(offset) > 0.001f) {
+                    val nearest =
+                        if (offset >= 0.5f) pagerState.currentPage + 1 else pagerState.currentPage
+                    pagerState.animateScrollToPage(nearest, animationSpec = slideSpec)
+                }
+            }
+    }
+
     LaunchedEffect(activeKey, heroFocused) {
         if (heroFocused) onUpdateBackdrop(active.item)
     }
     LaunchedEffect(slideCount, activeKey, heroFocused, interactionTick, reduced) {
         if (slideCount <= 1 || !heroFocused || reduced) return@LaunchedEffect
         delay(HOME_CAROUSEL_ADVANCE_MS)
-        pagerState.animateScrollToPage(pagerState.currentPage + 1, animationSpec = slideSpec)
+        val generation = ++slideGeneration
+        try {
+            pagerState.animateScrollToPage(pagerState.currentPage + 1, animationSpec = slideSpec)
+        } finally {
+            settleCanceledSlide(generation)
+        }
     }
 
     val density = LocalDensity.current
@@ -273,10 +324,10 @@ internal fun GlassHomeHeroStage(
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 1,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer { clip = true },
             ) { page ->
                 val slide = slides.getOrNull(glassHeroSlideIndex(page, slideCount)) ?: slides.first()
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
                     HeroBackdrop(item = slide.item, reduced = reduced)
                     // Cinematic scrims, the same ones the full hero has always used.
                     Box(
@@ -377,7 +428,21 @@ internal fun GlassHomeHeroStage(
                             bottomCompactPx = compactActionBottomPx,
                             bottomExpandedPx = expandedActionBottomPx,
                         ).onPreviewKeyEvent { event ->
-                            heroKeyEvent(event, onSlide = slideBy, onDown = onRequestFocusDown)
+                            heroKeyEvent(
+                                event = event,
+                                onSlide = slideBy,
+                                onDown = onRequestFocusDown,
+                                onUp = {
+                                    // Up from the hero lands on the top bar's own entry stop.
+                                    val moved =
+                                        topBarFocus?.let {
+                                            runCatching { it.requestFocus() }.isSuccess
+                                        } ?: false
+                                    if (!moved) {
+                                        focusManager.moveFocus(FocusDirection.Up)
+                                    }
+                                },
+                            )
                         },
             ) {
                 GlassActionButton(
@@ -424,6 +489,7 @@ private fun heroKeyEvent(
     event: KeyEvent,
     onSlide: (Int) -> Unit,
     onDown: () -> Unit,
+    onUp: () -> Unit,
 ): Boolean =
     when (event.key) {
         Key.DirectionLeft -> {
@@ -436,6 +502,10 @@ private fun heroKeyEvent(
         }
         Key.DirectionDown -> {
             if (event.type == KeyEventType.KeyDown) onDown()
+            true
+        }
+        Key.DirectionUp -> {
+            if (event.type == KeyEventType.KeyDown) onUp()
             true
         }
         else -> false

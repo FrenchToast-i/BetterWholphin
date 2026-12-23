@@ -12,11 +12,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -113,6 +117,37 @@ internal fun LyricsContent(
                 ),
     ) {
         val paneHeight = maxHeight
+        if (!timed) {
+            // An untimed sheet is a poem, not a karaoke track: show the whole block from the top
+            // so the reader sees every line from the start, with no anchor scroll to lock the
+            // sheet at its first line's centre and no fade bands eating the first and last lines.
+            Column(
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+            ) {
+                Column(
+                    modifier =
+                        Modifier
+                            .widthIn(max = 720.dp)
+                            .fillMaxWidth(),
+                ) {
+                    lines.forEachIndexed { index, line ->
+                        LyricRow(
+                            line = line,
+                            index = index,
+                            current = null,
+                            lineHeight = lineHeight,
+                            glass = glass,
+                            waiting = 0f,
+                        )
+                    }
+                }
+            }
+        } else {
         val centrePx = with(density) { ((paneHeight - lineHeight) / 2).toPx() }
         // One suspension per line change, not a layout per frame: the sheet glides to the next
         // line and rests, which is how a singer's eye wants it.
@@ -198,23 +233,22 @@ internal fun LyricsContent(
                     ),
         )
         // A quiet name for the panel, so the sheet reads as lyrics and not as a transcript.
-        if (timed) {
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 10.dp, end = 10.dp)
-                        .width(if (expressive) 22.dp else 18.dp)
-                        .height(if (expressive) 4.dp else 2.dp)
-                        .background(
-                            if (expressive) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                            } else {
-                                Color.White.copy(alpha = 0.28f)
-                            },
-                            if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(1.dp),
-                        ),
-            )
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 10.dp, end = 10.dp)
+                    .width(if (expressive) 22.dp else 18.dp)
+                    .height(if (expressive) 4.dp else 2.dp)
+                    .background(
+                        if (expressive) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                        } else {
+                            Color.White.copy(alpha = 0.28f)
+                        },
+                        if (expressive) ExpressiveTokens.pillShape else RoundedCornerShape(1.dp),
+                    ),
+        )
         }
     }
 }
@@ -248,7 +282,7 @@ private fun LyricRow(
         when {
             isCurrent -> 1f to 1f
             ahead -> 0.84f to 0.78f
-            current == null -> 0.92f to if (glass) 0.74f else 0.82f
+            current == null -> 0.94f to if (glass) 0.92f else 0.94f
             distance == 2 -> 0.78f to 0.42f
             distance == 3 -> 0.72f to 0.24f
             else -> 0.66f to 0.12f

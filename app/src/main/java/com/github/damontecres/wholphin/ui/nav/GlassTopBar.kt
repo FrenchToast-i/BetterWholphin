@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -82,6 +83,13 @@ import timber.log.Timber
  */
 private val BarPillShape = GlassTokens.barShape
 private val BarItemShape = GlassTokens.barItemShape
+
+/**
+ * The top bar's focus target, provided by the glass scaffold so a page can send focus up to the
+ * bar (Home's hero sends Up here). Requesting it makes the bar enter at the current page's own
+ * pill, the same stop a geometric Up from a normal page lands on.
+ */
+val LocalGlassTopBarFocus = staticCompositionLocalOf<FocusRequester?> { null }
 
 /**
  * Gap between the bar's capsules.
@@ -169,6 +177,8 @@ fun GlassTopBar(
     onDownFromBar: () -> Unit = {},
     /** The shrunken Live TV bar: same controls, less vertical room for the schedule. */
     miniBar: Boolean = false,
+    /** Attached to the bar's focus group so a page can request focus onto the bar. */
+    barFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -500,7 +510,13 @@ fun GlassTopBar(
                     // lands on the page's own label rather than on whichever capsule happened to
                     // sit above the last focused control.
                     .focusGroup()
-                    .focusProperties {
+                    .then(
+                        if (barFocusRequester != null) {
+                            Modifier.focusRequester(barFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    ).focusProperties {
                         onEnter =
                             enter@{
                                 // Down never means the bar: every bar control sits above the
