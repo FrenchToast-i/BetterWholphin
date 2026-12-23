@@ -120,6 +120,14 @@ object GlassSprings {
     /** Page and tab settle: the slight scale-up as new content lands in its pane. */
     val Settle: SpringSpec<Float> =
         spring(dampingRatio = 0.86f, stiffness = 320f, visibilityThreshold = 0.001f)
+
+    /**
+     * Hero collapse/expand: the full-screen Home hero shrinking into its compact row on the
+     * shelves. Critically damped, so the hero comes to rest at the row height without overshoot
+     * and never paints past its own edge.
+     */
+    val HeroCollapse: SpringSpec<Float> =
+        spring(dampingRatio = 1f, stiffness = 380f, visibilityThreshold = 0.001f)
 }
 
 /** Tween lengths (ms) for the glass fades that sit beside the springs above. */

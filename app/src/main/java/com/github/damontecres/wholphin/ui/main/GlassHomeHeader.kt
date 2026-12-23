@@ -296,6 +296,7 @@ internal fun GlassActionButton(
     primary: Boolean,
     modifier: Modifier = Modifier,
     contentHeight: androidx.compose.ui.unit.Dp = 40.dp,
+    onLongClick: (() -> Unit)? = null,
 ) {
     // The secondary action is smoked glass rather than white frost: a 20% white fill disappears
     // onto a bright backdrop, which is exactly where a hero most often sits.
@@ -321,6 +322,7 @@ internal fun GlassActionButton(
     val shape = if (expressive) ExpressiveTokens.pillShape else GlassTokens.barShape
     Surface(
         onClick = onClick,
+        onLongClick = onLongClick,
         interactionSource = interactionSource,
         modifier =
             modifier.then(
