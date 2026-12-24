@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.preferences
 
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
@@ -44,16 +46,14 @@ fun SliderPreference(
     additionalSummary: @Composable (ColumnScope.() -> Unit)? = null,
 ) {
     val focused = interactionSource.collectIsFocusedAsState().value
+    val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
     val targetBackground =
-        if (focused) {
-            if (expressive) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.inverseSurface
-            }
-        } else {
-            Color.Unspecified
+        when {
+            glass -> if (focused) Color.White.copy(alpha = 0.16f) else Color.Transparent
+            focused && expressive -> MaterialTheme.colorScheme.secondaryContainer
+            focused -> MaterialTheme.colorScheme.inverseSurface
+            else -> Color.Unspecified
         }
     val background by
         animateColorAsState(
@@ -61,7 +61,15 @@ fun SliderPreference(
             animationSpec = if (expressive) expressiveEffectsSpec() else androidx.compose.animation.core.snap(),
             label = "sliderPreferenceBackground",
         )
-    val contentColor = contentColorFor(targetBackground)
+    // Glass sliders sit inside the sheet's group rows, so they take the same white-on-glass ink
+    // and focus wash as the click and switch rows around them instead of the classic dark slab.
+    val contentColor = if (glass) Color.White else contentColorFor(targetBackground)
+    val rowShape =
+        when {
+            glass -> RoundedCornerShape(GlassTokens.rowRadius)
+            expressive -> ExpressiveTokens.cardShape
+            else -> RoundedCornerShape(8.dp)
+        }
 
     Column(
         verticalArrangement = Arrangement.SpaceEvenly,
@@ -79,7 +87,7 @@ fun SliderPreference(
                     } else {
                         Modifier
                     },
-                ).background(background, shape = if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(8.dp))
+                ).background(background, shape = rowShape)
                 .padding(PaddingValues(horizontal = 16.dp, vertical = 12.dp)),
     ) {
         PreferenceTitle(title, color = contentColor, modifier = Modifier.padding(bottom = 8.dp))

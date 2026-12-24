@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -49,6 +52,7 @@ import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
+import com.github.damontecres.wholphin.ui.tryRequestFocus
 
 @Composable
 fun StringInputDialog(
@@ -62,6 +66,8 @@ fun StringInputDialog(
     // a URL on the on-screen keyboard can never reach Save: every down press moves a caret nobody
     // can see. The dialog routes down from the field to the primary action itself.
     val focusManager = LocalFocusManager.current
+    val fieldFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { fieldFocusRequester.tryRequestFocus() }
     val fieldDownToAction =
         Modifier.onPreviewKeyEvent { event ->
             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
@@ -144,7 +150,11 @@ fun StringInputDialog(
                         leadingIcon = null,
                         isInputValid = { true },
                         maxLines = input.maxLines,
-                        modifier = Modifier.fillMaxWidth().then(fieldDownToAction),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .focusRequester(fieldFocusRequester)
+                                .then(fieldDownToAction),
                     )
                 } else {
                     EditTextBox(
@@ -159,7 +169,11 @@ fun StringInputDialog(
                             ),
                         leadingIcon = null,
                         isInputValid = { true },
-                        modifier = Modifier.fillMaxWidth().then(fieldDownToAction),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .focusRequester(fieldFocusRequester)
+                                .then(fieldDownToAction),
                         // The glass theme is white-on-smoke; the classic scheme's lavender field
                         // read as a piece of another app inside a smoked dialog.
                         glass = glass,

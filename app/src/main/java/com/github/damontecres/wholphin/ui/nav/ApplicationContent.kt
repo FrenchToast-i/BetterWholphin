@@ -283,7 +283,14 @@ fun ApplicationContent(
                         // their shell so navigation stays one press away from every page.
                         // Expressive also keeps the Spine on the settings subpages Settings links to.
                         val keepRail =
-                            (glass && (key is Destination.Settings || key is Destination.SubtitleSettings)) ||
+                            (
+                                glass &&
+                                    (
+                                        key is Destination.Settings ||
+                                            key is Destination.SubtitleSettings ||
+                                            key is Destination.UserAppPreferences
+                                    )
+                            ) ||
                                 (
                                     expressive &&
                                         (

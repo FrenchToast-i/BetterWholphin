@@ -9,6 +9,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,7 @@ import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import org.jellyfin.sdk.model.api.SubtitlePlaybackMode
@@ -78,13 +80,30 @@ fun UserProfilePreferencesPage(modifier: Modifier = Modifier) {
         // Glass keeps the artwork behind the sheet; painting the theme background here would
         // replace the material with an opaque slab, exactly as it did on the main settings page.
         modifier = if (glass) modifier else modifier.background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center,
     ) {
-        UserProfilePreferencesContent(
-            Modifier
-                .fillMaxWidth(.4f)
-                .fillMaxHeight()
-                .align(Alignment.TopEnd),
-        )
+        if (glass) {
+            // The profile page is reached from Settings, so it reads as the same glass sheet
+            // rather than rows floating straight on the artwork.
+            UserProfilePreferencesContent(
+                Modifier
+                    .fillMaxWidth(.84f)
+                    .fillMaxHeight()
+                    .padding(top = 10.dp, bottom = 22.dp)
+                    .glassSurface(
+                        shape = RoundedCornerShape(GlassTokens.panelRadius),
+                        tint = Color.Black.copy(alpha = 0.40f),
+                        scrim = 0.70f,
+                    ),
+            )
+        } else {
+            UserProfilePreferencesContent(
+                Modifier
+                    .fillMaxWidth(.4f)
+                    .fillMaxHeight()
+                    .align(Alignment.TopEnd),
+            )
+        }
     }
 }
 
