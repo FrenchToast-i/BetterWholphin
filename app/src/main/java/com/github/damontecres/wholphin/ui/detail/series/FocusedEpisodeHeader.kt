@@ -36,6 +36,8 @@ fun FocusedEpisodeHeader(
     overviewOnClick: () -> Unit,
     overviewOnFocus: (FocusState) -> Unit,
     modifier: Modifier = Modifier,
+    /** The caller already placed this block inside one shared glass pane. */
+    inPane: Boolean = false,
 ) {
     val context = LocalContext.current
     val dto = ep?.data
@@ -75,7 +77,9 @@ fun FocusedEpisodeHeader(
             )
         }
     }
-    if (LocalLiquidGlass.current) {
+    if (inPane) {
+        Column(modifier = modifier) { copy() }
+    } else if (LocalLiquidGlass.current) {
         // The episode copy is the densest block of type on the series page and the show's own
         // artwork decides what is behind it: a white title over a pale frame has nothing holding
         // it. The pane gives this block the same surface as the library headers, so the page is

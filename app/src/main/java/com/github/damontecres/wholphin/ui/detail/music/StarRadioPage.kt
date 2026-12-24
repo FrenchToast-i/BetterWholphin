@@ -57,7 +57,9 @@ import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
@@ -309,7 +311,7 @@ private fun StarRadioLogo(
                 .height(height)
                 .clip(RoundedCornerShape(corner))
                 .background(
-                    if (glass) Color.Black.copy(alpha = 0.32f) else MaterialTheme.colorScheme.surfaceVariant,
+                    if (glass) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
                 ).padding(horizontal = width * 0.07f, vertical = height * 0.14f),
     )
 }
@@ -324,6 +326,18 @@ fun StarRadioRowCard(
     val expressive = LocalMaterialExpressive.current
     val interactionSource = remember { MutableInteractionSource() }
     val ink = if (glass) Color.White else MaterialTheme.colorScheme.onSurface
+    val cardShape = glassCardShape()
+    val cardModifier =
+        if (glass) {
+            Modifier.glassSurface(
+                shape = RoundedCornerShape(GlassTokens.cardRadius),
+                tint = GlassTokens.playerTint,
+                elevation = GlassTokens.islandElevation,
+                scrim = 0.5f,
+            )
+        } else {
+            Modifier
+        }
     Card(
         onClick = onClick,
         interactionSource = interactionSource,
@@ -331,6 +345,7 @@ fun StarRadioRowCard(
             Modifier
                 .width(132.dp)
                 .height(132.dp)
+                .then(cardModifier)
                 .then(
                     if (expressive) {
                         Modifier.expressiveScale(
@@ -355,7 +370,7 @@ fun StarRadioRowCard(
             CardDefaults.colors(
                 containerColor =
                     if (glass) {
-                        Color.Black.copy(alpha = 0.34f)
+                        Color.Transparent
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
                     },

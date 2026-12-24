@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -71,6 +72,8 @@ import com.github.damontecres.wholphin.ui.onFocusEnter
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.requestFocusWhenReady
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassPanel
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
@@ -232,59 +235,105 @@ fun SeriesOverviewContent(
                             // Glass mode hugs its tabs; only the classic strip needs the width.
                             .then(if (LocalLiquidGlass.current) Modifier else Modifier.fillMaxWidth()),
                 )
-                FocusedEpisodeHeader(
-                    preferences = preferences,
-                    ep = focusedEpisode,
-                    chosenStreams = chosenStreams,
-                    overviewOnClick = overviewOnClick,
-                    overviewOnFocus = {
-                        if (it.isFocused) {
-                            scope.launch {
-                                bringIntoViewRequester.bringIntoView()
-                            }
+                val glassPane = LocalLiquidGlass.current
+                val episodeOverviewOnFocus: (FocusState) -> Unit = {
+                    if (it.isFocused) {
+                        scope.launch {
+                            bringIntoViewRequester.bringIntoView()
                         }
-                    },
-                    // The pane's own drop shadow would otherwise fill the column's 4dp gap and
-                    // fuse it to the season strip above and the episode row below.
-                    modifier =
-                        Modifier
-                            .fillMaxWidth(.6f)
-                            .padding(top = 8.dp, bottom = 10.dp)
-                            .onGloballyPositioned {
-                                headerPaneTop = it.positionInParent().y.toInt()
-                            },
-                )
-
+                    }
+                }
                 // The actions belong above the episode row. Below it they sat past the bottom
                 // of a 1080p screen: the viewer opened a show and saw artwork, episode cards
-                // cut off at the edge, and no Play button at all.
-                focusedEpisode?.let { ep ->
-                    FocusedEpisodeFooter(
-                        preferences = preferences,
-                        ep = ep,
-                        chosenStreams = chosenStreams,
-                        playOnClick = playOnClick,
-                        moreOnClick = moreOnClick,
-                        watchOnClick = {
-                            watchOnClick.invoke()
-                            episodeRowFocusRequester.tryRequestFocus()
-                        },
-                        favoriteOnClick = favoriteOnClick,
-                        buttonOnFocusChanged = {},
-                        canDelete = canDelete.invoke(ep),
-                        onConfirmDelete = { onConfirmDelete.invoke(ep) },
-                        onChooseVersion = { onChooseVersion.invoke(ep, it) },
+                // cut off at the edge, and no Play button at all. In glass mode the copy and
+                // the actions share one pane, the same arrangement the series and movie pages
+                // use, instead of the buttons floating on bare artwork.
+                val episodeActions: @Composable () -> Unit = {
+                    focusedEpisode?.let { ep ->
+                        FocusedEpisodeFooter(
+                            preferences = preferences,
+                            ep = ep,
+                            chosenStreams = chosenStreams,
+                            playOnClick = playOnClick,
+                            moreOnClick = moreOnClick,
+                            watchOnClick = {
+                                watchOnClick.invoke()
+                                episodeRowFocusRequester.tryRequestFocus()
+                            },
+                            favoriteOnClick = favoriteOnClick,
+                            buttonOnFocusChanged = {},
+                            canDelete = canDelete.invoke(ep),
+                            onConfirmDelete = { onConfirmDelete.invoke(ep) },
+                            onChooseVersion = { onChooseVersion.invoke(ep, it) },
+                            modifier =
+                                Modifier
+                                    .padding(top = if (glassPane) 0.dp else 4.dp)
+                                    .fillMaxWidth()
+                                    .focusGroup()
+                                    .onFocusEnter {
+                                        scope.launch {
+                                            bringIntoViewRequester.bringIntoView()
+                                        }
+                                    },
+                        )
+                    }
+                }
+                if (glassPane) {
+                    Box(
                         modifier =
                             Modifier
-                                .padding(top = 4.dp)
                                 .fillMaxWidth()
-                                .focusGroup()
-                                .onFocusEnter {
-                                    scope.launch {
-                                        bringIntoViewRequester.bringIntoView()
-                                    }
+                                .padding(
+                                    start = GlassTokens.screenInset,
+                                    end = GlassTokens.screenInset,
+                                    top = 8.dp,
+                                    bottom = 10.dp,
+                                ).onGloballyPositioned {
+                                        headerPaneTop = it.positionInParent().y.toInt()
+                                    },
+                    ) {
+                        GlassPanel(
+                            modifier = Modifier.fillMaxWidth(0.66f),
+                            scrim = 1f,
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier =
+                                    Modifier
+                                        .padding(horizontal = 20.dp, vertical = 18.dp)
+                                        .bringIntoViewRequester(bringIntoViewRequester),
+                            ) {
+                                FocusedEpisodeHeader(
+                                    preferences = preferences,
+                                    ep = focusedEpisode,
+                                    chosenStreams = chosenStreams,
+                                    overviewOnClick = overviewOnClick,
+                                    overviewOnFocus = episodeOverviewOnFocus,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    inPane = true,
+                                )
+                                episodeActions()
+                            }
+                        }
+                    }
+                } else {
+                    FocusedEpisodeHeader(
+                        preferences = preferences,
+                        ep = focusedEpisode,
+                        chosenStreams = chosenStreams,
+                        overviewOnClick = overviewOnClick,
+                        overviewOnFocus = episodeOverviewOnFocus,
+                        // The pane's own drop shadow would otherwise fill the column's 4dp gap and
+                        // fuse it to the season strip above and the episode row below.
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(.6f)
+                                .padding(top = 8.dp, bottom = 10.dp)
+                                .onGloballyPositioned {
+                                    headerPaneTop = it.positionInParent().y.toInt()
                                 },
                     )
+                    episodeActions()
                 }
 
 //                key(position.seasonTabIndex) {
