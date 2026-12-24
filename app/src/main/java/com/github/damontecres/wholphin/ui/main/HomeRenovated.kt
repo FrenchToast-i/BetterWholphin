@@ -73,6 +73,7 @@ import com.github.damontecres.wholphin.ui.cards.glassCardScale
 import com.github.damontecres.wholphin.ui.cards.glassCardShape
 import com.github.damontecres.wholphin.ui.data.RowColumn
 import com.github.damontecres.wholphin.ui.detail.livetv.LiveRed
+import com.github.damontecres.wholphin.ui.detail.music.StarRadioRowCard
 import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.playback.isPlayKeyUp
 import com.github.damontecres.wholphin.ui.playback.playable
@@ -151,6 +152,8 @@ internal fun RenovatedHomeContent(
     seerrRequestsState: SeerrRequestsViewModel.State = SeerrRequestsViewModel.State.Hidden,
     onSeerrFocus: (TmdbItem) -> Unit = {},
     onFindTmdbInLibrary: (TmdbItem) -> Unit = {},
+    /** Opens the Star 102.5 station page from the leading card of a Music row. */
+    onOpenStarRadio: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val glass = LocalLiquidGlass.current
@@ -373,6 +376,7 @@ internal fun RenovatedHomeContent(
                         onFocusPosition = onFocusPosition,
                         onUpdateBackdrop = onUpdateBackdrop,
                         onClickViewMore = onClickViewMore,
+                        onOpenStarRadio = onOpenStarRadio,
                         modifier = homeItemMotion().then(shelfInset),
                     )
                 }
@@ -1271,13 +1275,26 @@ private fun LibraryShelf(
     onFocusPosition: (RowColumn) -> Unit,
     onUpdateBackdrop: (BaseItem) -> Unit,
     onClickViewMore: (RowColumn, HomeRowLoadingState.Success) -> Unit,
+    onOpenStarRadio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val row = entry.row
     val viewOptions = row.viewOptions
+    val isMusicRow =
+        row.items.any { item ->
+            item?.type == org.jellyfin.sdk.model.api.BaseItemKind.MUSIC_ALBUM ||
+                item?.type == org.jellyfin.sdk.model.api.BaseItemKind.AUDIO ||
+                item?.type == org.jellyfin.sdk.model.api.BaseItemKind.MUSIC_ARTIST
+        }
     ItemRow(
         title = row.title.getString(),
         items = row.items,
+        leadingContent =
+            if (isMusicRow) {
+                { cardModifier -> StarRadioRowCard(onClick = onOpenStarRadio, modifier = cardModifier) }
+            } else {
+                null
+            },
         onClickItem = { index, item ->
             val position = RowColumn(entry.index, index)
             onFocusPosition(position)

@@ -1,7 +1,11 @@
 package com.github.damontecres.wholphin.ui.components
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
@@ -10,6 +14,7 @@ import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.SlimItemFields
 import com.github.damontecres.wholphin.ui.data.RowColumn
+import com.github.damontecres.wholphin.ui.detail.music.StarRadioMusicEntry
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemSortBy
@@ -99,10 +104,15 @@ fun RecommendedMusic(
             },
         ),
 ) {
-    RecommendedContent(
-        preferences = preferences,
-        viewModel = viewModel,
-        onFocusPosition = onFocusPosition,
-        modifier = modifier,
-    )
+    Column(modifier = modifier) {
+        StarRadioMusicEntry(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        )
+        RecommendedContent(
+            preferences = preferences,
+            viewModel = viewModel,
+            onFocusPosition = onFocusPosition,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        )
+    }
 }

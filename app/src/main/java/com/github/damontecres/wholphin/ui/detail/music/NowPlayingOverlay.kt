@@ -87,6 +87,9 @@ internal fun NowPlayingOverlay(
     onClickStop: () -> Unit,
     /** The season's line above the clock, in the Christmas theme; null otherwise. */
     kicker: String? = null,
+    /** Station position/duration when the live radio is playing; null for a normal song. */
+    radioPositionMs: Long? = null,
+    radioDurationMs: Long? = null,
     modifier: Modifier = Modifier,
 ) {
     // The deck takes focus too: without a requester of its own the D-pad lands on the queue's
@@ -130,7 +133,7 @@ internal fun NowPlayingOverlay(
         if (kicker != null) {
             MusicKicker(kicker)
         }
-        DeckClock(player)
+        DeckClock(player, radioPositionMs, radioDurationMs)
         Spacer(Modifier.height(8.dp))
         NowPlayingButtons(
             player = player,
@@ -195,34 +198,45 @@ internal fun NowPlayingOverlay(
  * the only fill.
  */
 @Composable
-private fun DeckClock(player: Player) {
-    var position by remember { mutableStateOf(player.currentPosition) }
-    var duration by remember { mutableStateOf(player.duration) }
-    LaunchedEffect(player) {
+private fun DeckClock(
+    player: Player,
+    radioPositionMs: Long? = null,
+    radioDurationMs: Long? = null,
+) {
+    var position by remember { mutableStateOf(radioPositionMs ?: player.currentPosition) }
+    var duration by remember { mutableStateOf(radioDurationMs ?: player.duration) }
+    LaunchedEffect(player, radioPositionMs, radioDurationMs) {
+        if (radioPositionMs != null) {
+            position = radioPositionMs
+            duration = radioDurationMs ?: 0L
+            return@LaunchedEffect
+        }
         while (true) {
             position = player.currentPosition
             duration = player.duration
             delay(500)
         }
     }
+    val shownPosition = radioPositionMs ?: position
+    val shownDuration = if (radioPositionMs != null) (radioDurationMs ?: 0L) else duration
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = musicClock(position),
+                text = musicClock(shownPosition),
                 style = GlassType.meta,
                 color = Color.White.copy(alpha = 0.72f),
             )
             Text(
-                text = if (duration > 0) musicClock(duration) else "",
+                text = if (shownDuration > 0) musicClock(shownDuration) else "",
                 style = GlassType.meta,
                 color = Color.White.copy(alpha = 0.50f),
             )
         }
         TrackProgressRule(
-            progress = musicProgress(position, duration),
+            progress = musicProgress(shownPosition, shownDuration),
             modifier = Modifier.padding(top = 6.dp),
         )
     }

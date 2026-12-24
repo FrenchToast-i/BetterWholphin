@@ -25,6 +25,9 @@ data class AudioItem(
     val runtime: Duration?,
     val imageUrl: String?,
     val hasLyrics: Boolean,
+    /** True for the Star 102.5 live station, which has no Jellyfin item of its own. */
+    val isRadio: Boolean = false,
+    val radioBaseUrl: String? = null,
 ) {
     companion object {
         private var keyTracker = 0L

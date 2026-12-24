@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.audiofx.Visualizer
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.ViewModel
@@ -22,7 +23,12 @@ import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.MusicService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.NowPlayingStatus
+import com.github.damontecres.wholphin.services.StarNowPlaying
+import com.github.damontecres.wholphin.services.StarRadioConfig
+import com.github.damontecres.wholphin.services.StarRadioPosition
+import com.github.damontecres.wholphin.services.StarRadioService
 import com.github.damontecres.wholphin.services.UserPreferencesService
+import com.github.damontecres.wholphin.services.starRadioLyricTarget
 import com.github.damontecres.wholphin.ui.combinePair
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.main.settings.MoveDirection
@@ -37,9 +43,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -77,6 +85,7 @@ class NowPlayingViewModel
         private val preferencesDataStore: DataStore<AppPreferences>,
         val navigationManager: NavigationManager,
         val userPreferencesService: UserPreferencesService,
+        private val starRadioService: StarRadioService,
     ) : ViewModel(),
         Visualizer.OnDataCaptureListener,
         Player.Listener {
@@ -96,6 +105,12 @@ class NowPlayingViewModel
 
         internal val state = MutableStateFlow(NowPlayingState(musicService.state.value))
         val player get() = musicService.player
+        private val screenVisible = MutableStateFlow(false)
+
+        /** Lets the radio feed poll only while the Now Playing screen is actually visible. */
+        fun setScreenVisible(visible: Boolean) {
+            screenVisible.value = visible
+        }
 
         val viz = MutableStateFlow<IntArray>(IntArray(0))
 
@@ -170,6 +185,7 @@ class NowPlayingViewModel
             viewModelScope.launchDefault { backdropService.clearBackdrop() }
             listenForBackdrop()
             listenForLyrics()
+            listenForRadioLyrics()
         }
 
         fun reportInteraction() {
@@ -179,19 +195,23 @@ class NowPlayingViewModel
         private fun listenForLyrics() {
             viewModelScope.launchDefault {
                 state.map { it.currentMediaItem }.distinctUntilChanged().collectLatest { audio ->
-                    if (audio == null) {
-                        state.update {
-                            it.copy(
-                                lyrics = null,
-                                lyricOutcome = LyricOutcome.NoLyrics,
-                                currentLyricIndex = null,
-                            )
+                    if (audio == null || audio.isRadio) {
+                        if (audio == null) {
+                            state.update {
+                                it.copy(
+                                    lyrics = null,
+                                    lyricOutcome = LyricOutcome.NoLyrics,
+                                    currentLyricIndex = null,
+                                )
+                            }
                         }
+                        // Radio has its own listener because its song comes from the station feed,
+                        // not from the player's current MediaItem.
                         return@collectLatest
                     }
                     // The outcome (including "no lyrics" and "no permission") is cached per
                     // item, so moving between screens or tracks does not refetch or re-search.
-                    val outcome = fetchLyrics(audio)
+                    val outcome = fetchLyrics(audio.id)
                     val lyrics = (outcome as? LyricOutcome.Loaded)?.sheet
                     Timber.d("Got lyrics for %s: %s", audio.id, outcome.javaClass.simpleName)
                     state.update {
@@ -226,19 +246,143 @@ class NowPlayingViewModel
         ) {
             val audio = mediaItem?.localConfiguration?.tag as? AudioItem
             Timber.v("onMediaItemTransition to %s", audio?.id)
+            val radio = audio?.isRadio == true
             state.update {
                 it.copy(
                     currentMediaItem = audio,
                     lyrics = null,
                     lyricOutcome = LyricOutcome.Loading,
                     currentLyricIndex = null,
+                    radioNowPlaying = if (radio) it.radioNowPlaying else null,
+                    radioPositionMs = if (radio) it.radioPositionMs else null,
+                    radioReachable = if (radio) it.radioReachable else null,
                 )
             }
         }
 
-        private suspend fun fetchLyrics(audio: AudioItem): LyricOutcome =
-            lyricCache.getOrPut(audio.id) {
-                lyricLoader.load(audio.id)
+        /**
+         * Follow the station's live now-playing feed while the station is the current item and
+         * the page is visible: switch lyrics on a song change and drive the sheet from the
+         * station's position (elapsed at fetch plus the time since).
+         */
+        private fun listenForRadioLyrics() {
+            viewModelScope.launchDefault {
+                combine(
+                    state.map { it.currentMediaItem }.distinctUntilChanged(),
+                    screenVisible,
+                ) { audio, visible -> audio?.takeIf { it.isRadio && visible } }
+                    .distinctUntilChanged()
+                    .collectLatest { audio ->
+                        if (audio == null) {
+                            state.update {
+                                it.copy(
+                                    radioNowPlaying = null,
+                                    radioPositionMs = null,
+                                    radioReachable = null,
+                                    lyrics = null,
+                                    lyricOutcome = LyricOutcome.NoLyrics,
+                                    currentLyricIndex = null,
+                                )
+                            }
+                            return@collectLatest
+                        }
+                        val baseUrl = audio.radioBaseUrl ?: StarRadioConfig.DEFAULT_BASE_URL
+                        starRadioService.acquire(baseUrl)
+                        try {
+                            starRadioService.state
+                                .map { it.nowPlaying to it.reachable }
+                                .distinctUntilChanged { old, new ->
+                                    old.first?.trackKey == new.first?.trackKey && old.second == new.second
+                                }.collectLatest { (nowPlaying, reachable) ->
+                                    updateRadioTrack(nowPlaying, reachable)
+                                }
+                        } finally {
+                            starRadioService.release()
+                        }
+                    }
+            }
+        }
+
+        private suspend fun updateRadioTrack(
+            nowPlaying: StarNowPlaying?,
+            reachable: Boolean?,
+        ) {
+            val snapshot = starRadioService.state.value
+            if (nowPlaying == null) {
+                state.update {
+                    it.copy(
+                        radioNowPlaying = null,
+                        radioPositionMs = null,
+                        radioReachable = reachable,
+                        lyrics = null,
+                        lyricOutcome = LyricOutcome.NoLyrics,
+                        currentLyricIndex = null,
+                    )
+                }
+                return
+            }
+            val position = StarRadioPosition.positionMs(nowPlaying, snapshot.fetchedAtMs, SystemClock.elapsedRealtime())
+            state.update {
+                it.copy(
+                    radioNowPlaying = nowPlaying,
+                    radioPositionMs = position,
+                    radioReachable = reachable,
+                )
+            }
+            val lyricItemId = starRadioLyricTarget(nowPlaying)
+            if (lyricItemId != null) {
+                val outcome = fetchLyrics(lyricItemId)
+                val lyrics = (outcome as? LyricOutcome.Loaded)?.sheet
+                Timber.d("Got radio lyrics for %s: %s", lyricItemId, outcome.javaClass.simpleName)
+                state.update {
+                    it.copy(
+                        lyrics = lyrics,
+                        lyricOutcome = outcome,
+                        currentLyricIndex = null,
+                    )
+                }
+                if (lyrics != null) {
+                    while (currentCoroutineContext().isActive) {
+                        val latest = starRadioService.state.value
+                        val pos =
+                            StarRadioPosition.positionMs(
+                                latest.nowPlaying,
+                                latest.fetchedAtMs,
+                                SystemClock.elapsedRealtime(),
+                            )
+                        val lyricIndex = LyricScroller.indexAt(lyrics.lyrics, lyrics.offsetMs + pos)
+                        state.update {
+                            it.copy(radioPositionMs = pos, currentLyricIndex = lyricIndex)
+                        }
+                        delay(150.milliseconds)
+                    }
+                    return
+                }
+            } else {
+                state.update {
+                    it.copy(
+                        lyrics = null,
+                        lyricOutcome = LyricOutcome.NoLyrics,
+                        currentLyricIndex = null,
+                    )
+                }
+            }
+            while (currentCoroutineContext().isActive) {
+                val latest = starRadioService.state.value
+                val pos =
+                    StarRadioPosition.positionMs(
+                        latest.nowPlaying,
+                        latest.fetchedAtMs,
+                        SystemClock.elapsedRealtime(),
+                    )
+                state.update { it.copy(radioPositionMs = pos) }
+                delay(500.milliseconds)
+            }
+        }
+
+        private suspend fun fetchLyrics(itemId: UUID): LyricOutcome =
+            lyricCache.getOrPut(itemId) {
+                lyricLoader.load(itemId)
             } ?: LyricOutcome.Unavailable
 
         companion object {
@@ -263,6 +407,11 @@ class NowPlayingViewModel
                     .distinctUntilChanged()
                     .collectLatest { (showBackdrop, audio) ->
                         if (showBackdrop && audio != null) {
+                            if (audio.isRadio) {
+                                val url = audio.imageUrl
+                                if (url != null) doUpdateBackdrop(audio.id, url) else clearBackdrop()
+                                return@collectLatest
+                            }
                             try {
                                 val song =
                                     api.userLibraryApi
@@ -364,7 +513,14 @@ class NowPlayingViewModel
          */
         fun togglePlayPause() =
             viewModelScope.launchDefault {
-                if (player.isPlaying) player.pause() else player.play()
+                val current = state.value
+                if (current.currentMediaItem?.isRadio == true && current.musicServiceState.radioUnavailable) {
+                    musicService.playRadio(
+                        current.currentMediaItem.radioBaseUrl ?: StarRadioConfig.DEFAULT_BASE_URL,
+                    )
+                } else {
+                    if (player.isPlaying) player.pause() else player.play()
+                }
                 controllerViewState.pulseControls()
             }
 

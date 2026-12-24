@@ -108,6 +108,13 @@
     <string name="play_count">Play Count</string>
     <string name="play_from_here">Play from here</string>
     <string name="play">Play</string>
+    <string name="radio">Radio</string>
+    <string name="star_radio_name">Star 102.5</string>
+    <string name="star_radio_kicker">Live radio</string>
+    <string name="star_radio_playing">Now playing</string>
+    <string name="star_radio_live">Live radio</string>
+    <string name="star_radio_info_unavailable">Station information is unavailable.</string>
+    <string name="star_radio_stream_unavailable">Star 102.5 is not reachable right now.</string>
     <string name="playback_debug_info">Show playback debug info</string>
     <string name="playback_speed">Playback Speed</string>
     <string name="playback">Playback</string>

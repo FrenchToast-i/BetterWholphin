@@ -356,6 +356,9 @@ fun HomePage(
                         Destination.Search(tmdb.displayTitle),
                     )
                 },
+                onOpenStarRadio = {
+                    viewModel.navigationManager.navigateTo(Destination.StarRadio)
+                },
                 modifier = modifier,
             )
             }

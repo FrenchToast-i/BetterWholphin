@@ -33,6 +33,7 @@ import com.github.damontecres.wholphin.ui.components.ViewOptionsSquare
 import com.github.damontecres.wholphin.ui.data.AlbumSortOptions
 import com.github.damontecres.wholphin.ui.data.ArtistSortOptions
 import com.github.damontecres.wholphin.ui.data.SongSortOptions
+import com.github.damontecres.wholphin.ui.detail.music.StarRadioPage
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.util.ApiRequestPager
@@ -122,6 +123,7 @@ fun CollectionFolderMusic(
                 TabDetails(R.string.artists),
                 TabDetails(R.string.genres),
                 TabDetails(R.string.songs),
+                TabDetails(R.string.radio),
             )
         }
     var showHeader by rememberSaveable { mutableStateOf(true) }
@@ -257,6 +259,16 @@ fun CollectionFolderMusic(
                     },
                     playEnabled = true,
                     focusRequesterOnEmpty = tabDetails.tabFocusRequester,
+                )
+            }
+
+            // Radio
+            5 -> {
+                StarRadioPage(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .focusRequester(tabDetails.contentFocusRequester),
                 )
             }
 
