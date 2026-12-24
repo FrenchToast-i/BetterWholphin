@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -62,6 +63,8 @@ fun RecentSearches(
      * select would wipe the history the viewer was reaching for.
      */
     firstChipFocusRequester: FocusRequester? = null,
+    /** Routes Up from any chip back to the search field above. */
+    upFocusRequester: FocusRequester? = null,
 ) {
     // Nothing to remember yet is the common first-run state, and a heading over an empty row
     // would be the first thing a new viewer saw on Search.
@@ -99,17 +102,29 @@ fun RecentSearches(
                     text = search,
                     onClick = { onSelect(search) },
                     modifier =
-                        if (index == 0 && firstChipFocusRequester != null) {
+                        (if (index == 0 && firstChipFocusRequester != null) {
                             Modifier.focusRequester(firstChipFocusRequester)
                         } else {
                             Modifier
-                        },
+                        }).then(
+                            if (upFocusRequester != null) {
+                                Modifier.focusProperties { up = upFocusRequester }
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
             }
             RecentSearchChip(
                 text = stringResource(R.string.clear_recent_searches),
                 onClick = onClear,
                 muted = true,
+                modifier =
+                    if (upFocusRequester != null) {
+                        Modifier.focusProperties { up = upFocusRequester }
+                    } else {
+                        Modifier
+                    },
             )
         }
     }

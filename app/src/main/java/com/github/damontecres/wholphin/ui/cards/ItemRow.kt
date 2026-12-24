@@ -59,6 +59,10 @@ fun <T> ItemRow(
     /** A card drawn before the row's own items, e.g. the Star 102.5 station entry. */
     leadingContent: (@Composable (Modifier) -> Unit)? = null,
     viewMoreCardContent: @Composable (Modifier) -> Unit = {},
+    /** Focuses the first card of this row; used when focus is handed to a row programmatically. */
+    firstCardFocusRequester: FocusRequester? = null,
+    /** Routes D-pad Up from every card in the row (for the top result row, back to the field). */
+    upFocusRequester: FocusRequester? = null,
 ) {
     val state = rememberLazyListState()
     val firstFocus = remember { FocusRequester() }
@@ -115,8 +119,21 @@ fun <T> ItemRow(
             }
             itemsIndexed(items) { index, item ->
                 val cardModifier =
-                    remember(index, position) {
+                    remember(index, position, firstCardFocusRequester, upFocusRequester) {
                         (if (index == position) Modifier.focusRequester(firstFocus) else Modifier)
+                            .then(
+                                if (index == 0 && firstCardFocusRequester != null) {
+                                    Modifier.focusRequester(firstCardFocusRequester)
+                                } else {
+                                    Modifier
+                                },
+                            ).then(
+                                if (upFocusRequester != null) {
+                                    Modifier.focusProperties { up = upFocusRequester }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             // The row remembers where the viewer *went*, not only what they
                             // pressed: browsing a shelf with arrows left the row's idea of the
                             // position on the last clicked card.
