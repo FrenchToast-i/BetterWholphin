@@ -178,17 +178,6 @@ fun LiveTvChannelsTab(
                                 .fillMaxWidth()
                                 .padding(start = pageStartPadding(), end = 24.dp, bottom = 10.dp),
                     ) {
-                        Text(
-                            text = stringResource(R.string.live_tv_channel_count, sorted.size),
-                            style = if (LocalLiquidGlass.current) GlassType.meta else MaterialTheme.typography.bodyMedium,
-                            color = copyColor(0.72f),
-                        )
-                        val channelIds = remember(sorted) { sorted.map { it.id }.toSet() }
-                        Text(
-                            text = stringResource(R.string.live_tv_live_count, liveById.keys.count { it in channelIds }),
-                            style = if (LocalLiquidGlass.current) GlassType.meta else MaterialTheme.typography.bodySmall,
-                            color = copyColor(0.5f),
-                        )
                         Spacer(Modifier.weight(1f))
                         Text(
                             text = sortLabel(sort),

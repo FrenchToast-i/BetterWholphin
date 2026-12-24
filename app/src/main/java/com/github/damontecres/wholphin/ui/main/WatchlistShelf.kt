@@ -16,7 +16,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.services.TmdbItem
 import com.github.damontecres.wholphin.ui.cards.ItemRow
-import com.github.damontecres.wholphin.ui.components.TmdbAttribution
 import com.github.damontecres.wholphin.ui.components.TmdbDetailDialogHost
 import com.github.damontecres.wholphin.ui.components.TmdbPosterCard
 import com.github.damontecres.wholphin.ui.components.TmdbWatchlistViewModel
@@ -60,11 +59,6 @@ fun WatchlistShelf(
                 onLongClickItem = { _, item -> details = item },
                 horizontalPadding = 16.dp,
                 showViewMore = false,
-                // TMDB's terms require the notice wherever its data is shown. It hugs the
-                // heading for the same reason it does on the discovery rail: when focus moves
-                // into the cards the page scrolls the heading away, and a trailing credit would
-                // be the first thing clipped.
-                subtitle = { TmdbAttribution(Modifier.padding(top = 2.dp, bottom = 6.dp)) },
                 cardContent = { _, item, cardModifier, onClick, onLongClick ->
                     if (item != null) {
                         TmdbPosterCard(
@@ -72,9 +66,6 @@ fun WatchlistShelf(
                             onClick = onClick,
                             onLongClick = onLongClick,
                             modifier = cardModifier,
-                            // 2:3 at the home rows' 172dp card height, on the same baseline as
-                            // every library row around it.
-                            width = 115.dp,
                             // Posters only: a home row has to fit the fixed hero above it, and a
                             // caption under the poster is what pushed the focused card past the
                             // bottom edge. The dialog has the title when the art does not.

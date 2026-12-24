@@ -28,7 +28,6 @@ import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.services.TmdbResult
 import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.ui.cards.ItemRow
-import com.github.damontecres.wholphin.ui.components.TmdbAttribution
 import com.github.damontecres.wholphin.ui.components.TmdbDetailDialogHost
 import com.github.damontecres.wholphin.ui.components.TmdbPosterCard
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -268,14 +267,6 @@ fun TmdbHomeShelf(
             onLongClickItem = { _, item -> details = item },
             horizontalPadding = 16.dp,
             showViewMore = false,
-            // TMDB's terms require the notice wherever its data is shown. It sits under the
-            // heading, not after the cards: as a footer it is the last thing in the shelf, and
-            // the next row scrolling into view left that fragment clipped and floating under
-            // the hero with nothing to attach to.
-            // The credit hugs the heading: the home page scrolls a row's heading out of view
-            // when focus moves into its cards, and a credit with a 14dp trail would be the
-            // first thing clipped. Compact keeps heading and notice inside the same margin.
-            subtitle = { TmdbAttribution(Modifier.padding(top = 2.dp, bottom = 6.dp)) },
             cardContent = { _, item, cardModifier, onClick, onLongClick ->
                 if (item != null) {
                     TmdbPosterCard(
@@ -283,9 +274,6 @@ fun TmdbHomeShelf(
                         onClick = onClick,
                         onLongClick = onLongClick,
                         modifier = cardModifier,
-                        // 2:3 at the home rows' 172dp card height, so this shelf sits on the
-                        // same baseline as every library row above and below it.
-                        width = 115.dp,
                         // Captions belong on the discovery surfaces with vertical room; a home
                         // row is posters, like every library row beside it.
                         showCaption = false,

@@ -1,24 +1,18 @@
 package com.github.damontecres.wholphin.ui.components
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -27,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +31,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -45,13 +40,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Border
+import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.delay
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.data.model.TmdbRequestPhase
@@ -59,9 +53,19 @@ import com.github.damontecres.wholphin.data.model.TmdbRequestUiState
 import com.github.damontecres.wholphin.services.TmdbItem
 import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.services.containsWatchlist
+import com.github.damontecres.wholphin.ui.AspectRatios
+import com.github.damontecres.wholphin.ui.Cards
+import com.github.damontecres.wholphin.ui.cards.ItemRow
+import com.github.damontecres.wholphin.ui.cards.SlidingCardText
+import com.github.damontecres.wholphin.ui.cards.glassCardBorder
+import com.github.damontecres.wholphin.ui.cards.glassCardGlow
+import com.github.damontecres.wholphin.ui.cards.glassCardMotion
+import com.github.damontecres.wholphin.ui.cards.glassCardScale
+import com.github.damontecres.wholphin.ui.cards.glassCardShape
+import com.github.damontecres.wholphin.ui.cards.rememberFocusedAfterDelay
+import com.github.damontecres.wholphin.ui.enableMarquee
 import com.github.damontecres.wholphin.ui.nav.LocalUserPreferences
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
-import com.github.damontecres.wholphin.ui.cards.glassCardMotion
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
@@ -72,17 +76,17 @@ import com.github.damontecres.wholphin.ui.theme.expressiveScale
 /**
  * One TMDB title, drawn as a poster.
  *
- * Shared by the trending shelf on Search and the recommendation rail on Home so the two discovery
- * surfaces are the same object: same silhouette, same focus signal, same caption. A titled poster
- * rather than a card with a synopsis, because TMDB art is what the viewer recognises from outside
- * the library.
+ * Shared by the discovery shelves on Search and Home so every discovery surface is the same
+ * object: the same poster size, shape, focus motion and caption as the library's own cards in
+ * [ItemRow]. The default width is the library card width ([Cards.height2x3] at 2:3), so a TMDB
+ * row sits on the same grid as a library row beside it.
  */
 @Composable
 fun TmdbPosterCard(
     item: TmdbItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp = TmdbCardWidth,
+    width: Dp = Cards.height2x3 * AspectRatios.TALL,
     onLongClick: (() -> Unit)? = null,
     /**
      * Fires when the poster takes focus, so the shell's backdrop can follow it.
@@ -114,87 +118,67 @@ fun TmdbPosterCard(
 ) {
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val focusedAfterDelay by rememberFocusedAfterDelay(interactionSource)
     val shape =
         when {
             expressive -> ExpressiveTokens.cardShape
             glass -> RoundedCornerShape(GlassTokens.cardRadius)
             else -> RoundedCornerShape(14.dp)
         }
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        onLongClick = onLongClick,
-        interactionSource = interactionSource,
-        modifier =
-            modifier
-                .width(width)
-                .then(
-                    if (onFocus != null) {
-                        Modifier.onFocusChanged {
-                            if (it.isFocused) onFocus.invoke()
-                        }
-                    } else {
-                        Modifier
-                    },
-                ).then(
-                    when {
-                        expressive ->
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier.width(width),
+    ) {
+        Card(
+            onClick = onClick,
+            onLongClick = onLongClick,
+            interactionSource = interactionSource,
+            modifier =
+                Modifier
+                    .size(width, Dp.Unspecified)
+                    .aspectRatio(AspectRatios.TALL)
+                    .then(
+                        if (onFocus != null) {
+                            Modifier.onFocusChanged {
+                                if (it.isFocused) onFocus.invoke()
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ).then(
+                        if (expressive) {
                             Modifier.expressiveScale(
                                 interactionSource = interactionSource,
                                 focusedScale = ExpressiveTokens.cardFocusScale,
                                 pressedScale = ExpressiveTokens.pressScale,
                             )
-                        // The same spring lift as the library's posters (GlassSprings).
-                        glass -> Modifier.glassCardMotion(interactionSource, focusScale = 1.06f)
-                        else -> Modifier
-                    },
-                ),
-        shape = ClickableSurfaceDefaults.shape(shape = shape),
-        colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent),
-        scale =
-            if (expressive || glass) {
-                ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
-            } else {
-                ClickableSurfaceDefaults.scale(focusedScale = 1.06f)
-            },
-        glow =
-            ClickableSurfaceDefaults.glow(
-                glow = androidx.tv.material3.Glow.None,
-                focusedGlow = androidx.tv.material3.Glow.None,
-                pressedGlow = androidx.tv.material3.Glow.None,
-            ),
-        border =
-            ClickableSurfaceDefaults.border(
-                focusedBorder =
-                    Border(
-                        border =
-                            BorderStroke(
-                                // The same bright rim the library's posters get. A 38%-black
-                                // outline on glass was invisible against a dark poster, so the
-                                // discovery shelf looked like a row with nothing focused in it.
-                                if (glass) 1.5.dp else 2.dp,
-                                if (expressive) {
-                                    MaterialTheme.colorScheme.border
-                                } else if (glass) {
-                                    Color.White.copy(alpha = 0.95f)
-                                } else {
-                                    Color.White
-                                },
-                            ),
-                        shape = shape,
+                        } else {
+                            Modifier.glassCardMotion(interactionSource)
+                        },
                     ),
-            ),
-    ) {
-        Column {
-            Box {
+            shape = if (expressive || glass) glassCardShape() else CardDefaults.shape(),
+            border = if (expressive || glass) glassCardBorder() else CardDefaults.border(),
+            glow = if (expressive || glass) glassCardGlow() else CardDefaults.glow(),
+            scale =
+                if (expressive || glass) {
+                    CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+                } else {
+                    glassCardScale()
+                },
+            colors =
+                CardDefaults.colors(
+                    containerColor = Color.Transparent,
+                ),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 AsyncImage(
                     model = TmdbService.imageUrl(item.posterPath),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier =
                         Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(2f / 3f)
+                            .fillMaxSize()
                             .clip(shape),
                 )
                 if (rank != null) {
@@ -204,7 +188,7 @@ fun TmdbPosterCard(
                             if (glass) {
                                 GlassType.rankBadge
                             } else {
-                                MaterialTheme.typography.labelLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                             },
                         color = Color.White,
                         modifier =
@@ -235,22 +219,37 @@ fun TmdbPosterCard(
                     )
                 }
             }
-            if (showCaption) {
+        }
+        if (showCaption) {
+            SlidingCardText(focused = focusedAfterDelay) {
                 Text(
                     text = item.displayTitle,
-                    style = if (glass) GlassType.settingsTitle else MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = Color.White,
-                    maxLines = 2,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 7.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                            .enableMarquee(focusedAfterDelay),
                 )
-                item.displayYear?.let { year ->
-                    Text(
-                        text = year,
-                        style = if (glass) GlassType.settingsSummary else MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.55f),
-                    )
-                }
+                Text(
+                    text = item.displayYear.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Normal,
+                    color = Color.White.copy(alpha = 0.55f),
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                            .enableMarquee(focusedAfterDelay),
+                )
             }
         }
     }
@@ -279,14 +278,9 @@ fun TmdbMessage(
  * A titled block of TMDB posters, shared by every discovery surface.
  *
  * Search's trending shelf and its "also on TMDB" results are the same object: same heading, same
- * credit, same poster cards, same two-row wrap. Forking a second shelf is how the two surfaces
- * drift into different card widths and one of them loses long-press.
- *
- * The credit sits above the posters rather than after them. As a footer it is the last 14dp of the
- * shelf, and a home page that scrolls the next row into view leaves that fragment floating alone
- * under the hero, clipped at the top and attached to nothing.
+ * row and the same poster cards as every library result row. The row is [ItemRow], so it scrolls,
+ * restores focus and spaces its cards the same way the library rows on the page do.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TmdbPosterShelf(
     heading: String,
@@ -299,68 +293,41 @@ fun TmdbPosterShelf(
      * One row instead of two.
      *
      * The "nothing in your library matches" page has less height to work with than a full
-     * screen: its message and the shelf's heading and credit all sit above the posters. One row
-     * keeps the whole section inside the viewport, so handing focus to the first poster never
-     * scrolls the heading (and the required credit) off the top.
+     * screen: its message and the shelf's heading all sit above the posters. One row keeps the
+     * whole section inside the viewport, so handing focus to the first poster never scrolls the
+     * heading off the top.
      */
     singleRow: Boolean = false,
     /** Focused poster, so the page can hand its artwork to the shell's backdrop. */
     onFocusItem: ((TmdbItem) -> Unit)? = null,
 ) {
-    val glass = LocalLiquidGlass.current
     val limit = if (singleRow) SINGLE_ROW_ITEMS else MAX_SHELF_ITEMS
     val shown = remember(items, limit) { items.take(limit) }
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = heading,
-            style = if (glass) GlassType.rowTitle else MaterialTheme.typography.titleMedium,
-            color = Color.White,
-        )
-        TmdbAttribution(
-            modifier = Modifier.padding(top = 2.dp, bottom = if (singleRow) 10.dp else 12.dp),
-        )
-        // One scrollable shelf at the same poster size as the library's cards. The old wrapping
-        // FlowRow/plain Row drew posters larger than the library's grid, clipped the last
-        // card at the page edge and left later cards unreachable with the D-pad.
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(end = 24.dp),
-            modifier = Modifier.fillMaxWidth().focusGroup(),
-        ) {
-            itemsIndexed(shown, key = { _, item -> "${item.isMovie}_${item.id}" }) { index, item ->
+    ItemRow(
+        title = heading,
+        items = shown,
+        onClickItem = { _, item -> onSelect(item) },
+        // Long-press is the same action as click: a dead long-press on a TV remote reads as a
+        // broken card, and the dialog is all this shelf has.
+        onLongClickItem = { _, item -> onSelect(item) },
+        horizontalPadding = 16.dp,
+        showViewMore = false,
+        cardContent = { index, item, cardModifier, onClick, onLongClick ->
+            if (item != null) {
                 TmdbPosterCard(
                     item = item,
-                    onClick = { onSelect(item) },
-                    // Long-press is the same action as click: a dead long-press on a TV
-                    // remote reads as a broken card, and the dialog is all this shelf has.
-                    onLongClick = { onSelect(item) },
-                    width = TmdbShelfCardWidth,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
                     modifier =
                         if (index == 0 && firstFocusRequester != null) {
-                            Modifier.focusRequester(firstFocusRequester)
+                            cardModifier.focusRequester(firstFocusRequester)
                         } else {
-                            Modifier
+                            cardModifier
                         },
                     onFocus = onFocusItem?.let { callback -> { callback(item) } },
                 )
             }
-        }
-    }
-}
-
-/**
- * The notice TMDB's terms require wherever its data is shown.
- *
- * Small and muted on purpose: it has to be present, not compete with the shelf it credits.
- */
-@Composable
-fun TmdbAttribution(modifier: Modifier = Modifier) {
-    Text(
-        text = stringResource(R.string.tmdb_attribution),
-        style = MaterialTheme.typography.labelSmall,
-        // A required notice, not a decorative footnote: dim enough not to compete with the
-        // shelf, bright enough to still be readable across a room.
-        color = Color.White.copy(alpha = 0.5f),
+        },
         modifier = modifier,
     )
 }
@@ -630,9 +597,6 @@ fun TmdbDetailDialog(
                     // No weight on anything above: a weighted child makes the column consume the
                     // whole dialog window, and the pane then covers the screen instead of
                     // hugging the card.
-                    TmdbAttribution(
-                        modifier = Modifier.padding(top = 18.dp),
-                    )
                 }
             }
         }
@@ -720,18 +684,13 @@ private fun tmdbRequestMessage(phase: TmdbRequestPhase): Int? =
         TmdbRequestPhase.BLOCKED -> R.string.tmdb_request_blocked
     }
 
-private val TmdbCardWidth = 156.dp
-
-/** Shelf posters match the library grid's card width so search results read as one page. */
-private val TmdbShelfCardWidth = 142.dp
-
 private val TmdbDialogWidth = 720.dp
 
 /** A scrollable shelf keeps ten posters in memory, more than one screen shows. */
 private const val MAX_SHELF_ITEMS = 10
 
 /**
- * The "nothing matches" page keeps five posters in the shelf so the heading and credit stay on
- * screen with the first focused poster.
+ * The "nothing matches" page keeps five posters in the shelf so the heading stays on screen with
+ * the first focused poster.
  */
 private const val SINGLE_ROW_ITEMS = 5

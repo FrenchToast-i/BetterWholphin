@@ -259,11 +259,6 @@ private fun DeckQueueHeading(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MusicKicker(stringResource(R.string.queue))
-            Text(
-                text = stringResource(R.string.music_queue_count, count),
-                style = GlassType.meta,
-                color = Color.White.copy(alpha = 0.55f),
-            )
         }
         MoreGlyphButton(
             onClick = onClickMore,
