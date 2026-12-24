@@ -291,24 +291,35 @@ fun ServerIconCard(
             }
         }
 
-        // Server name below the card
+        // Server name below the card. Host names such as "sullivan-server" are wider
+        // than the disc at the tab size and broke in the middle of a word ("sullivan-serve"
+        // on one line, "r" on the next), so a longer name steps down to the chip size, gets
+        // the row gap's width as extra room and stays on one line with an ellipsis.
+        val serverLabel = server.name?.ifBlank { null } ?: server.url
+        val longServerLabel = glass && serverLabel.length > 12
         Text(
-            text = server.name?.ifBlank { null } ?: server.url,
+            text = serverLabel,
             style =
                 when {
-                    glass -> GlassType.tab
+                    glass -> if (longServerLabel) GlassType.chip else GlassType.tab
                     expressive -> MaterialTheme.typography.titleMedium
                     else -> MaterialTheme.typography.bodyLarge
                 },
             color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
-            fontWeight = if (expressive) FontWeight.SemiBold else FontWeight.Bold,
+            fontWeight =
+                when {
+                    expressive -> FontWeight.SemiBold
+                    longServerLabel -> FontWeight.Medium
+                    else -> FontWeight.Bold
+                },
             textAlign = TextAlign.Center,
-            maxLines = 2,
+            maxLines = if (longServerLabel) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             modifier =
                 Modifier
-                    .width(cardSize)
-                    .padding(horizontal = 4.dp),
+                    .width(
+                        if (longServerLabel) cardSize + GlassTokens.profileGap - 2.dp else cardSize,
+                    ).padding(horizontal = 4.dp),
         )
     }
 }
