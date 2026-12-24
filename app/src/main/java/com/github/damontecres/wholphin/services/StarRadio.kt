@@ -29,6 +29,20 @@ object StarRadioConfig {
      */
     const val POLL_INTERVAL_MS: Long = 12_000L
 
+    /**
+     * How far the audio heard in the app is behind the station's own clock.
+     *
+     * The station serves 2 s HLS segments, and Media3 starts a live HLS stream three target
+     * durations (6 s) behind the playlist's live edge. The newest segment is written about
+     * 0.6-1.6 s after the audio it holds was fed to the encoder, and the player adds a small audio
+     * pipeline buffer, so the heard audio lags `now-playing.json` by about 7.3 s. The station
+     * position used for lyrics and the transport subtracts this delay so they follow what is heard.
+     *
+     * The exact lag would need a server timestamp: `EXT-X-PROGRAM-DATE-TIME` in the playlist or a
+     * `streamDelayMs` field in `now-playing.json`. Neither is present today.
+     */
+    const val STREAM_DELAY_MS: Long = 7_300L
+
     /** The fast poll interval used while an item is about to end or a jingle is on air. */
     const val FAST_POLL_INTERVAL_MS: Long = 1_500L
 
@@ -187,6 +201,54 @@ object StarRadioPosition {
                 ?.takeIf { it.isFinite() && it > 0.0 }
                 ?.let { (it * 1000.0).roundToLong() }
         return if (durationMs != null) raw.coerceIn(0L, durationMs) else raw.coerceAtLeast(0L)
+    }
+
+    /** The position the viewer actually hears: the station's clock minus the stream delay. */
+    fun audiblePositionMs(
+        nowPlaying: StarNowPlaying?,
+        fetchedAtMs: Long,
+        nowMs: Long,
+        delayMs: Long = StarRadioConfig.STREAM_DELAY_MS,
+    ): Long {
+        if (nowPlaying == null) return 0L
+        val stationMs = positionMs(nowPlaying, fetchedAtMs, nowMs)
+        return (stationMs - delayMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+    }
+
+    /**
+     * How long the previous item is still heard after the feed has switched to [nowPlaying], in ms.
+     *
+     * `elapsedSeconds` is the new item's time on the station clock when the answer was built. While
+     * it is shorter than the stream delay, the audio in the viewer's ears is still the end of the
+     * previous item.
+     */
+    fun switchHoldMs(
+        nowPlaying: StarNowPlaying?,
+        delayMs: Long = StarRadioConfig.STREAM_DELAY_MS,
+    ): Long {
+        val elapsedMs = nowPlaying?.elapsedSeconds?.let { (it * 1000.0).roundToLong() } ?: 0L
+        return (delayMs - elapsedMs).coerceAtLeast(0L)
+    }
+
+    /**
+     * The previous item's position while the feed is already on the new item but the viewer still
+     * hears the old one.
+     */
+    fun previousPositionDuringHold(
+        previous: StarNowPlaying?,
+        next: StarNowPlaying?,
+        nextFetchedAtMs: Long,
+        nowMs: Long,
+        delayMs: Long = StarRadioConfig.STREAM_DELAY_MS,
+    ): Long {
+        val durationMs =
+            previous?.durationSeconds
+                ?.takeIf { it.isFinite() && it > 0.0 }
+                ?.let { (it * 1000.0).roundToLong() } ?: return 0L
+        val elapsedMs = next?.elapsedSeconds?.let { (it * 1000.0).roundToLong() } ?: 0L
+        val sinceFetchMs = (nowMs - nextFetchedAtMs).coerceAtLeast(0L)
+        val remainingHoldMs = (delayMs - elapsedMs - sinceFetchMs).coerceAtLeast(0L)
+        return (durationMs - remainingHoldMs).coerceIn(0L, durationMs)
     }
 }
 

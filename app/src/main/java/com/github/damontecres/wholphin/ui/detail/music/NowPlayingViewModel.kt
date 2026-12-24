@@ -28,6 +28,7 @@ import com.github.damontecres.wholphin.services.StarRadioConfig
 import com.github.damontecres.wholphin.services.StarRadioPosition
 import com.github.damontecres.wholphin.services.StarRadioService
 import com.github.damontecres.wholphin.services.UserPreferencesService
+import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
 import com.github.damontecres.wholphin.services.starRadioLyricTarget
 import com.github.damontecres.wholphin.ui.combinePair
 import com.github.damontecres.wholphin.ui.launchDefault
@@ -57,6 +58,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.sync.withLock
+import okhttp3.OkHttpClient
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.client.extensions.get
@@ -86,6 +88,7 @@ class NowPlayingViewModel
         val navigationManager: NavigationManager,
         val userPreferencesService: UserPreferencesService,
         private val starRadioService: StarRadioService,
+        @param:StandardOkHttpClient private val standardOkHttpClient: OkHttpClient,
     ) : ViewModel(),
         Visualizer.OnDataCaptureListener,
         Player.Listener {
@@ -150,6 +153,12 @@ class NowPlayingViewModel
             }
 
         private val lyricLoader = LyricsLoader(lyricTransport, lyricSheetFormat)
+
+        /**
+         * Fetches word-timed TTML from the ArchiveTune source APIs when the saved Jellyfin lyric is
+         * line-only. It uses the plain HTTP client, never the Jellyfin auth client.
+         */
+        private val radioTtmlFetcher = ArchiveTuneTtmlFetcher(standardOkHttpClient, lyricSheetFormat)
 
         init {
             state.update {
@@ -308,6 +317,7 @@ class NowPlayingViewModel
             reachable: Boolean?,
         ) {
             val snapshot = starRadioService.state.value
+            val before = state.value
             if (nowPlaying == null) {
                 state.update {
                     it.copy(
@@ -321,7 +331,47 @@ class NowPlayingViewModel
                 }
                 return
             }
-            val position = StarRadioPosition.positionMs(nowPlaying, snapshot.fetchedAtMs, SystemClock.elapsedRealtime())
+            val previous = before.radioNowPlaying?.takeIf { it.trackKey != nowPlaying.trackKey }
+            if (previous != null && StarRadioPosition.switchHoldMs(nowPlaying, StarRadioConfig.STREAM_DELAY_MS) > 0L) {
+                // The feed has changed item, but the audio in the viewer's ears is still the end of
+                // the previous item. Keep the previous item and its lyric sheet on screen until the
+                // stream delay has passed, so the highlight changes with the sound, not the feed.
+                val lyrics = before.lyrics
+                val previousOutcome = before.lyricOutcome
+                while (currentCoroutineContext().isActive) {
+                    val latest = starRadioService.state.value
+                    val sameTrack = latest.nowPlaying?.trackKey == nowPlaying.trackKey
+                    val next = if (sameTrack) latest.nowPlaying else nowPlaying
+                    val nextFetchedAt = if (sameTrack) latest.fetchedAtMs else snapshot.fetchedAtMs
+                    val now = SystemClock.elapsedRealtime()
+                    val remainingHold =
+                        StarRadioPosition.switchHoldMs(next, StarRadioConfig.STREAM_DELAY_MS) -
+                            (now - nextFetchedAt).coerceAtLeast(0L)
+                    if (remainingHold <= 0L) break
+                    val pos =
+                        StarRadioPosition.previousPositionDuringHold(
+                            previous,
+                            next,
+                            nextFetchedAt,
+                            now,
+                            StarRadioConfig.STREAM_DELAY_MS,
+                        )
+                    val lyricIndex =
+                        lyrics?.let { LyricScroller.indexAt(it.lyrics, it.offsetMs + pos) }
+                    state.update {
+                        it.copy(
+                            radioNowPlaying = previous,
+                            radioPositionMs = pos,
+                            radioReachable = reachable,
+                            lyrics = lyrics,
+                            lyricOutcome = previousOutcome,
+                            currentLyricIndex = lyricIndex,
+                        )
+                    }
+                    delay(150.milliseconds)
+                }
+            }
+            val position = StarRadioPosition.audiblePositionMs(nowPlaying, snapshot.fetchedAtMs, SystemClock.elapsedRealtime())
             state.update {
                 it.copy(
                     radioNowPlaying = nowPlaying,
@@ -331,28 +381,37 @@ class NowPlayingViewModel
             }
             val lyricItemId = starRadioLyricTarget(nowPlaying)
             if (lyricItemId != null) {
-                val outcome = fetchLyrics(lyricItemId)
+                val outcome = fetchLyrics(lyricItemId, nowPlaying)
                 val lyrics = (outcome as? LyricOutcome.Loaded)?.sheet
                 Timber.d("Got radio lyrics for %s: %s", lyricItemId, outcome.javaClass.simpleName)
+                val audiblePosition =
+                    StarRadioPosition.audiblePositionMs(
+                        nowPlaying,
+                        snapshot.fetchedAtMs,
+                        SystemClock.elapsedRealtime(),
+                    )
+                val lyricIndex =
+                    lyrics?.let { LyricScroller.indexAt(it.lyrics, it.offsetMs + audiblePosition) }
                 state.update {
                     it.copy(
                         lyrics = lyrics,
                         lyricOutcome = outcome,
-                        currentLyricIndex = null,
+                        radioPositionMs = audiblePosition,
+                        currentLyricIndex = lyricIndex,
                     )
                 }
                 if (lyrics != null) {
                     while (currentCoroutineContext().isActive) {
                         val latest = starRadioService.state.value
                         val pos =
-                            StarRadioPosition.positionMs(
+                            StarRadioPosition.audiblePositionMs(
                                 latest.nowPlaying,
                                 latest.fetchedAtMs,
                                 SystemClock.elapsedRealtime(),
                             )
-                        val lyricIndex = LyricScroller.indexAt(lyrics.lyrics, lyrics.offsetMs + pos)
+                        val index = LyricScroller.indexAt(lyrics.lyrics, lyrics.offsetMs + pos)
                         state.update {
-                            it.copy(radioPositionMs = pos, currentLyricIndex = lyricIndex)
+                            it.copy(radioPositionMs = pos, currentLyricIndex = index)
                         }
                         delay(150.milliseconds)
                     }
@@ -370,7 +429,7 @@ class NowPlayingViewModel
             while (currentCoroutineContext().isActive) {
                 val latest = starRadioService.state.value
                 val pos =
-                    StarRadioPosition.positionMs(
+                    StarRadioPosition.audiblePositionMs(
                         latest.nowPlaying,
                         latest.fetchedAtMs,
                         SystemClock.elapsedRealtime(),
@@ -380,10 +439,31 @@ class NowPlayingViewModel
             }
         }
 
-        private suspend fun fetchLyrics(itemId: UUID): LyricOutcome =
-            lyricCache.getOrPut(itemId) {
-                lyricLoader.load(itemId)
-            } ?: LyricOutcome.Unavailable
+        private suspend fun fetchLyrics(
+            itemId: UUID,
+            radio: StarNowPlaying? = null,
+        ): LyricOutcome {
+            val base =
+                lyricCache.getOrPut(itemId) {
+                    lyricLoader.load(itemId)
+                } ?: LyricOutcome.Unavailable
+            if (radio == null || base !is LyricOutcome.Loaded || WordHighlight.hasCues(base.sheet.lyrics)) {
+                return base
+            }
+            // The saved Jellyfin lyric is line-only (the household account cannot use the plugin's
+            // Manage-lyrics routes). Look for word-timed TTML through the ArchiveTune source APIs
+            // once per song; a failure keeps the saved line-timed lyric.
+            return radioTtmlCache.getOrPut(itemId) {
+                val query = TtmlQuery.from(radio)
+                val upgraded = query?.let { radioTtmlFetcher.fetch(it) }
+                if (upgraded != null) {
+                    lyricCache.put(itemId, upgraded)
+                    upgraded
+                } else {
+                    base
+                }
+            } ?: base
+        }
 
         companion object {
             /**
@@ -394,6 +474,12 @@ class NowPlayingViewModel
              * must not refetch the lyric or repeat the remote search for the same song.
              */
             private val lyricCache =
+                InMemoryKache<UUID, LyricOutcome>(20) {
+                    creationScope = CoroutineScope(WholphinDispatchers.IO)
+                }
+
+            /** Per-song word-timed fallback answers, including a failed lookup. */
+            private val radioTtmlCache =
                 InMemoryKache<UUID, LyricOutcome>(20) {
                     creationScope = CoroutineScope(WholphinDispatchers.IO)
                 }
