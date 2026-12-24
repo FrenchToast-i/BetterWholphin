@@ -41,7 +41,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -253,7 +257,20 @@ fun NowPlayingPage(
                 Modifier
                     .fillMaxSize()
                     .onPreviewKeyEvent { key ->
-                        keyHandler.onKeyEvent(key)
+                        // Back is caught on the preview pass, before the player's key handler can
+                        // pulse the deck open: a Back with the deck closed leaves the page on the
+                        // first press, and a Back with the deck open closes only the deck.
+                        if (key.type == KeyEventType.KeyDown && key.key == Key.Back) {
+                            if (controllerViewState.controlsVisible || deckRequested) {
+                                deckRequested = false
+                                controllerViewState.hideControls()
+                            } else {
+                                viewModel.onBack()
+                            }
+                            true
+                        } else {
+                            keyHandler.onKeyEvent(key)
+                        }
                     }.focusRequester(pageFocus)
                     .focusable(),
         )
@@ -312,9 +329,14 @@ fun NowPlayingPage(
                 }
             }
 
-        BackHandler(deckVisible) {
-            deckRequested = false
-            controllerViewState.hideControls()
+        // Fallback when focus sits outside the page box (for example on a dialog's scrim).
+        BackHandler {
+            if (deckVisible) {
+                deckRequested = false
+                controllerViewState.hideControls()
+            } else {
+                viewModel.onBack()
+            }
         }
         AnimatedVisibility(
             visible = deckVisible,
@@ -353,6 +375,7 @@ fun NowPlayingPage(
                 kicker = seasonCaption,
                 radioPositionMs = if (isRadio) state.radioPositionMs else null,
                 radioDurationMs = if (isRadio) radioDurationMs else null,
+                isRadio = isRadio,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -459,10 +482,20 @@ private fun NowPlayingBody(
                 verticalArrangement = Arrangement.spacedBy(gap),
                 modifier = Modifier.width(if (showLyrics) 400.dp else 520.dp),
             ) {
-                AlbumCover(
-                    current = current,
-                    size = coverSize,
-                )
+                if (isRadio) {
+                    // The station's image is a wide wordmark, not a sleeve: fitted into the square
+                    // cover it shrank to a smudge on a black tile. Show it on a proportional plate.
+                    StarRadioLogo(
+                        width = if (showLyrics) 340.dp else 400.dp,
+                        height = if (showLyrics) 64.dp else 76.dp,
+                        corner = 14.dp,
+                    )
+                } else {
+                    AlbumCover(
+                        current = current,
+                        size = coverSize,
+                    )
+                }
             if (seasonCaption != null) {
                 SeasonCaption(seasonCaption)
             }
@@ -484,6 +517,7 @@ private fun NowPlayingBody(
                     onPlayPause = onPlayPause,
                     onNext = onNext,
                     onPrevious = onPrevious,
+                    showSkip = !isRadio,
                 )
                 DeckKey(onClick = onOpenDeck)
             }
@@ -500,7 +534,7 @@ private fun NowPlayingBody(
             )
         } else {
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                 modifier =
                     Modifier
                         .weight(1f)
@@ -508,37 +542,31 @@ private fun NowPlayingBody(
                 horizontalAlignment = Alignment.Start,
             ) {
                 Spacer(Modifier.height(2.dp))
-                if (isRadio) {
-                    MusicKicker(stringResource(R.string.star_radio_name))
-                    Text(
-                        text =
-                            state.radioNowPlaying?.nowPlayingLine
-                                ?: stringResource(R.string.star_radio_live),
-                        style = GlassType.meta,
-                        color = Color.White.copy(alpha = 0.7f),
-                    )
-                    if (state.musicServiceState.radioUnavailable) {
-                        Text(
-                            text = stringResource(R.string.star_radio_stream_unavailable),
-                            style = GlassType.meta,
-                            color = Color.White.copy(alpha = 0.6f),
-                        )
-                    } else if (state.radioNowPlaying == null && state.radioReachable == false) {
-                        Text(
-                            text = stringResource(R.string.star_radio_info_unavailable),
-                            style = GlassType.meta,
-                            color = Color.White.copy(alpha = 0.6f),
-                        )
-                    }
-                } else {
-                // Two different facts, said differently: a song with nothing saved, and a song
-                // whose words are there but switched off. Saying "no lyrics" for the second one
-                // tells the viewer the file has none, which is not true.
+                // One quiet state for the half of the page beside the cover. The now-playing line
+                // already sits beside the cover, so radio repeats the station's own message here
+                // only when there is nothing else to say (no stream, no feed, no words).
                 when {
                     state.hasLyrics -> {
                         MusicKicker(stringResource(R.string.music_lyrics_off_kicker))
                         Text(
                             text = stringResource(R.string.music_lyrics_off),
+                            style = GlassType.meta,
+                            color = Color.White.copy(alpha = 0.6f),
+                        )
+                    }
+
+                    state.lyricOutcome == LyricOutcome.Loading -> {
+                        Text(
+                            text = stringResource(R.string.music_lyrics_loading),
+                            style = GlassType.meta,
+                            color = Color.White.copy(alpha = 0.5f),
+                        )
+                    }
+
+                    state.lyricOutcome == LyricOutcome.Unavailable -> {
+                        MusicKicker(stringResource(R.string.music_lyrics_unavailable_kicker))
+                        Text(
+                            text = stringResource(R.string.music_lyrics_unavailable),
                             style = GlassType.meta,
                             color = Color.White.copy(alpha = 0.6f),
                         )
@@ -553,25 +581,34 @@ private fun NowPlayingBody(
                         )
                     }
 
-                    state.lyricOutcome == LyricOutcome.Unavailable -> {
-                        MusicKicker(stringResource(R.string.music_lyrics_unavailable_kicker))
+                    isRadio && state.musicServiceState.radioUnavailable -> {
+                        MusicKicker(stringResource(R.string.star_radio_name))
                         Text(
-                            text = stringResource(R.string.music_lyrics_unavailable),
+                            text = stringResource(R.string.star_radio_stream_unavailable),
                             style = GlassType.meta,
                             color = Color.White.copy(alpha = 0.6f),
                         )
                     }
 
-                    state.lyricOutcome == LyricOutcome.Loading -> {
+                    isRadio && state.radioNowPlaying == null && state.radioReachable == false -> {
+                        MusicKicker(stringResource(R.string.star_radio_name))
                         Text(
-                            text = stringResource(R.string.music_lyrics_loading),
+                            text = stringResource(R.string.star_radio_info_unavailable),
                             style = GlassType.meta,
-                            color = Color.White.copy(alpha = 0.5f),
+                            color = Color.White.copy(alpha = 0.6f),
+                        )
+                    }
+
+                    isRadio -> {
+                        MusicKicker(stringResource(R.string.star_radio_name))
+                        Text(
+                            text = stringResource(R.string.music_no_lyrics),
+                            style = GlassType.meta,
+                            color = Color.White.copy(alpha = 0.6f),
                         )
                     }
 
                     else -> MusicKicker(stringResource(R.string.music_no_lyrics))
-                }
                 }
             }
         }

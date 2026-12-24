@@ -292,6 +292,8 @@ internal fun TransportStrip(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
+    /** False on live radio: a single stream has nothing to skip to, so the two keys are left out. */
+    showSkip: Boolean = true,
 ) {
     // The app's own Font Awesome strings, read here so the glyphs cannot drift from the bar's.
     val glyphPrevious = stringResource(R.string.fa_angle_left)
@@ -326,14 +328,18 @@ internal fun TransportStrip(
                     },
                 ).padding(horizontal = 18.dp, vertical = 8.dp),
     ) {
-        TransportKey(glyph = glyphPrevious, enabled = canSkipPrevious, onClick = onPrevious)
+        if (showSkip) {
+            TransportKey(glyph = glyphPrevious, enabled = canSkipPrevious, onClick = onPrevious)
+        }
         TransportKey(
             glyph = if (playing) glyphPause else glyphPlay,
             enabled = true,
             large = true,
             onClick = onPlayPause,
         )
-        TransportKey(glyph = glyphNext, enabled = canSkipNext, onClick = onNext)
+        if (showSkip) {
+            TransportKey(glyph = glyphNext, enabled = canSkipNext, onClick = onNext)
+        }
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.padding(start = 8.dp),

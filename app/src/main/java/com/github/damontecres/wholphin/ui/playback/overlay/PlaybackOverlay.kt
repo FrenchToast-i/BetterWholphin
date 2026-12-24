@@ -404,10 +404,14 @@ fun PlaybackOverlay(
                     expandVertically(animationSpec = overlaySize) + fadeIn(animationSpec = overlayFade),
                 exit = shrinkVertically(animationSpec = overlaySize) + fadeOut(animationSpec = overlayFade),
             ) {
+                // Anchored to the bottom of the screen and lifted to the top of the deck, so
+                // the preview sits right above the seek bar (hugging the progress knob) instead
+                // of floating mid-screen over the artwork. The title block fades while the
+                // seek bar is focused, so the preview never covers text.
                 Box(
                     modifier =
                         Modifier
-                            .align(Alignment.Center)
+                            .align(Alignment.BottomCenter)
                             .fillMaxWidth(.95f),
                 ) {
                     Column(
@@ -415,10 +419,11 @@ fun PlaybackOverlay(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier =
                             Modifier
-                                .align(Alignment.BottomStart)
                                 .offsetByPercent(
                                     xPercentage = seekProgressPercent.coerceIn(0f, 1f),
-                                ).padding(bottom = controllerHeight - titleHeight - subtitleHeight),
+                                ).padding(
+                                    bottom = (controllerHeight - titleHeight - subtitleHeight + 8.dp).coerceAtLeast(8.dp),
+                                ),
                     ) {
                         TrickplayPreview(
                             seekProgressMs = seekProgressMs,

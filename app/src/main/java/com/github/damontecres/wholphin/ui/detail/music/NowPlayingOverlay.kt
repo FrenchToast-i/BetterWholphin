@@ -92,6 +92,8 @@ internal fun NowPlayingOverlay(
     /** Station position/duration when the live radio is playing; null for a normal song. */
     radioPositionMs: Long? = null,
     radioDurationMs: Long? = null,
+    /** True while the live station is the current item; its deck has no queue to walk. */
+    isRadio: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // The deck takes focus too: without a requester of its own the D-pad lands on the queue's
@@ -159,6 +161,7 @@ internal fun NowPlayingOverlay(
             initialFocusRequester = transportFocus,
             onClickMore = onClickMore,
             onClickStop = onClickStop,
+            isRadio = isRadio,
             modifier = Modifier.fillMaxWidth(),
         )
         if (queue.isEmpty()) {
