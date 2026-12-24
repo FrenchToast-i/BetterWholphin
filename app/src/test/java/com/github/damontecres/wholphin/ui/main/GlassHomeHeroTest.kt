@@ -24,4 +24,13 @@ class GlassHomeHeroTest {
     fun slideIndexHandlesAnEmptyDeck() {
         assertEquals(0, glassHeroSlideIndex(7, 0))
     }
+
+    @Test
+    fun pagerOnlySettlesWhenItRestsOffABoundary() {
+        assertEquals(false, heroPagerNeedsSettle(scrolling = true, offsetFraction = 0.4f))
+        assertEquals(false, heroPagerNeedsSettle(scrolling = false, offsetFraction = 0f))
+        assertEquals(false, heroPagerNeedsSettle(scrolling = false, offsetFraction = 0.0005f))
+        assertEquals(true, heroPagerNeedsSettle(scrolling = false, offsetFraction = -0.3f))
+        assertEquals(true, heroPagerNeedsSettle(scrolling = false, offsetFraction = 0.6f))
+    }
 }

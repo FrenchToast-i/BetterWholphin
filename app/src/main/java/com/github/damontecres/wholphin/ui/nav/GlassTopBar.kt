@@ -29,7 +29,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +39,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -272,12 +275,17 @@ fun GlassTopBar(
             showSearch = showSearch,
             showSettings = showSettings,
         )
+    val enterStop = barEntryStop(stops, selectedIndex, pillCount)
+    // The entry stop owns the caller's requester instead of the row's focus group: requesting the
+    // group focused its first child (the profile disc) on every Up from the hero, no matter which
+    // page the viewer was on. Attached to the stop itself, Up lands on the page's own pill.
     fun requesterFor(stop: BarStop): FocusRequester =
-        when (stop) {
-            BarStop.Profile -> profileFocusRequester
-            is BarStop.Pill -> pillFocusRequesters[stop.index]
-            BarStop.Search -> searchFocusRequester
-            BarStop.Settings -> settingsFocusRequester
+        when {
+            barFocusRequester != null && stop == enterStop -> barFocusRequester
+            stop == BarStop.Profile -> profileFocusRequester
+            stop is BarStop.Pill -> pillFocusRequesters[stop.index]
+            stop == BarStop.Search -> searchFocusRequester
+            else -> settingsFocusRequester
         }
     fun focusStop(stop: BarStop?): Boolean {
         if (stop == null) return false
@@ -298,7 +306,10 @@ fun GlassTopBar(
     // requester (which would log a warning and drop the press to geometric focus search).
     fun canFocusStop(stop: BarStop): Boolean =
         stop !is BarStop.Pill || listState.layoutInfo.visibleItemsInfo.any { it.index == stop.index }
-    val enterStop = barEntryStop(stops, selectedIndex, pillCount)
+    // Which pill holds focus, if any. The capsule scrolls to keep the focused pill at a clean
+    // start (never a half label at the left edge), and returns to the selected pill's position
+    // when the page changes.
+    var focusedPillIndex by remember { mutableStateOf<Int?>(null) }
     // The stop just before the gear, for the gear's own Left. Requested on the disc itself so the
     // focus search never has to answer it geometrically: the clock is a readout between them, so
     // "the nearest focusable to my left" is a guess and sometimes a different capsule entirely.
@@ -446,6 +457,8 @@ fun GlassTopBar(
         val watchFace = compact && meridiem.isNotEmpty()
 
         val selectedItemIndex = barItems.indexOfFirst { it.selected }
+        // A page change re-anchors the capsule on the new page's pill, not the last pill focused.
+        LaunchedEffect(selectedItemIndex) { focusedPillIndex = null }
         // Widths of the compact pills, used to pick a clean left edge for the scrolling capsule.
         // The selected label uses the heavier face, so measure each item with the style it draws.
         fun compactItemWidth(index: Int): Dp {
@@ -473,34 +486,35 @@ fun GlassTopBar(
                     barGap * (slots - 1).coerceAtLeast(0) -
                     10.dp
             ).coerceAtLeast(1.dp)
-        // When the tail from the tab before the current one fits with room to spare, the lazy row
+        // When the tail from the tab before the anchor fits with room to spare, the lazy row
         // clamps at the end and leaves the previous label sliced at the left edge (the "er" of
         // Discover on the Live TV page). Move the start further left while the whole tail still
-        // fits, and add a trailing spacer equal to the spare room so the chosen tab sits flush at
+        // fits, and add a trailing spacer equal to the spare room so the anchor sits flush at
         // the start with no half label beside it. When the tail overflows to the right, keep one
-        // neighbour before the current tab and let the edge fade cover the clipped label.
-        val scrollTarget =
-            if (selectedItemIndex >= 0) {
-                var target = (selectedItemIndex - 1).coerceAtLeast(0)
-                if (widthFrom(target) <= scrollViewport) {
-                    while (target > 0 && widthFrom(target - 1) <= scrollViewport) {
-                        target--
-                    }
+        // neighbour before the anchor and let the edge fade cover the clipped label.
+        fun cleanScrollTarget(index: Int): Int {
+            var target = (index - 1).coerceAtLeast(0)
+            if (widthFrom(target) <= scrollViewport) {
+                while (target > 0 && widthFrom(target - 1) <= scrollViewport) {
+                    target--
                 }
-                target
-            } else {
-                0
             }
+            return target
+        }
+        // The focused pill is the anchor while the viewer walks the bar, so a stopped arrow press
+        // also lands on a clean left edge; otherwise the page's own pill anchors the row.
+        val scrollAnchor = focusedPillIndex ?: selectedItemIndex
+        val scrollTarget = if (scrollAnchor in barItems.indices) cleanScrollTarget(scrollAnchor) else 0
         val trailingSpace =
-            if (scrolling && selectedItemIndex >= 0 && widthFrom(scrollTarget) < scrollViewport) {
+            if (scrolling && scrollAnchor in barItems.indices && widthFrom(scrollTarget) < scrollViewport) {
                 scrollViewport - widthFrom(scrollTarget)
             } else {
                 0.dp
             }
         // A tab bar that scrolls has to keep the current tab on screen, otherwise the bar drifts
         // away from the page it is describing.
-        LaunchedEffect(selectedItemIndex, barItems.size, scrolling, scrollTarget, trailingSpace) {
-            if (scrolling && selectedItemIndex >= 0) {
+        LaunchedEffect(scrollAnchor, barItems.size, scrolling, scrollTarget, trailingSpace) {
+            if (scrolling && scrollAnchor in barItems.indices) {
                 listState.animateScrollToItem(scrollTarget)
             }
         }
@@ -514,13 +528,7 @@ fun GlassTopBar(
                     // lands on the page's own label rather than on whichever capsule happened to
                     // sit above the last focused control.
                     .focusGroup()
-                    .then(
-                        if (barFocusRequester != null) {
-                            Modifier.focusRequester(barFocusRequester)
-                        } else {
-                            Modifier
-                        },
-                    ).focusProperties {
+                    .focusProperties {
                         onEnter =
                             enter@{
                                 // Down never means the bar: every bar control sits above the
@@ -555,7 +563,7 @@ fun GlassTopBar(
                         imageUrl = userImageUrl,
                         onClick = onProfileClick,
                         avatarSize = if (miniBar) 28.dp else 38.dp,
-                        modifier = Modifier.focusRequester(profileFocusRequester),
+                        modifier = Modifier.focusRequester(requesterFor(BarStop.Profile)),
                     )
                 }
             }
@@ -613,7 +621,8 @@ fun GlassTopBar(
                                 compact = compact,
                                 modifier =
                                     Modifier
-                                        .focusRequester(pillFocusRequesters.getOrElse(index) { pillFocusRequesters.first() })
+                                        .focusRequester(requesterFor(BarStop.Pill(index)))
+                                        .onFocusChanged { if (it.isFocused) focusedPillIndex = index }
                                         .barArrows(BarStop.Pill(index)),
                             )
                         }
@@ -648,7 +657,7 @@ fun GlassTopBar(
                         onClick = onSearchClick,
                         size = pillHeight,
                         mini = miniBar,
-                        modifier = Modifier.focusRequester(searchFocusRequester),
+                        modifier = Modifier.focusRequester(requesterFor(BarStop.Search)),
                     )
                 }
             }
@@ -739,7 +748,7 @@ fun GlassTopBar(
                         width = if (miniBar) SettingsDiscWidth else SettingsDiscWidth + 6.dp,
                         size = pillHeight,
                         mini = miniBar,
-                        modifier = Modifier.focusRequester(settingsFocusRequester),
+                        modifier = Modifier.focusRequester(requesterFor(BarStop.Settings)),
                     )
                 }
             }
@@ -976,53 +985,58 @@ private fun BarPill(
             else -> GlassType.tab
         }
     val source = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        interactionSource = source,
-        // Fills the capsule's inner height rather than sitting at a size of its own, so the
-        // selected tab occupies the full inset band and reads as the current page rather than as a
-        // label that happens to be lit.
+    // The selection lens and its underline sit behind the Surface, like every other selected bar
+    // control. Drawn inside the Surface they were painted over its focused white fill, so a
+    // focused selected pill was black type on the dark lens instead of a white chip with dark ink.
+    Box(
         modifier =
             modifier
-                .fillMaxHeight()
-                .glassInteractive(
-                    interactionSource = source,
-                    shape = BarItemShape,
-                    focusScale = 1.03f,
-                    pressScale = 0.96f,
-                ),
-        shape = ClickableSurfaceDefaults.shape(shape = BarItemShape),
-        colors = BarPillColors(selected = selected),
-        // Scale and jelly come from glassInteractive; the built-in tween is disabled.
-        scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
-        glow = NoGlow,
-        border = BarFocusedBorder(BarItemShape),
+                .fillMaxHeight(),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier.fillMaxHeight(),
-            contentAlignment = Alignment.Center,
+        if (selected) {
+            // ArchiveTune's SelectionLens material, the same lens as the sub-tab selection
+            // pill. It is drawn in place: no drop-in or pulse.
+            Box(
+                modifier =
+                    Modifier
+                        .matchParentSize()
+                        .glassSelectionLens(shape = BarItemShape),
+            )
+            // A small light bar under the label gives the selected destination a clear
+            // marker even over busy artwork, where the clear lens alone is subtle.
+            Box(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = if (compact) 4.dp else 5.dp)
+                        .width(16.dp)
+                        .height(2.5.dp)
+                        .background(Color.White.copy(alpha = 0.92f), RoundedCornerShape(50)),
+            )
+        }
+        Surface(
+            onClick = onClick,
+            interactionSource = source,
+            // Fills the capsule's inner height rather than sitting at a size of its own, so the
+            // selected tab occupies the full inset band and reads as the current page rather than
+            // as a label that happens to be lit.
+            modifier =
+                Modifier
+                    .fillMaxHeight()
+                    .glassInteractive(
+                        interactionSource = source,
+                        shape = BarItemShape,
+                        focusScale = 1.03f,
+                        pressScale = 0.96f,
+                    ),
+            shape = ClickableSurfaceDefaults.shape(shape = BarItemShape),
+            colors = BarPillColors(selected = selected),
+            // Scale and jelly come from glassInteractive; the built-in tween is disabled.
+            scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
+            glow = NoGlow,
+            border = BarFocusedBorder(BarItemShape),
         ) {
-            if (selected) {
-                // ArchiveTune's SelectionLens material, the same lens as the sub-tab selection
-                // pill. It is drawn in place: no drop-in or pulse.
-                Box(
-                    modifier =
-                        Modifier
-                            .matchParentSize()
-                            .glassSelectionLens(shape = BarItemShape),
-                )
-                // A small light bar under the label gives the selected destination a clear
-                // marker even over busy artwork, where the clear lens alone is subtle.
-                Box(
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = if (compact) 4.dp else 5.dp)
-                            .width(16.dp)
-                            .height(2.5.dp)
-                            .background(Color.White.copy(alpha = 0.92f), RoundedCornerShape(50)),
-                )
-            }
             Box(
                 contentAlignment = Alignment.Center,
                 // Fill the slot: the content is centred by this box, not by the Surface.

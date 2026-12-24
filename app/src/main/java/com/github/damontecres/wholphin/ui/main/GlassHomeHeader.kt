@@ -301,10 +301,17 @@ internal fun GlassActionButton(
     // The secondary action is smoked glass rather than white frost: a 20% white fill disappears
     // onto a bright backdrop, which is exactly where a hero most often sits.
     val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     val interactionSource = remember { MutableInteractionSource() }
+    // In Glass the primary action reads as glass at rest and floods white when focused, the same
+    // white-fill/dark-ink focus signal as every other glass control. A solid white idle fill used
+    // to look almost identical to the focused state, so the hero gave no clear sign where focus
+    // was; the 5% lift alone was too subtle at ten feet.
     val idleContainer =
         if (expressive) {
             if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+        } else if (glass) {
+            if (primary) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.34f)
         } else if (primary) {
             Color.White.copy(alpha = 0.96f)
         } else {
@@ -313,12 +320,13 @@ internal fun GlassActionButton(
     val idleContent =
         if (expressive) {
             if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+        } else if (glass) {
+            Color.White
         } else if (primary) {
             Color.Black
         } else {
             Color.White
         }
-    val glass = LocalLiquidGlass.current
     val shape = if (expressive) ExpressiveTokens.pillShape else GlassTokens.barShape
     Surface(
         onClick = onClick,

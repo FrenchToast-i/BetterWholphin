@@ -81,6 +81,17 @@ internal const val GLASS_HERO_LOOP_START = 1_000_000
 internal fun glassHeroSlideIndex(page: Int, count: Int): Int =
     if (count <= 0) 0 else ((page % count) + count) % count
 
+/**
+ * True when the pager sits off a page boundary and its own scrolling has stopped.
+ *
+ * The hero waits one frame before acting on this so a touch fling can start; see the settle
+ * effect in [GlassHomeHeroStage].
+ */
+internal fun heroPagerNeedsSettle(
+    scrolling: Boolean,
+    offsetFraction: Float,
+): Boolean = !scrolling && abs(offsetFraction) > 0.001f
+
 /** Height of the collapsed hero row at the top of the shelves. */
 internal val GlassHeroCompactHeight = 160.dp
 
@@ -243,10 +254,26 @@ internal fun GlassHomeHeroStage(
         snapshotFlow { pagerState.isScrollInProgress to pagerState.currentPageOffsetFraction }
             .distinctUntilChanged()
             .collect { (scrolling, offset) ->
-                if (!scrolling && abs(offset) > 0.001f) {
-                    val nearest =
-                        if (offset >= 0.5f) pagerState.currentPage + 1 else pagerState.currentPage
-                    pagerState.animateScrollToPage(nearest, animationSpec = slideSpec)
+                if (heroPagerNeedsSettle(scrolling, offset)) {
+                    // A finger release reports "not scrolling" for a frame or two before the pager's
+                    // own fling takes over. Settling right then cancelled touch flings (a quick
+                    // right swipe snapped back to the slide it started on). Give the fling time to
+                    // start, then only settle if the pager is really parked off a boundary.
+                    delay(150)
+                    if (
+                        heroPagerNeedsSettle(
+                            pagerState.isScrollInProgress,
+                            pagerState.currentPageOffsetFraction,
+                        )
+                    ) {
+                        val nearest =
+                            if (pagerState.currentPageOffsetFraction >= 0.5f) {
+                                pagerState.currentPage + 1
+                            } else {
+                                pagerState.currentPage
+                            }
+                        pagerState.animateScrollToPage(nearest, animationSpec = slideSpec)
+                    }
                 }
             }
     }
