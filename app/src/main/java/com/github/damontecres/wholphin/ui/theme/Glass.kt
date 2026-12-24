@@ -19,8 +19,13 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
@@ -340,7 +345,7 @@ object GlassTokens {
      * of posters rather than sitting in a quiet page, and its labels have to hold over whatever is
      * underneath. The smoke is what keeps a title readable over a bright frame.
      */
-    val dialogTint = Color.Black.copy(alpha = 0.52f)
+    val dialogTint = Color.Black.copy(alpha = 0.40f)
     const val DIALOG_FROST = 0.05f
     val dialogElevation: Dp = 30.dp
 
@@ -442,15 +447,36 @@ fun Modifier.glassSurface(
         // No backdrop to sample (or no real-time blur): the same paint as the sampled path, just
         // opaque enough to hold labels without any artwork behind it. Clipped to the shape, since
         // a rectangular fill behind a 30dp corner is the one thing that gives a fallback away.
-        val fill = surfaceTint.copy(alpha = (surfaceTint.alpha + 0.34f).coerceAtMost(0.72f))
+        val fill = surfaceTint.copy(alpha = (surfaceTint.alpha + 0.22f).coerceAtMost(0.62f))
         val fallback =
-            remember(shape, elevation, fill, frost, scrim) {
+            remember(shape, elevation, fill, frost, scrim, specular) {
                 Modifier
                     .shadow(elevation = elevation, shape = shape, clip = false)
                     .clip(shape)
                     .drawWithContent {
                         drawGlassFill(fill, frost, scrim)
                         drawContent()
+                        // The rim is part of the material, not decoration: without it a dialog
+                        // window (which cannot sample a backdrop) was a flat dark rectangle.
+                        // Draw the same lit edge the sampled path gets from the specular
+                        // Highlight, as a hairline outline following the pane's own shape.
+                        val outline = shape.createOutline(size, layoutDirection, this)
+                        val rimPaint =
+                            Paint().apply {
+                                style = PaintingStyle.Stroke
+                                strokeWidth = GlassTokens.rimWidth.toPx()
+                                shader =
+                                    LinearGradientShader(
+                                        from = Offset.Zero,
+                                        to = Offset(size.width, size.height),
+                                        colors =
+                                            listOf(
+                                                Color.White.copy(alpha = GlassTokens.rimAlpha * GlassTokens.SPECULAR_ALPHA),
+                                                Color.White.copy(alpha = 0.07f),
+                                            ),
+                                    )
+                            }
+                        drawContext.canvas.drawOutline(outline, rimPaint)
                     }
             }
         return then(fallback)
@@ -627,7 +653,7 @@ fun Modifier.glassSelectionLens(
             val value = p()
             drawRect(
                 color = if (dark) Color.Black else Color.White,
-                alpha = (if (dark) 0.18f else 0.08f) * (1f - value),
+                alpha = (if (dark) 0.26f else 0.12f) * (1f - value),
             )
             drawRect(Color.Black.copy(alpha = 0.03f * value))
         },

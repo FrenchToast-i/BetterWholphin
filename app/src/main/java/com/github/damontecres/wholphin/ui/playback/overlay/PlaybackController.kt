@@ -36,8 +36,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.glassCapsule
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
@@ -146,7 +148,6 @@ fun PlaybackController(
                     style = if (glass) GlassType.rowTitle else MaterialTheme.typography.titleLarge,
                     color =
                         when {
-                            glass && chipFocused -> Color.Black
                             glass -> Color.White
                             else -> MaterialTheme.colorScheme.onSurface
                         },
@@ -156,9 +157,9 @@ fun PlaybackController(
                             .then(
                                 if (glass) {
                                     Modifier
-                                        .background(
-                                            if (chipFocused) Color.White else Color.Black.copy(alpha = 0.55f),
-                                            RoundedCornerShape(8.dp),
+                                        .glassCapsule(
+                                            shape = RoundedCornerShape(12.dp),
+                                            highlight = { if (chipFocused) GlassTokens.focusHighlight else null },
                                         ).padding(horizontal = 12.dp, vertical = 4.dp)
                                 } else {
                                     Modifier

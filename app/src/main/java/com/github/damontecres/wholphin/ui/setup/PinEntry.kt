@@ -37,7 +37,10 @@ import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.playback.isEnterKey
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 
@@ -206,6 +209,7 @@ fun PinEntryDots(
     modifier: Modifier = Modifier,
 ) {
     val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(if (expressive) 4.dp else 2.dp),
         modifier =
@@ -217,13 +221,24 @@ fun PinEntryDots(
                     } else {
                         Modifier
                     },
-                ).background(
-                    if (expressive) {
-                        MaterialTheme.colorScheme.secondaryContainer
+                ).then(
+                    if (glass) {
+                        Modifier.glassSurface(
+                            shape = CircleShape,
+                            tint = GlassTokens.sheetTint,
+                            scrim = GlassTokens.SHEET_SCRIM,
+                            elevation = GlassTokens.islandElevation,
+                        )
                     } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
+                        Modifier.background(
+                            if (expressive) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
+                            },
+                            shape = CircleShape,
+                        )
                     },
-                    shape = CircleShape,
                 ).padding(vertical = 16.dp),
     ) {
         repeat(count) {

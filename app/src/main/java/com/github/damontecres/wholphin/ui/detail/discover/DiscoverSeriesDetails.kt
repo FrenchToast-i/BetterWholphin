@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassPanel
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 
 import android.content.res.Resources
@@ -277,6 +280,7 @@ fun DiscoverSeriesDetailsContent(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
 
     var position by rememberInt()
@@ -306,22 +310,7 @@ fun DiscoverSeriesDetailsContent(
                 modifier = Modifier,
             ) {
                 item {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                        modifier =
-                            Modifier
-                                .fillMaxWidth(if (expressive) 0.66f else 1f)
-                                .then(
-                                    if (expressive) {
-                                        Modifier
-                                            .clip(ExpressiveTokens.panelShape)
-                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
-                                            .padding(horizontal = 20.dp, vertical = 18.dp)
-                                    } else {
-                                        Modifier
-                                    },
-                                ).bringIntoViewRequester(bringIntoViewRequester),
-                    ) {
+                    val headerAndActions: @Composable () -> Unit = {
                         DiscoverSeriesDetailsHeader(
                             series = series,
                             rating = rating,
@@ -331,8 +320,8 @@ fun DiscoverSeriesDetailsContent(
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(
-                                        top = if (expressive) 0.dp else HeaderUtils.topPadding,
-                                        bottom = if (expressive) 8.dp else 16.dp,
+                                        top = if (expressive || glass) 0.dp else HeaderUtils.topPadding,
+                                        bottom = if (expressive) 8.dp else if (glass) 12.dp else 16.dp,
                                     ),
                         )
                         ExpandableDiscoverButtons(
@@ -358,7 +347,7 @@ fun DiscoverSeriesDetailsContent(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = if (expressive) 0.dp else 16.dp)
+                                    .padding(bottom = if (expressive || glass) 0.dp else 16.dp)
                                     .focusGroup()
                                     .onFocusEnter {
                                         scope.launch(ExceptionHandler()) {
@@ -366,6 +355,46 @@ fun DiscoverSeriesDetailsContent(
                                         }
                                     }.focusRequester(focusRequesters[HEADER_ROW]),
                         )
+                    }
+                    if (glass) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp)
+                                    .bringIntoViewRequester(bringIntoViewRequester),
+                        ) {
+                            GlassPanel(
+                                modifier = Modifier.fillMaxWidth(0.66f),
+                                scrim = 1f,
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                                ) {
+                                    headerAndActions()
+                                }
+                            }
+                        }
+                    } else {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth(if (expressive) 0.66f else 1f)
+                                    .then(
+                                        if (expressive) {
+                                            Modifier
+                                                .clip(ExpressiveTokens.panelShape)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+                                                .padding(horizontal = 20.dp, vertical = 18.dp)
+                                        } else {
+                                            Modifier
+                                        },
+                                    ).bringIntoViewRequester(bringIntoViewRequester),
+                        ) {
+                            headerAndActions()
+                        }
                     }
                 }
 //                item {

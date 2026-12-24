@@ -3,6 +3,9 @@ package com.github.damontecres.wholphin.ui.detail.discover
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassPanel
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 
 import androidx.compose.foundation.layout.Arrangement
@@ -229,6 +232,7 @@ fun DiscoverMovieDetailsContent(
 ) {
     val scope = rememberCoroutineScope()
     val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     var position by rememberInt(0)
     val focusRequesters = remember { List(RECOMMENDED_ROW + 1) { FocusRequester() } }
 
@@ -243,22 +247,7 @@ fun DiscoverMovieDetailsContent(
             modifier = Modifier.fillMaxSize(),
         ) {
             item {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth(if (expressive) 0.72f else 1f)
-                            .then(
-                                if (expressive) {
-                                    Modifier
-                                        .clip(ExpressiveTokens.panelShape)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
-                                        .padding(horizontal = 20.dp, vertical = 18.dp)
-                                } else {
-                                    Modifier
-                                },
-                            ).bringIntoViewRequester(bringIntoViewRequester),
-                ) {
+                val headerAndActions: @Composable () -> Unit = {
                     DiscoverMovieDetailsHeader(
                         preferences = preferences,
                         movie = movie,
@@ -270,8 +259,8 @@ fun DiscoverMovieDetailsContent(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    top = if (expressive) 0.dp else HeaderUtils.topPadding,
-                                    bottom = if (expressive) 8.dp else 16.dp,
+                                    top = if (expressive || glass) 0.dp else HeaderUtils.topPadding,
+                                    bottom = if (expressive) 8.dp else if (glass) 12.dp else 16.dp,
                                 ),
                     )
                     ExpandableDiscoverButtons(
@@ -297,7 +286,7 @@ fun DiscoverMovieDetailsContent(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = if (expressive) 0.dp else 16.dp)
+                                .padding(bottom = if (expressive || glass) 0.dp else 16.dp)
                                 .focusGroup()
                                 .onFocusEnter {
                                     scope.launch(ExceptionHandler()) {
@@ -305,6 +294,46 @@ fun DiscoverMovieDetailsContent(
                                     }
                                 }.focusRequester(focusRequesters[HEADER_ROW]),
                     )
+                }
+                if (glass) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp)
+                                .bringIntoViewRequester(bringIntoViewRequester),
+                    ) {
+                        GlassPanel(
+                            modifier = Modifier.fillMaxWidth(0.66f),
+                            scrim = 1f,
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(0.dp),
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                            ) {
+                                headerAndActions()
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(if (expressive) 0.72f else 1f)
+                                .then(
+                                    if (expressive) {
+                                        Modifier
+                                            .clip(ExpressiveTokens.panelShape)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+                                            .padding(horizontal = 20.dp, vertical = 18.dp)
+                                    } else {
+                                        Modifier
+                                    },
+                                ).bringIntoViewRequester(bringIntoViewRequester),
+                    ) {
+                        headerAndActions()
+                    }
                 }
             }
             if (people.isNotEmpty()) {

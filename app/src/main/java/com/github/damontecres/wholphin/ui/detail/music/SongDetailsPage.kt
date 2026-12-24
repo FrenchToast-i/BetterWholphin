@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.detail.music
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -33,6 +34,9 @@ import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.ui.RequestOrRestoreFocus
 import com.github.damontecres.wholphin.ui.components.ContextMenu
 import com.github.damontecres.wholphin.ui.components.ContextMenuDialog
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.MusicContextActions
@@ -186,14 +190,36 @@ fun SongDetailsPage(
             val bringIntoViewRequester = remember { BringIntoViewRequester() }
             val buttonsFocusRequester = remember { FocusRequester() }
             RequestOrRestoreFocus(buttonsFocusRequester)
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            val glass = LocalLiquidGlass.current
+            Box(
                 modifier =
                     modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = if (glass) GlassTokens.screenInset else 0.dp,
+                            vertical = if (glass) 4.dp else 0.dp,
+                        ),
+            ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth(if (glass) 0.68f else 1f)
+                        .then(
+                            if (glass) {
+                                Modifier.glassSurface(shape = GlassTokens.panelShape, scrim = 1f)
+                            } else {
+                                Modifier
+                            },
+                        ).verticalScroll(rememberScrollState())
                         .bringIntoViewRequester(bringIntoViewRequester)
-                        .padding(bottom = 32.dp),
+                        .then(
+                            if (glass) {
+                                Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
+                            } else {
+                                Modifier.padding(bottom = 32.dp)
+                            },
+                        ),
             ) {
                 AlbumHeader(
                     album = song,
@@ -238,6 +264,7 @@ fun SongDetailsPage(
                     buttonOnFocusChanged = {},
                     modifier = Modifier.focusRequester(buttonsFocusRequester),
                 )
+            }
             }
         }
     }

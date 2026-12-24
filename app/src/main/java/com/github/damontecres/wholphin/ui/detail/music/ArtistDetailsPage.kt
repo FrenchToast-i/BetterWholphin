@@ -81,7 +81,10 @@ import com.github.damontecres.wholphin.ui.rememberPosition
 import com.github.damontecres.wholphin.ui.toBaseItems
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.util.ApiRequestPager
 import com.github.damontecres.wholphin.util.ExceptionHandler
@@ -362,6 +365,7 @@ fun ArtistDetailsPage(
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val state by viewModel.state.collectAsState()
+    val glass = LocalLiquidGlass.current
     val currentMusic by viewModel.currentMusic.collectAsState()
     var position by rememberPosition(0, 0)
     val focusRequesters =
@@ -419,13 +423,38 @@ fun ArtistDetailsPage(
                             .fillMaxSize(),
                 ) {
                     item {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (glass) {
+                                            Modifier.padding(horizontal = GlassTokens.screenInset, vertical = 4.dp)
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                        ) {
                         Column(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier =
                                 Modifier
-                                    .fillMaxWidth()
+                                    .fillMaxWidth(if (glass) 0.68f else 1f)
+                                    .then(
+                                        if (glass) {
+                                            Modifier.glassSurface(shape = GlassTokens.panelShape, scrim = 1f)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .bringIntoViewRequester(bringIntoViewRequester)
-                                    .padding(bottom = 16.dp),
+                                    .then(
+                                        if (glass) {
+                                            Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
+                                        } else {
+                                            Modifier.padding(bottom = 16.dp)
+                                        },
+                                    ),
                         ) {
                             ArtistHeader(
                                 artist = artist,
@@ -481,6 +510,7 @@ fun ArtistDetailsPage(
                                             scope.launch { bringIntoViewRequester.bringIntoView() }
                                         }.focusRequester(focusRequesters[HEADER_ROW]),
                             )
+                        }
                         }
                     }
                     if (state.topSongs.isNotEmpty()) {
@@ -772,7 +802,7 @@ fun ArtistHeader(
     val scope = rememberCoroutineScope()
     Row(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = modifier.padding(top = 32.dp),
+        modifier = modifier.padding(top = if (LocalLiquidGlass.current) 0.dp else 32.dp),
     ) {
         AsyncImage(
             model = imageUrl,

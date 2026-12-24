@@ -49,6 +49,7 @@ import com.github.damontecres.wholphin.services.StarNowPlaying
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import java.util.Locale
@@ -304,12 +305,24 @@ internal fun TransportStrip(
         modifier =
             modifier
                 .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.96f, delayMillis = 80) else Modifier)
-                .clip(RoundedCornerShape(percent = 50))
-                .background(
-                    if (expressive) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                .then(
+                    if (LocalLiquidGlass.current) {
+                        Modifier.glassSurface(
+                            shape = RoundedCornerShape(percent = 50),
+                            tint = GlassTokens.playerTint,
+                            elevation = GlassTokens.islandElevation,
+                            scrim = 0.35f,
+                        )
                     } else {
-                        Color.Black.copy(alpha = 0.38f)
+                        Modifier
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(
+                                if (expressive) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                } else {
+                                    Color.Black.copy(alpha = 0.38f)
+                                },
+                            )
                     },
                 ).padding(horizontal = 18.dp, vertical = 8.dp),
     ) {

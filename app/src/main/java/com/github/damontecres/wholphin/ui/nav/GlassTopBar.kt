@@ -1,7 +1,9 @@
 package com.github.damontecres.wholphin.ui.nav
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -997,6 +999,17 @@ private fun BarPill(
                             .matchParentSize()
                             .glassSelectionLens(shape = BarItemShape),
                 )
+                // A small light bar under the label gives the selected destination a clear
+                // marker even over busy artwork, where the clear lens alone is subtle.
+                Box(
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = if (compact) 4.dp else 5.dp)
+                            .width(16.dp)
+                            .height(2.5.dp)
+                            .background(Color.White.copy(alpha = 0.92f), RoundedCornerShape(50)),
+                )
             }
             Box(
                 contentAlignment = Alignment.Center,
@@ -1028,37 +1041,36 @@ private fun BarPillColors(selected: Boolean) =
     ClickableSurfaceDefaults.colors(
         containerColor = Color.Transparent,
         contentColor = if (selected) Color.White else Color.White.copy(alpha = 0.86f),
-        focusedContainerColor = if (selected) Color.Transparent else Color.White.copy(alpha = 0.26f),
-        focusedContentColor = Color.White,
-        pressedContainerColor = if (selected) Color.Transparent else Color.White.copy(alpha = 0.34f),
-        pressedContentColor = Color.White,
+        // Focus is the app's white-fill/dark-ink signal: a solid white chip with black type.
+        // It replaces the old translucent white wash, which looked mauve and muddy over glass.
+        focusedContainerColor = Color.White,
+        focusedContentColor = Color.Black,
+        pressedContainerColor = Color.White.copy(alpha = 0.88f),
+        pressedContentColor = Color.Black,
     )
 
 /**
- * Unselected bar controls: clear Surface over the capsule, with a light focus wash. Selected
- * controls draw ArchiveTune's SelectionLens behind the Surface instead of a white fill.
+ * Unselected bar controls: clear Surface over the capsule, with the same solid white focus
+ * chip and dark glyph every other glass control uses. Selected controls draw ArchiveTune's
+ * SelectionLens behind the Surface while unfocused.
  */
 @Composable
 private fun BarColors() =
     ClickableSurfaceDefaults.colors(
         containerColor = Color.Transparent,
         contentColor = Color.White.copy(alpha = 0.86f),
-        focusedContainerColor = Color.White.copy(alpha = 0.26f),
-        focusedContentColor = Color.White,
-        pressedContainerColor = Color.White.copy(alpha = 0.34f),
-        pressedContentColor = Color.White,
+        focusedContainerColor = Color.White,
+        focusedContentColor = Color.Black,
+        pressedContainerColor = Color.White.copy(alpha = 0.88f),
+        pressedContentColor = Color.Black,
     )
 
 @Composable
 private fun BarFocusedBorder(shape: Shape) =
     ClickableSurfaceDefaults.border(
-        // Dark, never white: a bright outline reads as a drawn border on clear glass. The rim
-        // plus the light focus fill gives focus on both bright and dark artwork.
-        focusedBorder =
-            Border(
-                border = BorderStroke(2.dp, Color.Black.copy(alpha = 0.38f)),
-                shape = shape,
-            ),
+        // The focused fill is already a solid white chip, so an outline would only add a second
+        // edge to the shape.
+        focusedBorder = Border.None,
     )
 
 private val NoGlow =

@@ -136,19 +136,26 @@ fun EditTextBox(
                         !focused -> colors.unfocusedContainerColor
                         else -> colors.unfocusedContainerColor
                     }
+                val fieldShape =
+                    when {
+                        maxLines > 1 && expressive -> ExpressiveTokens.cardShape
+                        maxLines > 1 -> RoundedCornerShape(8.dp)
+                        else -> CircleShape
+                    }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier =
                         Modifier
-                            .background(
-                                containerColor,
-                                shape =
-                                    when {
-                                        maxLines > 1 && expressive -> ExpressiveTokens.cardShape
-                                        maxLines > 1 -> RoundedCornerShape(8.dp)
-                                        else -> CircleShape
-                                    },
+                            .then(
+                                if (glass) {
+                                    Modifier.glassCapsule(
+                                        shape = fieldShape,
+                                        highlight = { if (focused) GlassTokens.focusHighlight else null },
+                                    )
+                                } else {
+                                    Modifier.background(containerColor, shape = fieldShape)
+                                },
                             ).padding(8.dp),
                 ) {
                     val contentColor =

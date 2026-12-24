@@ -1,7 +1,9 @@
 package com.github.damontecres.wholphin.ui.detail.music
 
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -114,20 +116,36 @@ internal fun NowPlayingOverlay(
     var queueHasFocus by remember { mutableStateOf(false) }
     val queue = rememberQueue(player, state.musicServiceState.queueVersion, state.musicServiceState.queueSize)
 
+    val glassDeck = LocalLiquidGlass.current
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
                 .fillMaxHeight(if (queueHasFocus) 0.92f else 0.62f)
-                .background(
-                    Brush.verticalGradient(
-                        colors =
-                            listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.70f),
-                                Color.Black.copy(alpha = 0.93f),
+                .then(
+                    if (glassDeck) {
+                        val topShape =
+                            RoundedCornerShape(
+                                topStart = GlassTokens.panelRadius,
+                                topEnd = GlassTokens.panelRadius,
+                            )
+                        Modifier.glassSurface(
+                            shape = topShape,
+                            scrim = 1f,
+                            elevation = GlassTokens.islandElevation,
+                        )
+                    } else {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                colors =
+                                    listOf(
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.70f),
+                                        Color.Black.copy(alpha = 0.93f),
+                                    ),
                             ),
-                    ),
+                        )
+                    },
                 ).padding(horizontal = 48.dp, vertical = 10.dp),
     ) {
         if (kicker != null) {
@@ -369,11 +387,11 @@ private fun QueueRow(
                         isCurrentIndex -> Color.White.copy(alpha = 0.08f)
                         else -> Color.Transparent
                     },
-                focusedContainerColor =
+                                        focusedContainerColor =
                     if (expressive) {
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
                     } else {
-                        Color.White.copy(alpha = 0.16f)
+                        Color.Black.copy(alpha = 0.34f)
                     },
             ),
         scale =

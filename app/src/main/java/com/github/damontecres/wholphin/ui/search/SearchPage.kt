@@ -64,6 +64,7 @@ import com.github.damontecres.wholphin.ui.onMain
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
@@ -1048,7 +1049,25 @@ fun SearchResultPlaceholder(
     val glass = LocalLiquidGlass.current
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.padding(bottom = 32.dp),
+        modifier =
+            modifier
+                .then(
+                    if (glass) {
+                        Modifier.glassSurface(
+                            shape = GlassTokens.panelShape,
+                            tint = GlassTokens.emptyStateTint,
+                            elevation = GlassTokens.islandElevation,
+                            scrim = 1f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).padding(
+                    start = if (glass) 22.dp else 0.dp,
+                    end = if (glass) 22.dp else 0.dp,
+                    top = if (glass) 16.dp else 0.dp,
+                    bottom = if (glass) 16.dp else 32.dp,
+                ),
     ) {
         Text(
             text = title,
