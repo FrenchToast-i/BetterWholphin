@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +28,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -193,25 +193,16 @@ internal fun StarRadioStationPanel(
             } else {
                 stringResource(R.string.star_radio_live)
             }
-    val iconSize = if (compact) 64.dp else 132.dp
-    val corner = RoundedCornerShape(if (compact) 12.dp else 16.dp)
     val content: @Composable () -> Unit = {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 18.dp else 28.dp),
             modifier = Modifier.padding(if (compact) 16.dp else 28.dp),
         ) {
-            AsyncImage(
-                model = StarRadioConfig.iconUrl(),
-                contentDescription = stationName,
-                contentScale = ContentScale.Fit,
-                modifier =
-                    Modifier
-                        .size(iconSize)
-                        .clip(corner)
-                        .background(
-                            if (glass) Color.Black.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surfaceVariant,
-                        ),
+            StarRadioLogo(
+                width = if (compact) 132.dp else 240.dp,
+                height = if (compact) 40.dp else 68.dp,
+                corner = if (compact) 10.dp else 14.dp,
             )
             Column(
                 verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
@@ -293,6 +284,36 @@ internal fun StarRadioStationPanel(
     }
 }
 
+/**
+ * The station logo on a plate.
+ *
+ * The server serves a wide wordmark (2092 x 387), not a square icon: fitted into a square tile it
+ * shrinks to a smudge at ten feet. The plate keeps the banner's proportions so the name reads on
+ * the station card, the station page and the Home row card alike.
+ */
+@Composable
+private fun StarRadioLogo(
+    width: Dp,
+    height: Dp,
+    modifier: Modifier = Modifier,
+    corner: Dp = 12.dp,
+) {
+    val glass = LocalLiquidGlass.current
+    AsyncImage(
+        model = StarRadioConfig.iconUrl(),
+        contentDescription = stringResource(R.string.star_radio_name),
+        contentScale = ContentScale.Fit,
+        modifier =
+            modifier
+                .width(width)
+                .height(height)
+                .clip(RoundedCornerShape(corner))
+                .background(
+                    if (glass) Color.Black.copy(alpha = 0.32f) else MaterialTheme.colorScheme.surfaceVariant,
+                ).padding(horizontal = width * 0.07f, vertical = height * 0.14f),
+    )
+}
+
 /** A small card that leads a Home Music row into the station screen. */
 @Composable
 fun StarRadioRowCard(
@@ -341,19 +362,11 @@ fun StarRadioRowCard(
             ),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxSize().padding(10.dp),
         ) {
-            AsyncImage(
-                model = StarRadioConfig.iconUrl(),
-                contentDescription = stringResource(R.string.star_radio_name),
-                contentScale = ContentScale.Fit,
-                modifier =
-                    Modifier
-                        .size(68.dp)
-                        .clip(RoundedCornerShape(10.dp)),
-            )
+            StarRadioLogo(width = 108.dp, height = 32.dp, corner = 9.dp)
             Text(
                 text = stringResource(R.string.star_radio_name),
                 style = if (glass) GlassType.chip else MaterialTheme.typography.titleSmall,

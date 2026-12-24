@@ -38,6 +38,10 @@ object ContinuityPolicy {
             // The wall is live playback, not a place: reopening it from a cold start would
             // open up to four tuner streams without a press.
             is Destination.MultiView,
+            // Now Playing is a transport, not a place: reopening it after the music process is
+            // gone shows an empty record with no song and no lyrics, so it is left behind like
+            // the video player.
+            Destination.NowPlaying,
             -> true
 
             else -> false

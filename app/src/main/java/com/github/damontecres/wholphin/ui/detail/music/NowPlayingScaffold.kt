@@ -117,6 +117,17 @@ internal fun TrackHeading(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            // The feed still answers while the audio stream is down, so the live line stays;
+            // the unavailable note is said under it instead of being hidden by the line.
+            if (radio != null && unavailable) {
+                Text(
+                    text = stringResource(R.string.star_radio_stream_unavailable),
+                    style = if (expressive) MaterialTheme.typography.bodySmall else GlassType.meta,
+                    color = Color.White.copy(alpha = 0.66f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
                 text = current.title.orEmpty(),
                 style = if (expressive) MaterialTheme.typography.headlineMedium else GlassType.hero.copy(color = Color.White),
