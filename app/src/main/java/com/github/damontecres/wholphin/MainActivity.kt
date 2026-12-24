@@ -6,6 +6,7 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.Toast
@@ -170,8 +171,18 @@ class MainActivity : AppCompatActivity() {
     private var playerBackend: PlayerBackend? = null
     private var pendingBugReport = false
 
-    /** Identity-guarded so a finishing activity does not clear the next activity's callback. */
-    private val exitApp: () -> Unit = { finish() }
+    /**
+     * Identity-guarded so a finishing activity does not clear the next activity's callback, and
+     * always finished on the main thread: a root Back can arrive from a player coroutine or
+     * listener that is not on the UI thread.
+     */
+    private val exitApp: () -> Unit = {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (!isFinishing) finish()
+        } else {
+            runOnUiThread { if (!isFinishing) finish() }
+        }
+    }
 
     private val bugReportLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
