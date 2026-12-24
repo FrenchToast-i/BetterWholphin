@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -174,6 +175,10 @@ internal fun RenovatedHomeContent(
     // Glass collapses the full-screen hero into a compact row at the top of the shelves while the
     // viewer is in the shelves, and expands it again when focus returns to the hero.
     var heroExpanded by rememberSaveable { mutableStateOf(true) }
+    // Whether a control inside the hero (its Play button) currently holds focus. The first-focus
+    // effect below waits for this instead of trusting requestFocus(): on a cold start the hero item
+    // may not be laid out yet, and focus otherwise stayed on the top bar's profile disc.
+    var heroFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     // "Waiting for you": when nothing is mid-watch, the shows with an episode already in the
     // library lead the page instead of the newest arrival. See [WaitingForYouPlanner].
@@ -206,16 +211,18 @@ internal fun RenovatedHomeContent(
             // before asking for focus: the carousel fills the first screen, so a leftover offset
             // would tuck its copy under the floating bar.
             listState.scrollToItem(0)
-            repeat(12) {
-                if (runCatching { leadFocus.requestFocus() }.isSuccess) {
+            // Keep asking until the hero actually reports focus. A single request can fail to
+            // land while the first snapshot is still arriving on a slow cold start, and the top
+            // bar's profile disc would then keep focus, leaving the carousel unreachable by
+            // left/right. The loop also stops as soon as the viewer moves into the shelves.
+            repeat(80) {
+                if (initialFocusTaken || heroFocused) {
                     initialFocusTaken = true
-                    // Focus brings the action into view, and with it the whole hero copy. The
-                    // page should still open at its resting position, at the top of the carousel.
-                    delay(120)
                     listState.scrollToItem(0)
                     return@LaunchedEffect
                 }
-                delay(50)
+                runCatching { leadFocus.requestFocus() }
+                delay(60)
             }
             // Focus never landed (restoration took it elsewhere); still do not leave the list
             // wherever the previous visit left it.
@@ -398,48 +405,65 @@ internal fun RenovatedHomeContent(
 
     val shelfSpacing = if (expressive) 20.dp else 18.dp
     if (glass) {
-        Column(modifier = modifier.fillMaxSize()) {
-            if (carouselSlides.isNotEmpty()) {
-                GlassHomeHeroStage(
-                    slides = carouselSlides,
-                    activeSlideKey = activeSlideKey,
-                    onActiveSlideKeyChange = { activeSlideKey = it },
-                    expanded = heroExpanded,
-                    onHeroFocusChange = { focused -> if (focused) heroExpanded = true },
-                    onRequestFocusDown = {
-                        // Collapse first, then wait for the shelf list to grow under the compact
-                        // row and move focus into the first shelf card.
-                        heroExpanded = false
-                        scope.launch {
-                            repeat(48) {
-                                if (focusManager.moveFocus(FocusDirection.Down)) return@launch
-                                delay(24)
-                            }
-                        }
-                    },
-                    now = now,
-                    greeting = greeting,
-                    greetingSubtitle = greetingSubtitle,
-                    focusRequester = leadFocus,
-                    onPlay = onPlayItem,
-                    onDetails = onOpenItem,
-                    onUpdateBackdrop = onUpdateBackdrop,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+        // The hero is the first LazyColumn item, not a fixed panel above the list. When focus
+        // moves down it collapses to the compact row height and then scrolls off the top with
+        // the shelves like any other row; pressing Up brings it back and expands it.
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            val viewportHeight = maxHeight
             LazyColumn(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(shelfSpacing),
                 contentPadding = PaddingValues(0.dp),
                 modifier =
                     Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        // Any focus inside the shelves collapses the hero, including touch and
-                        // discovery shelves whose focus callbacks do not go through a card.
-                        .onFocusChanged { if (it.hasFocus) heroExpanded = false },
+                        .fillMaxSize()
+                        // Focus landing on a shelf (not the hero) means the first focus is resolved,
+                        // so the initial-focus retry loop must not pull it back up to the hero.
+                        .onFocusChanged { if (it.hasFocus && !heroFocused) initialFocusTaken = true },
             ) {
-                if (carouselSlides.isEmpty()) {
+                if (carouselSlides.isNotEmpty()) {
+                    item(key = "hero") {
+                        GlassHomeHeroStage(
+                            slides = carouselSlides,
+                            activeSlideKey = activeSlideKey,
+                            onActiveSlideKeyChange = { activeSlideKey = it },
+                            expanded = heroExpanded,
+                            onHeroFocusChange = { focused ->
+                                heroFocused = focused
+                                heroExpanded = focused
+                                if (focused && (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0)) {
+                                    scope.launch {
+                                        if (reduceMotion) {
+                                            listState.scrollToItem(0)
+                                        } else {
+                                            listState.animateScrollToItem(0)
+                                        }
+                                    }
+                                }
+                            },
+                            onRequestFocusDown = {
+                                // Collapse first, then wait for the shelf rows to rise under the
+                                // compact row and move focus into the first shelf card.
+                                heroExpanded = false
+                                scope.launch {
+                                    repeat(48) {
+                                        if (focusManager.moveFocus(FocusDirection.Down)) return@launch
+                                        delay(24)
+                                    }
+                                }
+                            },
+                            now = now,
+                            greeting = greeting,
+                            greetingSubtitle = greetingSubtitle,
+                            focusRequester = leadFocus,
+                            onPlay = onPlayItem,
+                            onDetails = onOpenItem,
+                            onUpdateBackdrop = onUpdateBackdrop,
+                            fullHeight = viewportHeight,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                } else {
                     item(key = "lead_fallback") {
                         Box(
                             Modifier
