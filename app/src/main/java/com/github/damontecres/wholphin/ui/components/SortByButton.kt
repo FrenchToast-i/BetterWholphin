@@ -1,7 +1,7 @@
 package com.github.damontecres.wholphin.ui.components
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,19 +60,17 @@ fun SortByButton(
             )
         }
 
-        DropdownMenu(
-            expanded = sortByDropDown,
-            containerColor =
-                if (LocalMaterialExpressive.current) {
-                    MaterialTheme.colorScheme.surfaceVariant
-                } else {
-                    glassMenuColor(3.dp)
-                },
-            onDismissRequest = { sortByDropDown = false },
-        ) {
-            sortOptions
-//                .sortedBy { it.name }
-                .forEach { sortOption ->
+        if (sortByDropDown) {
+            // The same edge menu the view options use: a single smoked pane in its own window,
+            // so Back closes it without leaving the library page.
+            GlassMenuSheet(
+                title = stringResource(R.string.sort),
+                onDismissRequest = { sortByDropDown = false },
+            ) {
+                items(
+                    items = sortOptions,
+                    key = { it },
+                ) { sortOption ->
                     TvDropdownMenuItem(
                         leadingIcon = {
                             if (sortOption == currentSort) {
@@ -111,6 +109,7 @@ fun SortByButton(
                         },
                     )
                 }
+            }
         }
     }
 }
@@ -160,19 +159,15 @@ fun DiscoverSortByButton(
             )
         }
 
-        DropdownMenu(
-            expanded = sortByDropDown,
-            containerColor =
-                if (LocalMaterialExpressive.current) {
-                    MaterialTheme.colorScheme.surfaceVariant
-                } else {
-                    glassMenuColor(3.dp)
-                },
-            onDismissRequest = { sortByDropDown = false },
-        ) {
-            sortOptions
-//                .sortedBy { it.name }
-                .forEach { sortOption ->
+        if (sortByDropDown) {
+            GlassMenuSheet(
+                title = stringResource(R.string.sort),
+                onDismissRequest = { sortByDropDown = false },
+            ) {
+                items(
+                    items = sortOptions,
+                    key = { it },
+                ) { sortOption ->
                     TvDropdownMenuItem(
                         leadingIcon = {
                             if (sortOption == currentSort) {
@@ -211,6 +206,7 @@ fun DiscoverSortByButton(
                         },
                     )
                 }
+            }
         }
     }
 }

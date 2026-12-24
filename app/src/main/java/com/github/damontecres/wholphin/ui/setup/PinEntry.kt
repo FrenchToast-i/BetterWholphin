@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -38,6 +39,7 @@ import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.playback.isEnterKey
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.glassSurface
@@ -51,14 +53,19 @@ fun PinEntry(
     modifier: Modifier = Modifier,
 ) {
     var input by remember { mutableStateOf("") }
+    val glass = LocalLiquidGlass.current
+    // The glass colour scheme keeps a dark onSurface for text on light glass panes; inside the
+    // smoked PIN dialog that ink disappears, so the dialog takes the same white ink and
+    // section title as every other glass dialog.
+    val ink = if (glass) Color.White else MaterialTheme.colorScheme.onSurface
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
     ) {
         Text(
             text = stringResource(R.string.enter_pin),
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = if (glass) GlassType.sectionTitle else MaterialTheme.typography.headlineLarge,
+            color = ink,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
         PinArrowRow(Modifier.align(Alignment.CenterHorizontally))
@@ -66,6 +73,7 @@ fun PinEntry(
 
         TextButton(
             onClick = onClickServerAuth,
+            glassFilled = glass,
             modifier =
                 Modifier
                     .align(Alignment.CenterHorizontally)
@@ -121,6 +129,8 @@ fun PinEntryCreate(
     modifier: Modifier = Modifier,
 ) {
     var input by remember { mutableStateOf("") }
+    val glass = LocalLiquidGlass.current
+    val ink = if (glass) Color.White else MaterialTheme.colorScheme.onSurface
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
@@ -160,8 +170,8 @@ fun PinEntryCreate(
     ) {
         Text(
             text = stringResource(title),
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = if (glass) GlassType.sectionTitle else MaterialTheme.typography.headlineLarge,
+            color = ink,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
         PinArrowRow(Modifier.align(Alignment.CenterHorizontally))
@@ -169,8 +179,8 @@ fun PinEntryCreate(
         if (onConfirm != null) {
             Text(
                 text = stringResource(R.string.press_enter_to_confirm),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = if (glass) GlassType.sectionTitle else MaterialTheme.typography.headlineSmall,
+                color = ink,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
@@ -179,6 +189,7 @@ fun PinEntryCreate(
 
 @Composable
 fun PinArrowRow(modifier: Modifier = Modifier) {
+    val ink = if (LocalLiquidGlass.current) Color.White else MaterialTheme.colorScheme.onSurface
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -189,14 +200,14 @@ fun PinArrowRow(modifier: Modifier = Modifier) {
         arrows.forEach {
             Text(
                 text = stringResource(it),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = ink,
                 style = MaterialTheme.typography.headlineSmall,
                 fontFamily = FontAwesome,
             )
         }
         Text(
             text = stringResource(R.string.pin_digits_hint),
-            color = MaterialTheme.colorScheme.onSurface,
+            color = ink,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
         )
@@ -248,10 +259,10 @@ fun PinEntryDots(
                         .padding(horizontal = 8.dp)
                         .clip(CircleShape)
                         .background(
-                            if (expressive) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 1f)
+                            when {
+                                expressive -> MaterialTheme.colorScheme.primary
+                                glass -> Color.White
+                                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 1f)
                             },
                         ).size(if (expressive) 10.dp else 8.dp),
             )

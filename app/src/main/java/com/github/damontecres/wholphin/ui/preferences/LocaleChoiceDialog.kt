@@ -4,12 +4,16 @@ import android.content.Context
 import android.content.res.XmlResourceParser
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -151,13 +155,17 @@ fun LocaleChoiceDialog(
     val state by viewModel.state.collectAsState()
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(),
+        // The platform dialog window wraps its content, so the full-size box below had no room
+        // to draw the pane and the dialog opened as an empty dim. Own the width and centre the
+        // pane in the window like the other glass dialogs.
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .backdropOverlayGuard()
                 .selectKeyPressGuard(),
+            contentAlignment = Alignment.Center,
         ) {
             when (val st = state.loading) {
                 is LoadingState.Error -> {
@@ -204,23 +212,26 @@ fun LocaleChoiceDialog(
                     title = stringResource(R.string.user_interface_language),
                     dialogItems = dialogItems,
                     onDismissRequest = onDismissRequest,
+                    listModifier = Modifier.heightIn(max = 380.dp),
                     modifier =
                         Modifier
                             .focusRequester(focusRequester)
                             .then(
-                                when {
-                                    glass ->
-                                        Modifier
-                                            .glassDialogSurface(shape = GlassTokens.panelShape)
-                                            .padding(20.dp)
-                                    expressive ->
-                                        Modifier
-                                            .expressiveEnter(fromScale = 0.92f)
-                                            .glassDialogSurface(shape = ExpressiveTokens.panelShape, classicElevation = 1.dp)
-                                            .padding(24.dp)
-                                    else -> Modifier
+                                if (expressive) {
+                                    Modifier.expressiveEnter(fromScale = 0.92f)
+                                } else {
+                                    Modifier
                                 },
-                            ),
+                            ).width(480.dp)
+                            .glassDialogSurface(
+                                shape =
+                                    when {
+                                        glass -> GlassTokens.panelShape
+                                        expressive -> ExpressiveTokens.panelShape
+                                        else -> RoundedCornerShape(28.dp)
+                                    },
+                                classicElevation = 3.dp,
+                            ).padding(if (glass) 20.dp else 24.dp),
                 )
             }
             }

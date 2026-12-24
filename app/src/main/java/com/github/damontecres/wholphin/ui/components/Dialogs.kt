@@ -561,10 +561,11 @@ fun ConfirmDialogContent(
         modifier = modifier,
     ) {
         item {
+            val glass = LocalLiquidGlass.current
             Text(
                 text = title,
                 color = LocalContentColor.current,
-                style = MaterialTheme.typography.titleLarge,
+                style = if (glass) GlassType.sectionTitle else MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillParentMaxWidth(),
             )
@@ -579,6 +580,7 @@ fun ConfirmDialogContent(
         }
 
         item {
+            val glass = LocalLiquidGlass.current
             Row(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 modifier = Modifier.fillMaxWidth(),
@@ -586,10 +588,12 @@ fun ConfirmDialogContent(
                 TextButton(
                     stringRes = cancelStringRes,
                     onClick = onCancel,
+                    glassFilled = glass,
                 )
                 TextButton(
                     stringRes = confirmStringRes,
                     onClick = onConfirm,
+                    glassFilled = glass,
                 )
             }
         }
@@ -634,6 +638,7 @@ fun ConfirmDeleteDialog(
             }
 
             item {
+                val glass = LocalLiquidGlass.current
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(32.dp),
                     modifier = Modifier,
@@ -641,6 +646,7 @@ fun ConfirmDeleteDialog(
                     Button(
                         onClick = onCancel,
                         modifier = Modifier.width(72.dp),
+                        glassFilled = glass,
                     ) {
                         Text(
                             text = stringResource(R.string.cancel),
@@ -650,6 +656,7 @@ fun ConfirmDeleteDialog(
                     }
                     Button(
                         onClick = onConfirm,
+                        glassFilled = glass,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

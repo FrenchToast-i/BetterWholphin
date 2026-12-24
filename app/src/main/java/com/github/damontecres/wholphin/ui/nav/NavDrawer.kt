@@ -1057,6 +1057,10 @@ private fun GlassTopBarScaffold(
                 .fillMaxSize()
                 .background(if (liveTvGuide) Color.Black else Color.Unspecified),
     ) {
+        val settingsDestination =
+            destination is Destination.Settings ||
+                destination is Destination.SubtitleSettings ||
+                destination is Destination.UserAppPreferences
         CompositionLocalProvider(LocalGlassTopBarFocus provides topBarFocusRequester) {
             DestinationContent(
                 destination = destination,
@@ -1087,10 +1091,11 @@ private fun GlassTopBarScaffold(
             GlassTopBar(
                 items = serviceState.items,
                 moreItems = serviceState.moreItems,
-                // Settings is a full-screen page reached from the gear rather than from a library
-                // pill, so the destination capsule goes quiet and the gear carries the selection.
-                selectedIndex = if (destination is Destination.Settings) NO_INDEX else selectedIndex,
-                settingsSelected = destination is Destination.Settings,
+                // Settings and its subpages are full-screen pages reached from the gear rather
+                // than from a library pill, so the destination capsule goes quiet and the gear
+                // carries the selection.
+                selectedIndex = if (settingsDestination) NO_INDEX else selectedIndex,
+                settingsSelected = settingsDestination,
                 moreExpanded = moreExpanded,
                 nowPlayingEnabled = serviceState.nowPlayingEnabled,
                 nowPlayingTitle = serviceState.nowPlayingTitle,
@@ -1107,7 +1112,7 @@ private fun GlassTopBarScaffold(
                 showSearch =
                     !topBar.hideSearch &&
                         destination !is Destination.Search &&
-                        destination !is Destination.Settings,
+                        !settingsDestination,
                 onProfileClick = {
                     viewModel.navigateToSetup(SetupDestination.UserList(server))
                 },
