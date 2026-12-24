@@ -756,12 +756,17 @@ internal fun TvGuideGridContent(
                                         // A long event (the 48-hour NFL entries) spans the whole
                                         // timeline. Centring it scrolled the guide to the middle of
                                         // the event (Thursday 1 AM); scroll only vertically so the
-                                        // row comes into view and the timeline stays put.
+                                        // row comes into view and the timeline stays put. A programme
+                                        // that began before the guide window has the same problem:
+                                        // its cell starts at the timeline origin with no leading part
+                                        // left to centre, so centring dragged the timeline left under
+                                        // the channel column and the cell covered the channel number.
                                         val longProgramme =
                                             abs(program.endHours - program.startHours) > LONG_PROGRAMME_HOURS
+                                        val startsAtWindow = program.startHours <= 0f
                                         scope.launch {
                                             try {
-                                                if (longProgramme) {
+                                                if (longProgramme || startsAtWindow) {
                                                     state.animateToChannel(
                                                         channelIndex,
                                                         Alignment.CenterVertically,
