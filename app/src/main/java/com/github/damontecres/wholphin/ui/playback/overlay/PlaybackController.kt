@@ -32,6 +32,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -230,19 +231,12 @@ fun Controller(
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
     val reduceMotion = LocalReduceMotion.current
-    val verticalOffset by animateDpAsState(
-        targetValue = if (seekBarFocused) (-32).dp else 0.dp,
-        label = "TitleBumpOffset",
-        animationSpec =
-            when {
-                reduceMotion -> androidx.compose.animation.core.tween(0)
-                expressive -> expressiveSpatialSpec<Dp>()
-                else ->
-                    spring(
-                        stiffness = Spring.StiffnessMediumLow,
-                        visibilityThreshold = Dp.VisibilityThreshold,
-                    )
-            },
+    // While the seek bar owns focus the trickplay preview sits above the deck, where the title
+    // and subtitle used to be. Fade that block out instead of nudging it up into the preview.
+    val titleAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (seekBarFocused) 0f else 1f,
+        label = "TitleSeekFade",
+        animationSpec = androidx.compose.animation.core.tween(if (reduceMotion) 0 else 150),
     )
 
     Column(
@@ -254,7 +248,7 @@ fun Controller(
             modifier =
                 Modifier
                     .padding(start = if (glass) 24.dp else 16.dp)
-                    .offset(y = verticalOffset),
+                    .graphicsLayer { alpha = titleAlpha },
         ) {
             title?.let {
                 Text(

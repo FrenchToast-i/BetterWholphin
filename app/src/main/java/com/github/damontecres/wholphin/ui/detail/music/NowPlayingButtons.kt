@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -62,6 +63,8 @@ fun NowPlayingButtons(
     onClickMore: () -> Unit,
     onClickStop: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Live radio is one endless stream: only play/pause makes sense, so the queue keys are left out. */
+    isRadio: Boolean = false,
 ) {
     val playPauseState = rememberPlayPauseButtonState(player)
     val previousState = rememberPreviousButtonState(player)
@@ -97,55 +100,71 @@ fun NowPlayingButtons(
                 modifier = Modifier,
             )
         }
-        PlaybackButtons(
-            player = player,
-            initialFocusRequester = initialFocusRequester,
-            onControllerInteraction = onControllerInteraction,
-            onPlaybackActionClick = {
-                when (it) {
-                    PlaybackAction.Next -> {
-                        nextState.onClick()
-                    }
-
-                    PlaybackAction.Previous -> {
-                        previousState.onClick()
-                    }
-
-                    is PlaybackAction.ToggleCaptions -> {
-                        TODO()
-                    }
-
-                    else -> {}
-                }
-            },
-            showPlay = playPauseState.showPlay,
-            previousEnabled = previousState.isEnabled,
-            nextEnabled = nextState.isEnabled,
-            seekBack = 10.seconds,
-            skipBackOnResume = null,
-            seekForward = 30.seconds, // TODO
-            modifier = Modifier.align(Alignment.Center),
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
-            modifier = Modifier.align(Alignment.CenterEnd),
-        ) {
-            ShuffleButton(
-                active = shuffleState.shuffleOn,
-                enabled = shuffleState.isEnabled,
+        if (isRadio) {
+            // One live stream has no previous/next, no queue to shuffle or repeat, and nothing to
+            // seek; the deck keeps the one key a listener presses: play/pause.
+            PlaybackButton(
+                iconRes = if (playPauseState.showPlay) R.drawable.baseline_play_arrow_24 else R.drawable.baseline_pause_24,
                 onClick = {
-                    shuffleState.onClick()
+                    onControllerInteraction.invoke()
+                    playPauseState.onClick()
                 },
                 onControllerInteraction = onControllerInteraction,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .focusRequester(initialFocusRequester),
             )
-            RepeatButton(
-                repeatMode = repeatState.repeatModeState,
-                enabled = repeatState.isEnabled,
-                onClick = {
-                    repeatState.onClick()
-                },
+        } else {
+            PlaybackButtons(
+                player = player,
+                initialFocusRequester = initialFocusRequester,
                 onControllerInteraction = onControllerInteraction,
+                onPlaybackActionClick = {
+                    when (it) {
+                        PlaybackAction.Next -> {
+                            nextState.onClick()
+                        }
+
+                        PlaybackAction.Previous -> {
+                            previousState.onClick()
+                        }
+
+                        is PlaybackAction.ToggleCaptions -> {
+                            TODO()
+                        }
+
+                        else -> {}
+                    }
+                },
+                showPlay = playPauseState.showPlay,
+                previousEnabled = previousState.isEnabled,
+                nextEnabled = nextState.isEnabled,
+                seekBack = 10.seconds,
+                skipBackOnResume = null,
+                seekForward = 30.seconds, // TODO
+                modifier = Modifier.align(Alignment.Center),
             )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
+                modifier = Modifier.align(Alignment.CenterEnd),
+            ) {
+                ShuffleButton(
+                    active = shuffleState.shuffleOn,
+                    enabled = shuffleState.isEnabled,
+                    onClick = {
+                        shuffleState.onClick()
+                    },
+                    onControllerInteraction = onControllerInteraction,
+                )
+                RepeatButton(
+                    repeatMode = repeatState.repeatModeState,
+                    enabled = repeatState.isEnabled,
+                    onClick = {
+                        repeatState.onClick()
+                    },
+                    onControllerInteraction = onControllerInteraction,
+                )
+            }
         }
     }
 }

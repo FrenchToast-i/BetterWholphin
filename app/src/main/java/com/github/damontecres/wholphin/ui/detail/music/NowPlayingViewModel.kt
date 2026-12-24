@@ -610,6 +610,10 @@ class NowPlayingViewModel
                 controllerViewState.pulseControls()
             }
 
+        fun onBack() {
+            navigationManager.goBack()
+        }
+
         fun playNext(index: Int) = viewModelScope.launchDefault { musicService.moveQueue(index, 1) }
 
         fun removeFromQueue(index: Int) = viewModelScope.launchDefault { musicService.removeFromQueue(index) }

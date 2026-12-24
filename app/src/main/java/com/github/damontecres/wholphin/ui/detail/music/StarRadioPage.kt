@@ -294,7 +294,7 @@ internal fun StarRadioStationPanel(
  * the station card, the station page and the Home row card alike.
  */
 @Composable
-private fun StarRadioLogo(
+internal fun StarRadioLogo(
     width: Dp,
     height: Dp,
     modifier: Modifier = Modifier,

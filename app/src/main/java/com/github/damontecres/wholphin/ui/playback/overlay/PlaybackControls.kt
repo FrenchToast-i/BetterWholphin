@@ -721,6 +721,10 @@ fun PlaybackButton(
         interactionSource = interactionSource,
         modifier =
             modifier
+                // A disabled key (skip-next on the last title, skip-previous on the first) must not
+                // take focus: tv-material still lets a disabled surface hold focus and draws only a
+                // faint grey ring, so the D-pad stops on a dead key with no white focus signal.
+                .focusProperties { canFocus = enabled }
                 .size(36.dp, 36.dp)
                 .onFocusChanged {
                     focused = it.isFocused
@@ -809,6 +813,7 @@ fun PlaybackFaButton(
         interactionSource = interactionSource,
         modifier =
             modifier
+                .focusProperties { canFocus = enabled }
                 .size(36.dp, 36.dp)
                 .onFocusChanged {
                     focused = it.isFocused
