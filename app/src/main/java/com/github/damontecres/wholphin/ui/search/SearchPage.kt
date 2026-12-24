@@ -69,6 +69,7 @@ import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.titleStringRes
+import com.github.damontecres.wholphin.ui.requestFocusWhenReady
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import kotlinx.coroutines.delay
@@ -124,6 +125,8 @@ fun SearchPage(
     val recentSearchFocusRequester = remember { FocusRequester() }
     // The first trending poster, so Down from an empty field reaches the only shelf on the page.
     val trendingFocusRequester = remember { FocusRequester() }
+    // The field is the anchor for Down into results and Up out of the top result row.
+    val textFieldFocusRequester = remember { FocusRequester() }
 
     val seerrActive by viewModel.seerrActive.collectAsState()
     // Living room mode removes the Discover tab and its result row without touching this
@@ -132,7 +135,10 @@ fun SearchPage(
     var selectedTab by rememberSaveable(seerrActive, state.discoverEnabled) { mutableIntStateOf(0) }
     var showViewOptions by rememberSaveable { mutableStateOf(false) }
     var showFilterTypeDialog by rememberSaveable { mutableStateOf(false) }
-    var searchClicked by rememberSaveable(query) { mutableStateOf(false) }
+    // Set by an explicit search (Enter or a recent chip) and cleared once focus is handed off.
+    // It is deliberately not keyed on the query: changing the query is the search itself, and
+    // keying the flag on it reset the handoff before the results arrived.
+    var pendingResultFocus by remember { mutableStateOf(false) }
     var immediateSearchQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var showProgramDialog by remember { mutableStateOf(false) }
 
@@ -153,7 +159,7 @@ fun SearchPage(
 
     fun triggerImmediateSearch(searchQuery: String) {
         immediateSearchQuery = searchQuery
-        searchClicked = true
+        pendingResultFocus = true
         viewModel.recordSearch(searchQuery)
         viewModel.search(searchQuery, combinedMode)
     }
@@ -218,68 +224,37 @@ fun SearchPage(
     }
 
     LaunchedEffect(
-        searchClicked,
+        pendingResultFocus,
         state,
         combinedMode,
         selectedTab,
         seerrActive,
+        discoverVisible,
+        isLibraryTab,
     ) {
-        if (!searchClicked || position.row > TAB_ROW) return@LaunchedEffect
-
-        // Want to focus on the first successful row after all the ones before it are finished searching.
-        // Built on the main thread from the collected state, so no snapshot state is read off-thread.
-        val results =
-            if (isLibraryTab) {
-                if (combinedMode) {
-                    listOf(state.combinedResults)
-                } else {
-                    state.includedSearchableTypes.map { state.results[it] }
-                }
-            } else {
-                listOf(state.seerrResults)
+        if (!pendingResultFocus) return@LaunchedEffect
+        when (
+            val landing =
+                searchFocusLanding(
+                    isLibraryTab = isLibraryTab,
+                    combinedMode = combinedMode,
+                    includedSearchableTypes = state.includedSearchableTypes,
+                    results = state.results,
+                    combinedResult = state.combinedResults,
+                    seerrResult = state.seerrResults,
+                    discoverVisible = discoverVisible,
+                )
+        ) {
+            SearchFocusLanding.Waiting -> Unit
+            is SearchFocusLanding.ResultRow -> {
+                focusRequesters.getOrNull(landing.rowIndex)?.requestFocusWhenReady()
+                pendingResultFocus = false
             }
-        withContext(WholphinDispatchers.IO) {
-            // A search that finished with nothing in the library has no row to hand focus to,
-            // and the first-row request below then lands on a row that drew nothing: the search
-            // key would leave the viewer with no focus on the page at all, while the TMDB shelf
-            // sits on screen and unreachable. That shelf is the only focusable thing there, so
-            // it takes the focus.
-            val everythingEmpty =
-                results.isNotEmpty() &&
-                    results.all { result ->
-                        when (result) {
-                            is SearchResult.Success -> result.items.isEmpty()
-                            is SearchResult.SuccessSeerr -> result.items.isEmpty()
-                            else -> false
-                        }
-                    }
-            if (everythingEmpty) {
-                // The discovery shelf is the only focusable thing on the page, so the handoff
-                // goes straight to it. Without it the request targets result row 0, which drew
-                // nothing, and the posters sit on screen unreachable.
-                onMain { tmdbShelfFocusRequester.tryRequestFocus() }
-                return@withContext
+            SearchFocusLanding.TmdbShelf -> {
+                tmdbShelfFocusRequester.requestFocusWhenReady()
+                pendingResultFocus = false
             }
-            val firstSuccess =
-                results.indexOfFirst { it is SearchResult.Success || it is SearchResult.SuccessSeerr }
-            if (firstSuccess >= 0) {
-                val anyBeforeSearching =
-                    results.subList(0, firstSuccess).any { it is SearchResult.Searching }
-                if (!anyBeforeSearching) {
-                    val targetRow =
-                        if (isLibraryTab) {
-                            if (combinedMode) {
-                                COMBINED_ROW
-                            } else {
-                                firstSuccess
-                            }
-                        } else {
-                            SEERR_ROW
-                        }
-//                    setPosition(RowColumn(targetRow, 0))
-                    onMain { focusRequesters.getOrNull(targetRow)?.tryRequestFocus() }
-                }
-            }
+            SearchFocusLanding.Nothing -> pendingResultFocus = false
         }
     }
 
@@ -304,19 +279,31 @@ fun SearchPage(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            val textFieldFocusRequester = remember { FocusRequester() }
-            // Down from the field goes to what the viewer pressed Down to reach: the first
-            // result row. Without this, focus search picks the nearest focusable below the
-            // field, which is the navigation rail, and the results cannot be entered downward.
+            // Down from the field goes to what is actually on screen below it: the first row
+            // of results, or the newest chip / trending shelf when the field is empty. The
+            // target is resolved from the drawn state, so it follows combined vs per-type mode
+            // and never points at a row that is not composed.
             val downFromField =
-                when {
-                    // With no query the page shows recent chips and the trending shelf; the
-                    // result rows do not exist, so Down has to go to one of those instead.
-                    query.isBlank() && recentSearches.isNotEmpty() -> recentSearchFocusRequester
-                    query.isBlank() && !userPreferences.livingRoom -> trendingFocusRequester
-                    state.includedSearchableTypes.isNotEmpty() -> focusRequesters[RESULTS_START]
-                    recentSearches.isNotEmpty() -> recentSearchFocusRequester
-                    else -> null
+                when (
+                    val target =
+                        searchDownTarget(
+                            query = query,
+                            isLibraryTab = isLibraryTab,
+                            combinedMode = combinedMode,
+                            includedSearchableTypes = state.includedSearchableTypes,
+                            results = state.results,
+                            combinedResult = state.combinedResults,
+                            seerrResult = state.seerrResults,
+                            discoverVisible = discoverVisible,
+                            hasRecentSearches = recentSearches.isNotEmpty(),
+                            livingRoom = userPreferences.livingRoom,
+                        )
+                ) {
+                    SearchDownTarget.RecentSearch -> recentSearchFocusRequester
+                    SearchDownTarget.Trending -> trendingFocusRequester
+                    SearchDownTarget.TmdbShelf -> tmdbShelfFocusRequester
+                    is SearchDownTarget.ResultRow -> focusRequesters.getOrNull(target.rowIndex)
+                    null -> null
                 }
 
             // Opening Search should put the caret in the field. Navigating in from the bar used
@@ -434,9 +421,13 @@ fun SearchPage(
                         onSelect = { search ->
                             query = search
                             triggerImmediateSearch(search)
+                            // Keep focus in the page while the query replaces the chips; the
+                            // pending handoff moves it to the results once they arrive.
+                            textFieldFocusRequester.tryRequestFocus()
                         },
                         onClear = viewModel::clearRecentSearches,
                         firstChipFocusRequester = recentSearchFocusRequester,
+                        upFocusRequester = textFieldFocusRequester,
                     )
                     // Trending is discovery: a living room that is only for watching should
                     // not suggest titles it cannot play.
@@ -464,6 +455,15 @@ fun SearchPage(
                             } else {
                                 SearchResult.NoQuery
                             },
+                        upFocusRequester =
+                            if (
+                                !showTabs &&
+                                !(discoverVisible && (state.seerrResults as? SearchResult.SuccessSeerr)?.items?.isNotEmpty() == true)
+                            ) {
+                                textFieldFocusRequester
+                            } else {
+                                null
+                            },
                         tmdbFocusRequester = tmdbShelfFocusRequester,
                         onFindInLibrary = { item ->
                             viewModel.navigationManager.navigateTo(
@@ -489,6 +489,7 @@ fun SearchPage(
                     SearchCombinedResults(
                         result = state.seerrResults,
                         query = query,
+                        upFocusRequester = if (!showTabs) textFieldFocusRequester else null,
                         focusRequester = focusRequesters[SEERR_ROW],
                         onClickItem = onClickItem,
                         onLongClickItem = { _, _ -> },
@@ -512,6 +513,12 @@ fun SearchPage(
                             state.includedSearchableTypes.all { type ->
                                 (state.results[type] as? SearchResult.Success)?.items?.isEmpty() == true
                             }
+                    val firstResultRow =
+                        state.includedSearchableTypes
+                            .indexOfFirst { type ->
+                                (state.results[type] as? SearchResult.Success)?.items?.isNotEmpty() == true
+                            }.takeIf { it >= 0 }
+                            ?.let { RESULTS_START + it }
                     LazyColumn(
                         contentPadding =
                             PaddingValues(
@@ -572,6 +579,7 @@ fun SearchPage(
                                 rowIndex = rowIndex,
                                 position = position,
                                 focusRequester = focusRequester,
+                                upFocusRequester = if (rowIndex == firstResultRow) textFieldFocusRequester else null,
                                 onClickItem = onClickItem,
                                 onLongClickItem = { index, item ->
                                     onLongClickItem(rowIndex, index, item)
@@ -601,6 +609,12 @@ fun SearchPage(
                                     rowIndex = SEERR_ROW,
                                     position = position,
                                     focusRequester = focusRequesters[SEERR_ROW],
+                                    upFocusRequester =
+                                        if (firstResultRow == null && !allTypesEmpty) {
+                                            textFieldFocusRequester
+                                        } else {
+                                            null
+                                        },
                                     onClickItem = onClickItem,
                                     onLongClickItem = { _, _ -> },
                                     onClickDiscover = onClickDiscover,
@@ -700,6 +714,8 @@ fun SearchCombinedResults(
     result: SearchResult,
     query: String = "",
     focusRequester: FocusRequester,
+    /** Routes Up from the top result row to the search field when nothing else sits above the grid. */
+    upFocusRequester: FocusRequester? = null,
     /** Where focus lands on the TMDB shelf when the library has no matches. */
     tmdbFocusRequester: FocusRequester? = null,
     /** Turns a TMDB match into a library search for its title. */
@@ -782,6 +798,7 @@ fun SearchCombinedResults(
                 SearchGrid(
                     items = result.items,
                     focusRequester = focusRequester,
+                    upFocusRequester = upFocusRequester,
                     header = {
                         SeerrSearchShelf(
                             result = seerrResult,
@@ -840,6 +857,7 @@ fun SearchCombinedResults(
                 SearchGrid(
                     items = result.items,
                     focusRequester = focusRequester,
+                    upFocusRequester = upFocusRequester,
                     onClickItem = onClickDiscover,
                     onLongClickItem = { _, _ -> },
                     onPlayItem = { _, _ -> },
@@ -867,6 +885,7 @@ fun SearchCombinedResults(
 private fun <T : CardGridItem> SearchGrid(
     items: List<T?>,
     focusRequester: FocusRequester,
+    upFocusRequester: FocusRequester? = null,
     onClickItem: (Int, T) -> Unit,
     onLongClickItem: (Int, T) -> Unit,
     onPlayItem: (Int, T) -> Unit,
@@ -898,6 +917,7 @@ private fun <T : CardGridItem> SearchGrid(
                 },
                 letterPosition = { -1 },
                 gridFocusRequester = focusRequester,
+                upFocusRequester = upFocusRequester,
                 showJumpButtons = false,
                 showLetterButtons = false,
                 positionCallback = positionCallback,
@@ -965,6 +985,8 @@ fun SearchRowResult(
     rowIndex: Int,
     position: RowColumn,
     focusRequester: FocusRequester,
+    /** Routes Up from every card in the top result row back to the field. */
+    upFocusRequester: FocusRequester? = null,
     onClickItem: (Int, BaseItem) -> Unit,
     onLongClickItem: (Int, BaseItem) -> Unit,
     onClickPosition: (RowColumn) -> Unit,
@@ -1007,7 +1029,9 @@ fun SearchRowResult(
                     items = r.items,
                     onClickItem = onClickItem,
                     onLongClickItem = onLongClickItem,
-                    modifier = modifier.focusRequester(focusRequester),
+                    modifier = modifier,
+                    firstCardFocusRequester = focusRequester,
+                    upFocusRequester = upFocusRequester,
                     cardContent = cardContent,
                 )
             }
@@ -1023,7 +1047,9 @@ fun SearchRowResult(
                         onClickDiscover?.invoke(index, item)
                     },
                     onLongClickItem = { _, _ -> },
-                    modifier = modifier.focusRequester(focusRequester),
+                    modifier = modifier,
+                    firstCardFocusRequester = focusRequester,
+                    upFocusRequester = upFocusRequester,
                     cardContent = { index: Int, item: DiscoverItem?, mod: Modifier, onClick: () -> Unit, onLongClick: () -> Unit ->
                         DiscoverItemCard(
                             item = item,

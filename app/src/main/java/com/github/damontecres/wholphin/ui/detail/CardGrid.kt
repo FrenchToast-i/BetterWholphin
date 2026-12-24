@@ -136,6 +136,8 @@ fun <T : CardGridItem> CardGrid(
     columns: Int = 6,
     spacing: Dp = 16.dp,
     bringIntoViewSpec: BringIntoViewSpec = LocalBringIntoViewSpec.current,
+    /** Routes D-pad Up from the grid's top row (for the top result row, back to the field). */
+    upFocusRequester: FocusRequester? = null,
 ) {
     val startPosition =
         remember(initialPosition, pager.size) {
@@ -359,7 +361,7 @@ fun <T : CardGridItem> CardGrid(
                         items(pager.size) { index ->
                             val item = pager[index]
                             val details =
-                                remember(index, item, cardWidthPx, columns) {
+                                remember(index, item, cardWidthPx, columns, upFocusRequester) {
                                     val mod =
                                         if ((index == currentFocusedIndex) or (currentFocusedIndex < 0 && index == 0)) {
                                             if (DEBUG) Timber.d("Adding firstFocus to focusedIndex $index")
@@ -394,6 +396,12 @@ fun <T : CardGridItem> CardGrid(
                                                 .ifElse(
                                                     index == 0,
                                                     Modifier.focusRequester(zeroFocus),
+                                                ).then(
+                                                    if (index < columns && upFocusRequester != null) {
+                                                        Modifier.focusProperties { up = upFocusRequester }
+                                                    } else {
+                                                        Modifier
+                                                    },
                                                 ).onFocusChanged { focusState ->
                                                     if (DEBUG) {
                                                         Timber.v(
