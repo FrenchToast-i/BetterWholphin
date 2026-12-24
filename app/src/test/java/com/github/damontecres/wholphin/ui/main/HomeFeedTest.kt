@@ -8,7 +8,9 @@ import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
+import org.jellyfin.sdk.model.api.UserItemDataDto
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,15 +28,54 @@ class HomeFeedTest {
 
     private fun id(value: Int): UUID = UUID(0, value.toLong())
 
+    private fun userData(
+        value: Int,
+        favorite: Boolean = false,
+        progress: Double? = null,
+    ): UserItemDataDto =
+        UserItemDataDto(
+            playbackPositionTicks = 0L,
+            playCount = 0,
+            isFavorite = favorite,
+            lastPlayedDate = null,
+            played = false,
+            key = "",
+            itemId = id(value),
+            playedPercentage = progress,
+        )
+
     private fun movie(
         value: Int,
         name: String = "Movie $value",
+        hasBackdrop: Boolean = false,
+        favorite: Boolean = false,
+        progress: Double? = null,
+        imageUrlOverride: String? = null,
     ): BaseItem =
         BaseItem(
             BaseItemDto(
                 id = id(value),
                 type = BaseItemKind.MOVIE,
                 name = name,
+                backdropImageTags = if (hasBackdrop) listOf("backdrop") else emptyList(),
+                userData = userData(value, favorite, progress),
+            ),
+            imageUrlOverride = imageUrlOverride,
+        )
+
+    private fun series(
+        value: Int,
+        name: String = "Show $value",
+        hasBackdrop: Boolean = false,
+        favorite: Boolean = false,
+    ): BaseItem =
+        BaseItem(
+            BaseItemDto(
+                id = id(value),
+                type = BaseItemKind.SERIES,
+                name = name,
+                backdropImageTags = if (hasBackdrop) listOf("backdrop") else emptyList(),
+                userData = userData(value, favorite),
             ),
         )
 
@@ -42,6 +83,8 @@ class HomeFeedTest {
         value: Int,
         series: Int,
         name: String = "Episode $value",
+        hasBackdrop: Boolean = false,
+        progress: Double? = null,
     ): BaseItem =
         BaseItem(
             BaseItemDto(
@@ -49,6 +92,9 @@ class HomeFeedTest {
                 type = BaseItemKind.EPISODE,
                 name = name,
                 seriesId = id(series),
+                seriesName = "Show $series",
+                parentBackdropImageTags = if (hasBackdrop) listOf("backdrop") else emptyList(),
+                userData = userData(value, progress = progress),
             ),
         )
 
@@ -342,11 +388,11 @@ class HomeFeedTest {
         val newConfig = HomeRowConfig.RecentlyAdded(id(100))
         val libraryConfig = HomeRowConfig.ByParent(id(101))
         val live = program(1)
-        val resume = episode(2, series = 50)
-        val keep = movie(3)
-        val new = movie(4)
-        val library = movie(5)
-        val waiting = episode(20, series = 60)
+        val resume = episode(2, series = 50, hasBackdrop = true, progress = 25.0)
+        val keep = movie(3, hasBackdrop = true, progress = 40.0)
+        val new = movie(4, hasBackdrop = true)
+        val library = movie(5, hasBackdrop = true)
+        val waiting = episode(20, series = 60, hasBackdrop = true)
         val result =
             feed(
                 listOf(
@@ -368,27 +414,33 @@ class HomeFeedTest {
 
         val slides = buildCarouselSlides(result, listOf(waitingShow))
 
-        assertEquals(listOf(waiting.id, live.id, resume.id, keep.id, new.id), slides.map { it.item.id })
+        // Live programmes are not library titles and never enter the hero; the rest interleave
+        // by source so the deck mixes waiting, resume, new, library and keep-going titles.
+        assertEquals(
+            listOf(waiting.id, resume.id, new.id, library.id, keep.id),
+            slides.map { it.item.id },
+        )
         assertEquals(
             listOf(
                 HomeLeadKind.START,
-                HomeLeadKind.LIVE,
-                HomeLeadKind.CONTINUE,
                 HomeLeadKind.CONTINUE,
                 HomeLeadKind.NEW,
+                HomeLeadKind.START,
+                HomeLeadKind.CONTINUE,
             ),
             slides.map { it.kind },
         )
         assertTrue(slides.first().waitingForYou)
         assertTrue(slides.drop(1).none { it.waitingForYou })
+        assertTrue(slides.none { it.item.id == live.id })
     }
 
     @Test
     fun `carousel keeps one slide per series and caps at six titles`() {
         val newConfig = HomeRowConfig.RecentlyAdded(id(100))
-        val waitingEpisode = episode(10, series = 77)
-        val duplicateEpisode = episode(11, series = 77)
-        val movies = (20..26).map { movie(it) }
+        val waitingEpisode = episode(10, series = 77, hasBackdrop = true)
+        val duplicateEpisode = episode(11, series = 77, hasBackdrop = true)
+        val movies = (20..26).map { movie(it, hasBackdrop = true) }
         val result =
             feed(
                 listOf(success(newConfig, listOf(duplicateEpisode) + movies)),
@@ -410,5 +462,125 @@ class HomeFeedTest {
         assertTrue(slides.none { it.item.id == duplicateEpisode.id })
         val keys = slides.map { it.item.data.seriesId ?: it.item.id }
         assertEquals(keys.size, keys.distinct().size)
+    }
+
+    @Test
+    fun `hero pulls only library videos with a real landscape backdrop`() {
+        val live = program(1)
+        val movieNoBackdrop = movie(2)
+        val movieWithBackdrop = movie(3, hasBackdrop = true)
+        val seriesWithBackdrop = series(4, hasBackdrop = true)
+        val episodeNoParentBackdrop = episode(5, series = 40)
+        val episodeWithParentBackdrop = episode(6, series = 41, hasBackdrop = true)
+        val genreWithOverride =
+            BaseItem(
+                BaseItemDto(
+                    id = id(7),
+                    type = BaseItemKind.GENRE,
+                    name = "Action",
+                    backdropImageTags = listOf("backdrop"),
+                ),
+            )
+        val overrideOnly = movie(8, imageUrlOverride = "http://example.invalid/override.jpg")
+        val configurations =
+            listOf(
+                HomeRowConfig.TvPrograms(),
+                HomeRowConfig.RecentlyAdded(id(100)),
+                HomeRowConfig.ByParent(id(101)),
+                HomeRowConfig.Favorite(BaseItemKind.SERIES),
+            )
+        val result =
+            feed(
+                listOf(
+                    success(configurations[0], listOf(live)),
+                    success(
+                        configurations[1],
+                        listOf(
+                            movieNoBackdrop,
+                            movieWithBackdrop,
+                            seriesWithBackdrop,
+                            episodeNoParentBackdrop,
+                            episodeWithParentBackdrop,
+                            overrideOnly,
+                        ),
+                    ),
+                    success(configurations[2], listOf(genreWithOverride)),
+                    success(configurations[3], emptyList()),
+                ),
+                configurations,
+            )
+
+        val slides = buildCarouselSlides(result, emptyList())
+
+        assertEquals(
+            listOf(movieWithBackdrop.id, seriesWithBackdrop.id, episodeWithParentBackdrop.id),
+            slides.map { it.item.id },
+        )
+        assertTrue(slides.all { it.item.isHeroSlideEligible() })
+        assertFalse(slides.any { it.item.id == live.id })
+        assertFalse(slides.any { it.item.id == movieNoBackdrop.id })
+        assertFalse(slides.any { it.item.id == episodeNoParentBackdrop.id })
+        assertFalse(slides.any { it.item.id == overrideOnly.id })
+        assertFalse(slides.any { it.item.type == BaseItemKind.GENRE })
+    }
+
+    @Test
+    fun `hero dedupes by series and by item across sources`() {
+        val resume = episode(1, series = 10, hasBackdrop = true, progress = 30.0)
+        val sameSeriesNew = episode(2, series = 10, hasBackdrop = true)
+        val duplicateMovie = movie(3, hasBackdrop = true)
+        val favouriteMovie = movie(4, hasBackdrop = true, favorite = true)
+        val watchConfig = HomeRowConfig.ContinueWatchingCombined()
+        val newConfig = HomeRowConfig.RecentlyAdded(id(100))
+        val favouriteConfig = HomeRowConfig.Favorite(BaseItemKind.MOVIE)
+        val libraryConfig = HomeRowConfig.ByParent(id(101))
+        val result =
+            feed(
+                listOf(
+                    success(watchConfig, listOf(resume)),
+                    success(newConfig, listOf(sameSeriesNew, duplicateMovie, favouriteMovie)),
+                    success(favouriteConfig, listOf(favouriteMovie)),
+                    success(libraryConfig, listOf(duplicateMovie)),
+                ),
+                listOf(watchConfig, newConfig, favouriteConfig, libraryConfig),
+            )
+
+        val slides = buildCarouselSlides(result, emptyList())
+
+        assertEquals(listOf(resume.id, favouriteMovie.id, duplicateMovie.id), slides.map { it.item.id })
+        assertEquals(1, slides.count { it.item.data.seriesId == id(10) })
+        assertEquals(1, slides.count { it.item.id == duplicateMovie.id })
+        assertEquals(1, slides.count { it.item.id == favouriteMovie.id })
+    }
+
+    @Test
+    fun `hero mixes in-progress favourites recently added and library titles`() {
+        val resume = episode(1, series = 10, hasBackdrop = true, progress = 50.0)
+        val favourite = movie(2, hasBackdrop = true, favorite = true)
+        val newlyAdded = movie(3, hasBackdrop = true)
+        val library = movie(4, hasBackdrop = true)
+        val watchConfig = HomeRowConfig.ContinueWatchingCombined()
+        val newConfig = HomeRowConfig.RecentlyAdded(id(100))
+        val favouriteConfig = HomeRowConfig.Favorite(BaseItemKind.MOVIE)
+        val libraryConfig = HomeRowConfig.ByParent(id(101))
+        val result =
+            feed(
+                listOf(
+                    success(watchConfig, listOf(resume)),
+                    success(newConfig, listOf(newlyAdded)),
+                    success(favouriteConfig, listOf(favourite)),
+                    success(libraryConfig, listOf(library)),
+                ),
+                listOf(watchConfig, newConfig, favouriteConfig, libraryConfig),
+            )
+
+        val slides = buildCarouselSlides(result, emptyList())
+
+        assertEquals(
+            listOf(resume.id, favourite.id, newlyAdded.id, library.id),
+            slides.map { it.item.id },
+        )
+        assertEquals(HomeLeadKind.CONTINUE, slides.first { it.item.id == resume.id }.kind)
+        assertEquals(HomeLeadKind.NEW, slides.first { it.item.id == newlyAdded.id }.kind)
     }
 }
