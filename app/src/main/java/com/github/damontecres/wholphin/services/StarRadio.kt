@@ -23,8 +23,28 @@ object StarRadioConfig {
     const val STATION_SUBTITLE: String = "Live radio"
     const val STATION_PATH: String = "/star1025"
 
-    /** How often the now-playing feed is polled while a radio screen is visible. */
+    /**
+     * The slow now-playing poll interval: what the feed is polled at while the current item has
+     * plenty of time left, so an unchanged station is not hammered.
+     */
     const val POLL_INTERVAL_MS: Long = 12_000L
+
+    /** The fast poll interval used while an item is about to end or a jingle is on air. */
+    const val FAST_POLL_INTERVAL_MS: Long = 1_500L
+
+    /**
+     * How close to the listed end of the current item the fast poll starts. A jingle is short,
+     * and the station feed can be a second or two behind the audio, so the window is wider than
+     * one fast poll.
+     */
+    const val END_POLL_WINDOW_MS: Long = 8_000L
+
+    /**
+     * How many fast polls the same unchanged item gets before the interval backs off. This
+     * covers a normal jingle or an item running a few seconds over its listed end without
+     * letting a stuck feed be polled every 1.5 s forever.
+     */
+    const val FAST_POLL_BUDGET: Int = 6
 
     /**
      * A stable fake Jellyfin item id for the station tag. It is only used to key the music
@@ -186,3 +206,71 @@ data class StarRadioState(
     /** null before the first answer, true after success, false when the last fetch failed. */
     val reachable: Boolean? = null,
 )
+
+/**
+ * Timing for the now-playing feed poll.
+ *
+ * A fixed interval cannot see a short item: a jingle that is on air for 3 s can start and end
+ * between two 12 s polls, and Now Playing keeps the previous song. Instead the poll is slow
+ * (the full [StarRadioConfig.POLL_INTERVAL_MS]) while the current item has time left, and
+ * switches to [StarRadioConfig.FAST_POLL_INTERVAL_MS] as the listed end approaches and while a
+ * jingle is on air. When an item stays unchanged deep into the fast phase (a jingle running past
+ * its listed length, or a stale feed), the fast interval backs off step by step so the endpoint
+ * is still not hammered. A new track resets the fast budget.
+ */
+object StarRadioPoll {
+    /** True while the poll should run at the fast interval (end of item, jingle, unknown length). */
+    fun isFastPhase(state: StarRadioState): Boolean {
+        if (state.reachable != true) return false
+        val nowPlaying = state.nowPlaying ?: return false
+        if (nowPlaying.kind == StarItemKind.JINGLE) return true
+        val durationMs = durationMs(nowPlaying) ?: return true
+        val positionMs = positionMs(nowPlaying, state.fetchedAtMs)
+        return durationMs - positionMs <= StarRadioConfig.END_POLL_WINDOW_MS
+    }
+
+    /**
+     * Wait before the next now-playing fetch.
+     *
+     * [fastPollsWithoutChange] is how many consecutive polls have already run at the fast
+     * interval for the same item; pass 0 after a track change.
+     */
+    fun nextDelayMs(
+        state: StarRadioState,
+        fastPollsWithoutChange: Int,
+    ): Long {
+        if (!isFastPhase(state)) {
+            val nowPlaying = state.nowPlaying
+            val durationMs = nowPlaying?.let { durationMs(it) }
+            if (state.reachable == true && nowPlaying != null && durationMs != null) {
+                val positionMs = positionMs(nowPlaying, state.fetchedAtMs)
+                val untilWindow = durationMs - positionMs - StarRadioConfig.END_POLL_WINDOW_MS
+                return untilWindow.coerceIn(
+                    StarRadioConfig.FAST_POLL_INTERVAL_MS,
+                    StarRadioConfig.POLL_INTERVAL_MS,
+                )
+            }
+            // Unreachable (or no answer yet): retry slowly, do not hammer a down station.
+            return StarRadioConfig.POLL_INTERVAL_MS
+        }
+        return fastDelayMs(fastPollsWithoutChange)
+    }
+
+    internal fun fastDelayMs(fastPollsWithoutChange: Int): Long =
+        when {
+            fastPollsWithoutChange < StarRadioConfig.FAST_POLL_BUDGET -> StarRadioConfig.FAST_POLL_INTERVAL_MS
+            fastPollsWithoutChange < StarRadioConfig.FAST_POLL_BUDGET + 4 -> 3_000L
+            fastPollsWithoutChange < StarRadioConfig.FAST_POLL_BUDGET + 8 -> 6_000L
+            else -> StarRadioConfig.POLL_INTERVAL_MS
+        }
+
+    private fun durationMs(nowPlaying: StarNowPlaying): Long? =
+        nowPlaying.durationSeconds
+            ?.takeIf { it.isFinite() && it > 0.0 }
+            ?.let { (it * 1000.0).roundToLong() }
+
+    private fun positionMs(
+        nowPlaying: StarNowPlaying,
+        fetchedAtMs: Long,
+    ): Long = StarRadioPosition.positionMs(nowPlaying, fetchedAtMs, fetchedAtMs)
+}

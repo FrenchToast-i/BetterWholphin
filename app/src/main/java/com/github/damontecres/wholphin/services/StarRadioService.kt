@@ -25,8 +25,13 @@ import javax.inject.Singleton
  *
  * Consumers acquire and release (the station page, the Music entry card and Now Playing while
  * the station is playing), so leaving a screen cancels the poll job and the endpoint is not
- * hammered in the background. Polling is a fixed interval, not a retry loop: a failed fetch
- * marks the station unreachable and waits for the next tick.
+ * hammered in the background. The interval is adaptive ([StarRadioPoll]): slow while the
+ * current item has time left, fast near its listed end and during jingles so a short jingle is
+ * seen, then slow again. A failed fetch marks the station unreachable and retries on the slow
+ * interval.
+ *
+ * Only the now-playing feed is requested here. A track change updates the shared state and
+ * never touches the media player, so the audio stream keeps playing through it.
  */
 @Singleton
 class StarRadioService
@@ -50,9 +55,20 @@ class StarRadioService
                 if (pollJob?.isActive != true) {
                     pollJob =
                         defaultScope.launch {
+                            var lastTrackKey: String? = null
+                            var fastPollsWithoutChange = 0
                             while (isActive) {
                                 fetchOnce(baseUrl)
-                                delay(StarRadioConfig.POLL_INTERVAL_MS)
+                                val snapshot = _state.value
+                                val trackKey = snapshot.nowPlaying?.trackKey
+                                fastPollsWithoutChange =
+                                    when {
+                                        trackKey == null || trackKey != lastTrackKey -> 0
+                                        StarRadioPoll.isFastPhase(snapshot) -> fastPollsWithoutChange + 1
+                                        else -> 0
+                                    }
+                                lastTrackKey = trackKey
+                                delay(StarRadioPoll.nextDelayMs(snapshot, fastPollsWithoutChange))
                             }
                         }
                 }

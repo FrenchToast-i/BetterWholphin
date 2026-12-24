@@ -132,6 +132,52 @@ class StarRadioTest {
         assertEquals("Now playing: My Little Drum by Vince Guaraldi Trio", unreachable.nowPlaying!!.nowPlayingLine)
     }
 
+    private fun radioState(
+        song: StarNowPlaying,
+        fetchedAtMs: Long = 0L,
+        reachable: Boolean? = true,
+    ) = StarRadioState(nowPlaying = song, fetchedAtMs = fetchedAtMs, reachable = reachable)
+
+    @Test
+    fun `poll is slow during a song and fast near its end and during a jingle`() {
+        val song = StarNowPlayingParser.parse(songJson)!!
+        // 47.1 s into a 189.09 s song: a long way from the end, so the slow interval.
+        val early = radioState(song)
+        assertFalse(StarRadioPoll.isFastPhase(early))
+        assertEquals(StarRadioConfig.POLL_INTERVAL_MS, StarRadioPoll.nextDelayMs(early, 0))
+        // 12 s before the end the wait shrinks so the next poll lands inside the fast window.
+        val approaching = radioState(song.copy(elapsedSeconds = 177.09))
+        assertEquals(4_000L, StarRadioPoll.nextDelayMs(approaching, 0))
+        // 6 s before the end: fast polling starts.
+        val ending = radioState(song.copy(elapsedSeconds = 183.09))
+        assertTrue(StarRadioPoll.isFastPhase(ending))
+        assertEquals(StarRadioConfig.FAST_POLL_INTERVAL_MS, StarRadioPoll.nextDelayMs(ending, 0))
+        // A jingle is always in the fast phase so the next song is seen when it starts.
+        val jingle = radioState(StarNowPlayingParser.parse(jingleJson)!!)
+        assertTrue(StarRadioPoll.isFastPhase(jingle))
+        assertEquals(StarRadioConfig.FAST_POLL_INTERVAL_MS, StarRadioPoll.nextDelayMs(jingle, 5))
+    }
+
+    @Test
+    fun `fast polling backs off when an item runs past its listed end and resets on a new track`() {
+        val jingle = radioState(StarNowPlayingParser.parse(jingleJson)!!)
+        // Six fast polls cover a normal jingle; after that the interval steps back up.
+        assertEquals(StarRadioConfig.FAST_POLL_INTERVAL_MS, StarRadioPoll.nextDelayMs(jingle, 0))
+        assertEquals(StarRadioConfig.FAST_POLL_INTERVAL_MS, StarRadioPoll.nextDelayMs(jingle, 5))
+        assertEquals(3_000L, StarRadioPoll.nextDelayMs(jingle, 6))
+        assertEquals(3_000L, StarRadioPoll.nextDelayMs(jingle, 9))
+        assertEquals(6_000L, StarRadioPoll.nextDelayMs(jingle, 10))
+        assertEquals(6_000L, StarRadioPoll.nextDelayMs(jingle, 13))
+        assertEquals(StarRadioConfig.POLL_INTERVAL_MS, StarRadioPoll.nextDelayMs(jingle, 14))
+        // Unreachable station waits the slow interval; unknown duration stays cautious and fast.
+        val unreachable = radioState(jingle.nowPlaying!!, reachable = false)
+        assertFalse(StarRadioPoll.isFastPhase(unreachable))
+        assertEquals(StarRadioConfig.POLL_INTERVAL_MS, StarRadioPoll.nextDelayMs(unreachable, 0))
+        val noDuration = radioState(jingle.nowPlaying!!.copy(kind = StarItemKind.SONG, durationSeconds = null))
+        assertTrue(StarRadioPoll.isFastPhase(noDuration))
+        assertEquals(StarRadioConfig.FAST_POLL_INTERVAL_MS, StarRadioPoll.nextDelayMs(noDuration, 0))
+    }
+
     private class FailingTransport(
         private val status: Int,
     ) : LyricsTransport {
