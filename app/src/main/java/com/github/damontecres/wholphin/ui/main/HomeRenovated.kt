@@ -47,8 +47,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -167,6 +168,8 @@ internal fun RenovatedHomeContent(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
+    // Height of the compact hero item, used to pull it clear of the top bar after a collapse.
+    val compactHeroPx = with(LocalDensity.current) { GlassHeroCompactTotalHeight.toPx().toInt() }
     val leadFocus = remember { FocusRequester() }
     var initialFocusTaken by remember { mutableStateOf(false) }
     // Kept here, not inside the carousel item: scrolling the hero out of the LazyColumn and back
@@ -439,6 +442,24 @@ internal fun RenovatedHomeContent(
                                             listState.animateScrollToItem(0)
                                         }
                                     }
+                                } else if (!focused) {
+                                    // Moving into the shelves can focus a card while the hero is still
+                                    // tall, which scrolls the list down; once the hero has settled
+                                    // into its compact row, that offset puts the row behind the top
+                                    // bar. Pull it back under the bar when the viewer is still at
+                                    // the top of the page.
+                                    scope.launch {
+                                        delay(if (reduceMotion) 150 else 560)
+                                        if (heroExpanded) return@launch
+                                        val offset = listState.firstVisibleItemScrollOffset
+                                        if (listState.firstVisibleItemIndex == 0 && offset in 1 until compactHeroPx) {
+                                            if (reduceMotion) {
+                                                listState.scrollToItem(0)
+                                            } else {
+                                                listState.animateScrollToItem(0)
+                                            }
+                                        }
+                                    }
                                 }
                             },
                             onRequestFocusDown = {
@@ -446,9 +467,23 @@ internal fun RenovatedHomeContent(
                                 // compact row and move focus into the first shelf card.
                                 heroExpanded = false
                                 scope.launch {
-                                    repeat(48) {
-                                        if (focusManager.moveFocus(FocusDirection.Down)) return@launch
+                                    for (attempt in 0 until 48) {
+                                        if (focusManager.moveFocus(FocusDirection.Down)) break
                                         delay(24)
+                                    }
+                                    // Focusing a card while the hero was still tall scrolls the
+                                    // list down; once the hero has settled into its compact row,
+                                    // pull the page back to the top so the row sits clear of the
+                                    // top bar instead of behind it. Retry for a moment because
+                                    // the scroll-to-focus can land after the collapse finishes.
+                                    for (attempt in 0 until 15) {
+                                        delay(100)
+                                        if (heroExpanded) return@launch
+                                        val offset = listState.firstVisibleItemScrollOffset
+                                        if (listState.firstVisibleItemIndex == 0 && offset in 1 until compactHeroPx) {
+                                            listState.scrollToItem(0)
+                                        }
+                                        if (offset == 0) break
                                     }
                                 }
                             },

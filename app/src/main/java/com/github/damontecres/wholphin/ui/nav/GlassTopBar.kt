@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -833,6 +835,14 @@ private fun SettingsPill(
     modifier: Modifier = Modifier,
 ) {
     val source = remember { MutableInteractionSource() }
+    // Focus fills the pill white, so the gear and its label switch to dark ink with it.
+    val focused by source.collectIsFocusedAsState()
+    val ink =
+        when {
+            focused -> Color.Black
+            selected -> Color.White
+            else -> Color.White.copy(alpha = 0.92f)
+        }
     Box(
         modifier = Modifier.width(width).height(size),
         contentAlignment = Alignment.Center,
@@ -871,7 +881,7 @@ private fun SettingsPill(
                 Icon(
                     imageVector = Icons.Default.Settings,
                     contentDescription = description,
-                    tint = if (selected) Color.White else Color.White.copy(alpha = 0.92f),
+                    tint = ink,
                     modifier = Modifier.size(if (mini) 18.dp else 21.dp),
                 )
                 Text(
@@ -882,7 +892,7 @@ private fun SettingsPill(
                         } else {
                             GlassType.tabSelected.copy(fontSize = 13.sp)
                         },
-                    color = if (selected) Color.White else Color.White.copy(alpha = 0.92f),
+                    color = ink,
                     maxLines = 1,
                 )
             }
@@ -904,6 +914,8 @@ private fun IconPill(
     modifier: Modifier = Modifier,
 ) {
     val source = remember { MutableInteractionSource() }
+    // Focus fills the pill white, so the icon switches to dark ink with it.
+    val focused by source.collectIsFocusedAsState()
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
         if (selected) {
             Box(Modifier.matchParentSize().glassSelectionLens(shape = BarPillShape))
@@ -930,7 +942,7 @@ private fun IconPill(
                 Icon(
                     imageVector = icon,
                     contentDescription = description,
-                    tint = if (selected) Color.White else Color.White.copy(alpha = 0.92f),
+                    tint = if (focused) Color.Black else if (selected) Color.White else Color.White.copy(alpha = 0.92f),
                     modifier = Modifier.size(if (mini) 18.dp else 21.dp),
                 )
             }

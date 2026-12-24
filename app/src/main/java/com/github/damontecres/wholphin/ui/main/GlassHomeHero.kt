@@ -87,6 +87,9 @@ internal val GlassHeroCompactHeight = 160.dp
 /** Gap between the collapsed hero row and the first shelf. */
 private val GlassHeroCompactGap = 14.dp
 
+/** Full height of the collapsed hero row, including the space the top bar needs above it. */
+internal val GlassHeroCompactTotalHeight = GlassTokens.contentTop + GlassHeroCompactHeight + GlassHeroCompactGap
+
 private val HeroCompactStart = 24.dp
 private val HeroCompactDotsBottom = 14.dp
 private val HeroCompactActionBottom = 23.dp
