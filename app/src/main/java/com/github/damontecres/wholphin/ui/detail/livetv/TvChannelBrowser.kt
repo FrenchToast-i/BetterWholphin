@@ -406,7 +406,9 @@ private fun ChannelListRow(
                     Text(
                         text = channel.name.orEmpty().take(2),
                         style = MaterialTheme.typography.titleSmall,
-                        color = copyColor(0.7f),
+                        // Must follow the row's ink: on glass a focused row is white, and
+                        // copyColor() is white in glass mode, so the initials vanished.
+                        color = LocalContentColor.current.copy(alpha = 0.7f),
                     )
                 }
             }

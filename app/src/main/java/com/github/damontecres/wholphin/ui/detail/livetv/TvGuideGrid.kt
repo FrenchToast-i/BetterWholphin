@@ -190,7 +190,7 @@ fun TvGuideGrid(
                 if (guideChannels.isEmpty()) {
                     ErrorMessage(
                         if (state.channels.isEmpty()) {
-                            "Live TV is enabled, but no channels were found."
+                            stringResource(R.string.live_tv_no_channels_message)
                         } else {
                             stringResource(R.string.live_tv_filter_empty)
                         },

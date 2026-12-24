@@ -502,7 +502,10 @@ private fun AddServerDialog(
                     onClick = {
                         showEnterAddress = true
                     },
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                    modifier =
+                        Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .focusRequester(buttonFocusRequester),
                 ) {
                     Text(text = stringResource(R.string.enter_server_address))
                 }

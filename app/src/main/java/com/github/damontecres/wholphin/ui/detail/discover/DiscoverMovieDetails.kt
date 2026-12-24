@@ -243,7 +243,18 @@ fun DiscoverMovieDetailsContent(
     Box(modifier = modifier) {
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(horizontal = if (expressive) 16.dp else 32.dp, vertical = 8.dp),
+            // Glass pages are already inset by the shell, so the rows use no extra side padding
+            // and line up with the series discover page and the library detail pages.
+            contentPadding =
+                PaddingValues(
+                    horizontal =
+                        when {
+                            glass -> 0.dp
+                            expressive -> 16.dp
+                            else -> 32.dp
+                        },
+                    vertical = 8.dp,
+                ),
             modifier = Modifier.fillMaxSize(),
         ) {
             item {

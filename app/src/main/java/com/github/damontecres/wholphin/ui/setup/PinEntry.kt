@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -45,6 +48,7 @@ import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
+import com.github.damontecres.wholphin.ui.tryRequestFocus
 
 @Composable
 fun PinEntry(
@@ -58,6 +62,12 @@ fun PinEntry(
     // smoked PIN dialog that ink disappears, so the dialog takes the same white ink and
     // section title as every other glass dialog.
     val ink = if (glass) Color.White else MaterialTheme.colorScheme.onSurface
+    val buttonFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        // The dialog opens with no other focusable control; without this the D-pad does not
+        // reach the PIN field and the remote feels dead until a direction press lands.
+        buttonFocusRequester.tryRequestFocus()
+    }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
@@ -77,6 +87,7 @@ fun PinEntry(
             modifier =
                 Modifier
                     .align(Alignment.CenterHorizontally)
+                    .focusRequester(buttonFocusRequester)
                     .onKeyEvent {
                         if (it.type == KeyEventType.KeyUp) {
                             var str = input

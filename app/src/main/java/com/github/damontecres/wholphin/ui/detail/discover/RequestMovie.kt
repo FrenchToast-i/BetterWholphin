@@ -120,7 +120,7 @@ fun RequestMovie(
                             )
                         }
                     DialogPopupContent(
-                        title = movie.title + " (${movie.releaseDate ?: ""})",
+                        title = movie.requestTitle(),
                         dialogItems = items,
                         onDismissRequest = {},
                         dismissOnClick = false,
@@ -144,6 +144,9 @@ fun RequestMovie(
         }
     }
 }
+
+private fun MovieDetails.requestTitle(): String =
+    listOfNotNull(title, releaseDate?.takeIf { it.isNotBlank() }?.let { "($it)" }).joinToString(" ")
 
 @Composable
 private fun RequestMovieWithOptions(
@@ -180,7 +183,7 @@ private fun RequestMovieWithOptions(
         modifier = modifier,
     ) {
         Text(
-            text = movie.title + " (${movie.releaseDate ?: ""})",
+            text = movie.requestTitle(),
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )

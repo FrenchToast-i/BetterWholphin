@@ -83,6 +83,11 @@ class IntentService
                             .let { BaseItem(it) }
                     } catch (ex: Exception) {
                         Timber.w(ex, "Error fetching item %s", itemId)
+                        if (normalizedAction == Intent.ACTION_VIEW) {
+                            // A link to an item that no longer exists must not throw the viewer
+                            // out of the app: fall back to Home like a link with no item.
+                            return IntentResult.Target(emptyList(), addHomeToBackStack = true)
+                        }
                         return IntentResult.Error("Could not fetch item $itemId")
                     }
                 }
