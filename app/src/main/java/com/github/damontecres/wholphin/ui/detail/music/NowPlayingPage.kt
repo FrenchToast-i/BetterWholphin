@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.state.rememberCurrentMediaItemState
@@ -109,6 +110,11 @@ fun NowPlayingPage(
     val player = viewModel.player
     val currentMediaItem = rememberCurrentMediaItemState(player)
     val current = (currentMediaItem.mediaItem?.localConfiguration?.tag as? AudioItem)
+    val isRadio = current?.isRadio == true || state.currentMediaItem?.isRadio == true
+    LifecycleResumeEffect(isRadio) {
+        if (isRadio) viewModel.setScreenVisible(true)
+        onPauseOrDispose { if (isRadio) viewModel.setScreenVisible(false) }
+    }
 
     val controllerViewState = viewModel.controllerViewState
     val preferences =
@@ -141,6 +147,12 @@ fun NowPlayingPage(
             delay(500)
         }
     }
+    val radioDurationMs =
+        state.radioNowPlaying?.durationSeconds
+            ?.takeIf { it > 0.0 }
+            ?.let { (it * 1000.0).toLong() } ?: 0L
+    val displayPosition = if (isRadio) state.radioPositionMs ?: 0L else position
+    val displayDuration = if (isRadio) radioDurationMs else duration
 
     val keyHandler =
         remember(preferences) {
@@ -259,11 +271,12 @@ fun NowPlayingPage(
             NowPlayingBody(
                 current = current,
                 state = state,
+                isRadio = isRadio,
                 seasonCaption = seasonCaption,
                 showLyrics = musicPrefs.showLyrics && state.hasLyrics,
                 playing = playing,
-                position = position,
-                duration = duration,
+                position = displayPosition,
+                duration = displayDuration,
                 onPrevious = {
                     if (player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS)) player.seekToPrevious()
                 },
@@ -338,6 +351,8 @@ fun NowPlayingPage(
                 // The line above the clock is the season's caption, not an "up next" label:
                 // the old label only appeared at Christmas and drew over the cover art.
                 kicker = seasonCaption,
+                radioPositionMs = if (isRadio) state.radioPositionMs else null,
+                radioDurationMs = if (isRadio) radioDurationMs else null,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -402,6 +417,7 @@ fun NowPlayingPage(
 private fun NowPlayingBody(
     current: AudioItem?,
     state: NowPlayingState,
+    isRadio: Boolean,
     seasonCaption: String?,
     showLyrics: Boolean,
     playing: Boolean,
@@ -450,7 +466,11 @@ private fun NowPlayingBody(
             if (seasonCaption != null) {
                 SeasonCaption(seasonCaption)
             }
-            TrackHeading(current = current)
+            TrackHeading(
+                current = current,
+                radio = state.radioNowPlaying,
+                unavailable = state.musicServiceState.radioUnavailable,
+            )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -459,8 +479,8 @@ private fun NowPlayingBody(
                     playing = playing,
                     positionMs = position.takeIf { it > 0 },
                     durationMs = duration.takeIf { it > 0 },
-                    canSkipPrevious = true,
-                    canSkipNext = true,
+                    canSkipPrevious = !isRadio,
+                    canSkipNext = !isRadio,
                     onPlayPause = onPlayPause,
                     onNext = onNext,
                     onPrevious = onPrevious,
@@ -488,6 +508,29 @@ private fun NowPlayingBody(
                 horizontalAlignment = Alignment.Start,
             ) {
                 Spacer(Modifier.height(2.dp))
+                if (isRadio) {
+                    MusicKicker(stringResource(R.string.star_radio_name))
+                    Text(
+                        text =
+                            state.radioNowPlaying?.nowPlayingLine
+                                ?: stringResource(R.string.star_radio_live),
+                        style = GlassType.meta,
+                        color = Color.White.copy(alpha = 0.7f),
+                    )
+                    if (state.musicServiceState.radioUnavailable) {
+                        Text(
+                            text = stringResource(R.string.star_radio_stream_unavailable),
+                            style = GlassType.meta,
+                            color = Color.White.copy(alpha = 0.6f),
+                        )
+                    } else if (state.radioNowPlaying == null && state.radioReachable == false) {
+                        Text(
+                            text = stringResource(R.string.star_radio_info_unavailable),
+                            style = GlassType.meta,
+                            color = Color.White.copy(alpha = 0.6f),
+                        )
+                    }
+                } else {
                 // Two different facts, said differently: a song with nothing saved, and a song
                 // whose words are there but switched off. Saying "no lyrics" for the second one
                 // tells the viewer the file has none, which is not true.
@@ -528,6 +571,7 @@ private fun NowPlayingBody(
                     }
 
                     else -> MusicKicker(stringResource(R.string.music_no_lyrics))
+                }
                 }
             }
         }

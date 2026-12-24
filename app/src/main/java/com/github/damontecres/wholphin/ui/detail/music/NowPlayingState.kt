@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import com.github.damontecres.wholphin.data.model.AudioItem
 import com.github.damontecres.wholphin.services.BackdropResult
 import com.github.damontecres.wholphin.services.MusicServiceState
+import com.github.damontecres.wholphin.services.StarNowPlaying
 
 @Stable
 internal data class NowPlayingState(
@@ -14,6 +15,9 @@ internal data class NowPlayingState(
     val currentLyricIndex: Int? = null,
     val visualizerPermissions: Boolean = false,
     val backdropResult: BackdropResult = BackdropResult.NONE,
+    val radioNowPlaying: StarNowPlaying? = null,
+    val radioPositionMs: Long? = null,
+    val radioReachable: Boolean? = null,
 ) {
     val hasLyrics: Boolean get() = lyrics != null && lyrics.lyrics.isNotEmpty()
 

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -97,6 +99,7 @@ class MusicService
                 .createAudioPlayer(disableAudioOffload = disableAudioOffload)
                 .also {
                     it.addListener(MusicPlayerListener(it, _state))
+                    it.addListener(radioListener)
                 }
         }
 
@@ -105,6 +108,15 @@ class MusicService
             private set
         private var activityTracker: TrackActivityPlaybackListener? = null
         private var websocketJob: Job? = null
+        private var radioFallbackAttempted = false
+        private var radioFailed = false
+
+        private val radioListener =
+            object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) {
+                    handleRadioError()
+                }
+            }
 
         private suspend fun preferAc3Surround() =
             userPreferencesService
@@ -129,12 +141,18 @@ class MusicService
                                 .build()
                         activityTracker =
                             TrackActivityPlaybackListener(api, player) {
-                                state.value.currentItemId?.let { itemId ->
-                                    PlaybackItemState(
-                                        itemId = itemId,
-                                        playMethod = PlayMethod.DIRECT_PLAY,
+                                // The station is not a Jellyfin item; reporting progress for its
+                                // fake id would only fail on the server.
+                                if (state.value.isRadio) {
+                                    null
+                                } else {
+                                    state.value.currentItemId?.let { itemId ->
+                                        PlaybackItemState(
+                                            itemId = itemId,
+                                            playMethod = PlayMethod.DIRECT_PLAY,
 //                                        playSessionId = mediaSession?.id,
-                                    )
+                                        )
+                                    }
                                 }
                             }.also { player.addListener(it) }
                         websocketJob = subscribe()
@@ -169,8 +187,101 @@ class MusicService
                     player.stop()
                     player.setMediaItems(emptyList())
                 }
+                radioFallbackAttempted = false
+                radioFailed = false
                 _state.update {
                     MusicServiceState.EMPTY
+                }
+            }
+        }
+
+        /**
+         * Play the Star 102.5 live station through the music player.
+         *
+         * The HLS stream is tried first; [handleRadioError] switches to the direct MP3 once if
+         * HLS fails and marks the station unavailable if the fallback fails too. The station is
+         * a radio item with no video, no queue and no Jellyfin reporting.
+         */
+        suspend fun playRadio(baseUrl: String = StarRadioConfig.DEFAULT_BASE_URL) {
+            val base = StarRadioConfig.normalizedBaseUrl(baseUrl)
+            radioFallbackAttempted = false
+            radioFailed = false
+            val mediaItem = radioMediaItem(base, StarRadioConfig.hlsUrl(base))
+            withContext(WholphinDispatchers.Main) {
+                player.setMediaItems(listOf(mediaItem))
+                player.shuffleModeEnabled = false
+            }
+            _state.update {
+                it.copy(
+                    queueSize = 1,
+                    currentIndex = 0,
+                    currentItemId = StarRadioConfig.STATION_ID,
+                    currentItemTitle = StarRadioConfig.STATION_NAME,
+                    isRadio = true,
+                    radioUnavailable = false,
+                    loadingState = LoadingState.Success,
+                )
+            }
+            updateQueueSize()
+            start()
+        }
+
+        private fun radioMediaItem(
+            baseUrl: String,
+            uri: String,
+        ): MediaItem {
+            val tag =
+                AudioItem(
+                    id = StarRadioConfig.STATION_ID,
+                    albumId = null,
+                    artistId = null,
+                    title = StarRadioConfig.STATION_NAME,
+                    albumTitle = null,
+                    artistNames = StarRadioConfig.STATION_SUBTITLE,
+                    runtime = null,
+                    imageUrl = StarRadioConfig.iconUrl(baseUrl),
+                    hasLyrics = false,
+                    isRadio = true,
+                    radioBaseUrl = baseUrl,
+                )
+            return MediaItem
+                .Builder()
+                .setUri(uri)
+                .setMediaId(StarRadioConfig.STATION_ID.toString())
+                .setTag(tag)
+                .build()
+        }
+
+        private fun handleRadioError() {
+            if (radioFailed) return
+            val state = _state.value
+            if (!state.isRadio) return
+            val current = player.currentMediaItem ?: return
+            val tag = current.localConfiguration?.tag as? AudioItem ?: return
+            val baseUrl = tag.radioBaseUrl ?: StarRadioConfig.DEFAULT_BASE_URL
+            if (!radioFallbackAttempted) {
+                radioFallbackAttempted = true
+                val fallback = radioMediaItem(baseUrl, StarRadioConfig.directUrl(baseUrl))
+                _state.update { it.copy(radioUnavailable = false) }
+                defaultScope.launch {
+                    onMain {
+                        player.setMediaItem(fallback)
+                        player.prepare()
+                        player.play()
+                    }
+                }
+            } else {
+                radioFailed = true
+                defaultScope.launch {
+                    onMain {
+                        player.pause()
+                    }
+                }
+                _state.update {
+                    it.copy(
+                        radioUnavailable = true,
+                        loadingState = LoadingState.Success,
+                    )
                 }
             }
         }
@@ -203,6 +314,9 @@ class MusicService
             shuffled: Boolean,
         ) = withContext(WholphinDispatchers.IO) {
             Timber.d("setQueue: %s items, startIndex=%s, shuffled=%s", items.size, startIndex, shuffled)
+            radioFallbackAttempted = false
+            radioFailed = false
+            _state.update { it.copy(isRadio = false, radioUnavailable = false) }
             withContext(WholphinDispatchers.Main) {
                 player.setMediaItems(emptyList())
                 player.shuffleModeEnabled = shuffled
@@ -224,6 +338,9 @@ class MusicService
                 items
                     .filter { it.type == BaseItemKind.AUDIO }
                     .map { convert(it, preferAc3Surround) }
+            radioFallbackAttempted = false
+            radioFailed = false
+            _state.update { it.copy(isRadio = false, radioUnavailable = false) }
             withContext(WholphinDispatchers.Main) {
                 player.setMediaItems(mediaItems)
                 player.shuffleModeEnabled = shuffled
@@ -498,6 +615,10 @@ data class MusicServiceState(
     val currentItemTitle: String?,
     val loadingState: LoadingState = LoadingState.Pending,
     val queuedIds: Set<UUID>,
+    /** True while the current item is the Star 102.5 live station. */
+    val isRadio: Boolean = false,
+    /** True when both the HLS and direct station streams could not be opened. */
+    val radioUnavailable: Boolean = false,
 ) {
     companion object {
         val EMPTY =

@@ -56,6 +56,8 @@ fun <T> ItemRow(
      * scrolls into view.
      */
     subtitle: (@Composable () -> Unit)? = null,
+    /** A card drawn before the row's own items, e.g. the Star 102.5 station entry. */
+    leadingContent: (@Composable (Modifier) -> Unit)? = null,
     viewMoreCardContent: @Composable (Modifier) -> Unit = {},
 ) {
     val state = rememberLazyListState()
@@ -106,6 +108,11 @@ fun <T> ItemRow(
                     .focusRestorer(firstFocus)
                     .focusRequester(focusRequester),
         ) {
+            if (leadingContent != null) {
+                item(key = "leading") {
+                    leadingContent.invoke(Modifier)
+                }
+            }
             itemsIndexed(items) { index, item ->
                 val cardModifier =
                     remember(index, position) {

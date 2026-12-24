@@ -43,6 +43,7 @@ import com.github.damontecres.wholphin.ui.detail.music.AlbumDetailsPage
 import com.github.damontecres.wholphin.ui.detail.music.ArtistDetailsPage
 import com.github.damontecres.wholphin.ui.detail.music.NowPlayingPage
 import com.github.damontecres.wholphin.ui.detail.music.SongDetailsPage
+import com.github.damontecres.wholphin.ui.detail.music.StarRadioPage
 import com.github.damontecres.wholphin.ui.detail.series.SeriesDetails
 import com.github.damontecres.wholphin.ui.detail.series.SeriesOverview
 import com.github.damontecres.wholphin.ui.discover.DiscoverPage
@@ -396,6 +397,10 @@ fun DestinationContent(
 
         Destination.NowPlaying -> {
             NowPlayingPage(modifier)
+        }
+
+        Destination.StarRadio -> {
+            StarRadioPage(modifier)
         }
 
         Destination.UpdateApp -> {

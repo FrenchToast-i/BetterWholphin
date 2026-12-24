@@ -320,6 +320,14 @@ class PlayerFactory
                             .build(),
                         true,
                     )
+                    // The music player never shows video. The live radio HLS has a still-image
+                    // video track, so disable video tracks here instead of decoding a frame no
+                    // surface can display.
+                    it.trackSelectionParameters =
+                        it.trackSelectionParameters
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+                            .build()
                 }
         }
 

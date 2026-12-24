@@ -276,6 +276,10 @@ sealed class Destination(
     @Serializable
     data object NowPlaying : Destination(true)
 
+    /** The Star 102.5 live radio station page. */
+    @Serializable
+    data object StarRadio : Destination(false)
+
     @Serializable
     data object UpdateApp : Destination(true)
 

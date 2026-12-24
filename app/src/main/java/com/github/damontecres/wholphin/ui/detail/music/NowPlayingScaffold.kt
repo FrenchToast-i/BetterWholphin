@@ -45,6 +45,7 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.AudioItem
+import com.github.damontecres.wholphin.services.StarNowPlaying
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
@@ -94,8 +95,38 @@ internal fun MusicKicker(
 internal fun TrackHeading(
     current: AudioItem?,
     modifier: Modifier = Modifier,
+    radio: StarNowPlaying? = null,
+    unavailable: Boolean = false,
 ) {
     val expressive = LocalMaterialExpressive.current
+    if (current?.isRadio == true) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = modifier,
+        ) {
+            Text(
+                text =
+                    radio?.nowPlayingLine
+                        ?: if (unavailable) {
+                            stringResource(R.string.star_radio_stream_unavailable)
+                        } else {
+                            stringResource(R.string.star_radio_live)
+                        },
+                style = if (expressive) MaterialTheme.typography.titleMedium else GlassType.tab,
+                color = Color.White.copy(alpha = 0.80f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = current.title.orEmpty(),
+                style = if (expressive) MaterialTheme.typography.headlineMedium else GlassType.hero.copy(color = Color.White),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        return
+    }
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier,
