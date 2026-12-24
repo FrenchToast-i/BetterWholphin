@@ -71,8 +71,12 @@ fun MovieDetailsHeader(
                 Modifier.padding(start = HeaderUtils.startPadding),
                 // The glass pane is 60% of the page: as a Row of separate texts the last
                 // piece is measured past the pane's edge and clipped, which left "Ends at …"
-                // as a lone dot at the end of the line.
+                // as a lone dot at the end of the line. The line carries year, runtime, rating
+                // and the finish time, so one line still ended in a dangling "• …"; wrap it
+                // onto a second line instead of losing the finish time (as the episode header
+                // does).
                 oneLine = glass,
+                maxLines = 2,
             )
 
             dto.genres?.letNotEmpty {

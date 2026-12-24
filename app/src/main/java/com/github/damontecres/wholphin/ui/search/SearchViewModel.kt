@@ -49,9 +49,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.artistsApi
 import org.jellyfin.sdk.api.client.extensions.itemsApi
@@ -123,8 +125,19 @@ class SearchViewModel
 
         private fun init() {
             viewModelScope.launchDefault {
+                // On a cold start that re-opens Search (session continuity) this ViewModel is
+                // built before the drawer has fetched the user's libraries. Reading the value
+                // once left the type list with only Person and live TV, so a restored Search
+                // silently stopped finding movies and shows. Wait for the library list, with a
+                // short cap so a profile that genuinely has no libraries still settles.
+                val libraries =
+                    withTimeoutOrNull(5_000) {
+                        navDrawerService.state
+                            .map { it.allLibraries }
+                            .first { it.isNotEmpty() }
+                    } ?: navDrawerService.state.value.allLibraries
                 userLibraryTypes =
-                    navDrawerService.state.value.allLibraries
+                    libraries
                         .flatMap { it.collectionType.baseItemKinds }
                         .toSet()
 

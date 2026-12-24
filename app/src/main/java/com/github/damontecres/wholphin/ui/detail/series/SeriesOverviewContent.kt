@@ -34,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -137,10 +138,15 @@ fun SeriesOverviewContent(
         (episodes as? EpisodeList.Success)?.episodes?.getOrNull(position.episodeRowIndex)
     var pageHasFocus by remember { mutableStateOf(false) }
     var cardRowHasFocus by remember { mutableStateOf(false) }
-    // The cast and guest rows below arrive just after the episode row first gets focus, which
-    // makes the page scrollable. Ask again so the focused episode is not left cut off at the edge.
-    LaunchedEffect(peopleInEpisode.isNotEmpty()) {
-        if (cardRowHasFocus && peopleInEpisode.isNotEmpty()) {
+    // Anchor the focused episode pane at the top of the viewport, for the episode row and for
+    // the pane's own controls. Without this the focus system's bring-into-view aligned the
+    // episode cards (and later the Play button) to the viewport edge, slicing the focused card
+    // in half or scrolling the episode title and synopsis out of view. The cast and guest rows
+    // arrive after the row first gets focus, so this runs again when they land.
+    LaunchedEffect(cardRowHasFocus, peopleInEpisode.isNotEmpty()) {
+        if (cardRowHasFocus) {
+            // Let the focus bring-into-view pass finish first, then put the anchor back.
+            withFrameNanos { }
             if (headerPaneTop > 0) {
                 scrollState.animateScrollTo(headerPaneTop)
             } else {
@@ -236,11 +242,18 @@ fun SeriesOverviewContent(
                             .then(if (LocalLiquidGlass.current) Modifier else Modifier.fillMaxWidth()),
                 )
                 val glassPane = LocalLiquidGlass.current
-                val episodeOverviewOnFocus: (FocusState) -> Unit = {
-                    if (it.isFocused) {
-                        scope.launch {
+                val anchorPane: () -> Unit = {
+                    scope.launch {
+                        if (headerPaneTop > 0) {
+                            scrollState.animateScrollTo(headerPaneTop)
+                        } else {
                             bringIntoViewRequester.bringIntoView()
                         }
+                    }
+                }
+                val episodeOverviewOnFocus: (FocusState) -> Unit = {
+                    if (it.isFocused) {
+                        anchorPane()
                     }
                 }
                 // The actions belong above the episode row. Below it they sat past the bottom
@@ -271,9 +284,7 @@ fun SeriesOverviewContent(
                                     .fillMaxWidth()
                                     .focusGroup()
                                     .onFocusEnter {
-                                        scope.launch {
-                                            bringIntoViewRequester.bringIntoView()
-                                        }
+                                        anchorPane()
                                     },
                         )
                     }
@@ -369,15 +380,6 @@ fun SeriesOverviewContent(
                                     .focusRestorer(episodeRowFocusRequester)
 //                                    .focusRequester(episodeRowFocusRequester)
                                     .onFocusChanged {
-                                        if (it.hasFocus && !cardRowHasFocus) {
-                                            scope.launch {
-                                                if (headerPaneTop > 0) {
-                                                    scrollState.animateScrollTo(headerPaneTop)
-                                                } else {
-                                                    episodeRowBringIntoView.bringIntoView()
-                                                }
-                                            }
-                                        }
                                         cardRowHasFocus = it.hasFocus
                                     },
                         ) {
