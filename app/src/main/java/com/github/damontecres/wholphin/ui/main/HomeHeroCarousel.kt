@@ -77,7 +77,7 @@ import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.api.ImageType
 import java.time.LocalDateTime
 
-internal const val HOME_CAROUSEL_ADVANCE_MS = 9_000L
+internal const val HOME_CAROUSEL_ADVANCE_MS = 7_000L
 
 /**
  * The Home page's opening frame: a full-screen, Netflix-style hero carousel.
@@ -293,21 +293,16 @@ internal fun HeroBackdrop(
     reduced: Boolean,
 ) {
     val imageService = LocalImageUrlService.current
+    // Hero slides are chosen for their real Jellyfin landscape backdrop, so the art is always
+    // that backdrop (an episode's series backdrop is resolved by the image service).
     val imageUrl =
-        remember(item.id, item.imageUrlOverride) {
-            item.imageUrlOverride
-                ?: imageService.getItemImageUrl(
-                    item = item,
-                    imageType = ImageType.BACKDROP,
-                    fillWidth = 1920,
-                    useSeriesForPrimary = true,
-                )
-                ?: imageService.getItemImageUrl(
-                    item = item,
-                    imageType = ImageType.THUMB,
-                    fillWidth = 1280,
-                    useSeriesForPrimary = true,
-                )
+        remember(item.id) {
+            imageService.getItemImageUrl(
+                item = item,
+                imageType = ImageType.BACKDROP,
+                fillWidth = 1920,
+                useSeriesForPrimary = true,
+            )
         }
     val scale = remember(item.id) { Animatable(if (reduced) 1f else 1.03f) }
     LaunchedEffect(item.id, reduced) {

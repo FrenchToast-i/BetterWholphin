@@ -5,6 +5,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -131,6 +133,8 @@ internal fun GlassHomeHeroStage(
     onPlay: (BaseItem) -> Unit,
     onDetails: (BaseItem) -> Unit,
     onUpdateBackdrop: (BaseItem) -> Unit,
+    /** Viewport height the expanded hero fills; the collapsed hero is the compact row height. */
+    fullHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
     if (slides.isEmpty()) return
@@ -166,6 +170,10 @@ internal fun GlassHomeHeroStage(
 
     var heroFocused by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableIntStateOf(0) }
+    // Up to the top bar leaves the hero full-screen rather than collapsing it; only moving into
+    // the shelves (or touching a shelf) should collapse it.
+    var keepExpandedOnFocusLoss by remember { mutableStateOf(false) }
+    val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val topBarFocus = LocalGlassTopBarFocus.current
@@ -189,10 +197,15 @@ internal fun GlassHomeHeroStage(
             val generation = ++slideGeneration
             scope.launch {
                 try {
-                    pagerState.animateScrollToPage(
-                        page = pagerState.currentPage + delta,
-                        animationSpec = slideSpec,
-                    )
+                    val target = pagerState.currentPage + delta
+                    if (reduced) {
+                        pagerState.scrollToPage(target)
+                    } else {
+                        pagerState.animateScrollToPage(
+                            page = target,
+                            animationSpec = slideSpec,
+                        )
+                    }
                 } finally {
                     settleCanceledSlide(generation)
                 }
@@ -238,9 +251,13 @@ internal fun GlassHomeHeroStage(
     LaunchedEffect(activeKey, heroFocused) {
         if (heroFocused) onUpdateBackdrop(active.item)
     }
-    LaunchedEffect(slideCount, activeKey, heroFocused, interactionTick, reduced) {
-        if (slideCount <= 1 || !heroFocused || reduced) return@LaunchedEffect
+    // Auto-advance runs while the full hero is showing and the viewer is idle. Any key press,
+    // focus change or touch drag bumps interactionTick (or isDragged), which restarts this timer,
+    // so the next slide only moves after a full idle pause. Reduced motion never auto-advances.
+    LaunchedEffect(slideCount, activeKey, expanded, interactionTick, reduced, isDragged) {
+        if (slideCount <= 1 || !expanded || reduced || isDragged) return@LaunchedEffect
         delay(HOME_CAROUSEL_ADVANCE_MS)
+        if (pagerState.isScrollInProgress) return@LaunchedEffect
         val generation = ++slideGeneration
         try {
             pagerState.animateScrollToPage(pagerState.currentPage + 1, animationSpec = slideSpec)
@@ -250,6 +267,7 @@ internal fun GlassHomeHeroStage(
     }
 
     val density = LocalDensity.current
+    val fullHeightPx = with(density) { fullHeight.toPx() }
     val compactTopPx = with(density) { GlassTokens.contentTop.toPx() }
     val compactHeightPx = with(density) { GlassHeroCompactHeight.toPx() }
     val compactGapPx = with(density) { GlassHeroCompactGap.toPx() }
@@ -280,16 +298,45 @@ internal fun GlassHomeHeroStage(
             modifier
                 .layout { measurable, constraints ->
                     val e = expansion.value.coerceIn(0f, 1f)
-                    val fullHeight = constraints.maxHeight.toFloat()
-                    val height = lerpF(compactTotalPx, fullHeight, e).roundToInt()
+                    // The item grows from the compact row to the full hero as it expands, so the
+                    // LazyColumn can scroll it off the top like any other row.
+                    val height = lerpF(compactTotalPx, fullHeightPx, e).roundToInt()
                     val placeable =
                         measurable.measure(Constraints.fixed(constraints.maxWidth, height))
                     layout(constraints.maxWidth, height) { placeable.place(0, 0) }
                 }
+                .onPreviewKeyEvent { event ->
+                    heroKeyEvent(
+                        event = event,
+                        onSlide = slideBy,
+                        onDown = {
+                            interactionTick++
+                            keepExpandedOnFocusLoss = true
+                            onRequestFocusDown()
+                        },
+                        onUp = {
+                            interactionTick++
+                            keepExpandedOnFocusLoss = true
+                            // Up from the hero lands on the top bar's own entry stop.
+                            val moved =
+                                topBarFocus?.let {
+                                    runCatching { it.requestFocus() }.isSuccess
+                                } ?: false
+                            if (!moved) {
+                                focusManager.moveFocus(FocusDirection.Up)
+                            }
+                        },
+                    )
+                }
                 .onFocusChanged { state ->
                     if (state.hasFocus != heroFocused) {
                         heroFocused = state.hasFocus
-                        onHeroFocusChange(state.hasFocus)
+                        if (state.hasFocus) {
+                            keepExpandedOnFocusLoss = false
+                            onHeroFocusChange(true)
+                        } else if (!keepExpandedOnFocusLoss) {
+                            onHeroFocusChange(false)
+                        }
                     }
                     if (state.hasFocus) {
                         interactionTick++
@@ -305,7 +352,7 @@ internal fun GlassHomeHeroStage(
                         val top = lerpF(compactTopPx, 0f, e).roundToInt()
                         val inset = lerpF(screenInsetPx, 0f, e).roundToInt()
                         val innerHeight =
-                            lerpF(compactHeightPx, constraints.maxHeight.toFloat(), e).roundToInt()
+                            lerpF(compactHeightPx, fullHeightPx, e).roundToInt()
                         val width = (constraints.maxWidth - inset * 2).coerceAtLeast(0)
                         val placeable =
                             measurable.measure(
@@ -420,30 +467,13 @@ internal fun GlassHomeHeroStage(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
-                    Modifier
-                        .heroAnchor(
-                            expansion = expansion,
-                            startCompactPx = compactStartPx,
-                            startExpandedPx = screenInsetPx,
-                            bottomCompactPx = compactActionBottomPx,
-                            bottomExpandedPx = expandedActionBottomPx,
-                        ).onPreviewKeyEvent { event ->
-                            heroKeyEvent(
-                                event = event,
-                                onSlide = slideBy,
-                                onDown = onRequestFocusDown,
-                                onUp = {
-                                    // Up from the hero lands on the top bar's own entry stop.
-                                    val moved =
-                                        topBarFocus?.let {
-                                            runCatching { it.requestFocus() }.isSuccess
-                                        } ?: false
-                                    if (!moved) {
-                                        focusManager.moveFocus(FocusDirection.Up)
-                                    }
-                                },
-                            )
-                        },
+                    Modifier.heroAnchor(
+                        expansion = expansion,
+                        startCompactPx = compactStartPx,
+                        startExpandedPx = screenInsetPx,
+                        bottomCompactPx = compactActionBottomPx,
+                        bottomExpandedPx = expandedActionBottomPx,
+                    ),
             ) {
                 GlassActionButton(
                     text = playLabel,

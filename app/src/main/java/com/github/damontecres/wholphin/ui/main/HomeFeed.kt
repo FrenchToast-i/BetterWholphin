@@ -250,28 +250,123 @@ internal data class HomeCarouselSlide(
 
 internal const val MAX_CAROUSEL_SLIDES = 6
 
+/** The library kinds that can carry a hero slide. Live channels and guide entries are not library titles. */
+private val HERO_VIDEO_KINDS =
+    setOf(BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE)
+
+/**
+ * Whether Jellyfin has a real landscape backdrop for this item.
+ *
+ * An episode's own image is not a backdrop: the server serves its series' backdrop through
+ * [ImageType.BACKDROP], so only the parent backdrop tags count. A generated image URL override is
+ * not a Jellyfin backdrop and does not qualify either.
+ */
+internal fun BaseItem.hasJellyfinHeroBackdrop(): Boolean =
+    when (type) {
+        BaseItemKind.EPISODE,
+        BaseItemKind.SEASON,
+        -> data.seriesId != null && !data.parentBackdropImageTags.isNullOrEmpty()
+
+        else -> !data.backdropImageTags.isNullOrEmpty()
+    }
+
+/** A hero slide is a real library video with a real Jellyfin landscape backdrop. */
+internal fun BaseItem.isHeroSlideEligible(): Boolean =
+    type in HERO_VIDEO_KINDS && hasJellyfinHeroBackdrop()
+
+private fun BaseItem.hasResumeProgress(): Boolean =
+    (data.userData?.playedPercentage ?: 0.0) > 0.0 ||
+        (data.userData?.playbackPositionTicks ?: 0L) > 0L
+
+private fun BaseItem.heroKind(default: HomeLeadKind): HomeLeadKind =
+    if (default == HomeLeadKind.LIVE) {
+        HomeLeadKind.START
+    } else if (hasResumeProgress() && default != HomeLeadKind.CONTINUE) {
+        HomeLeadKind.CONTINUE
+    } else {
+        default
+    }
+
 /**
  * Choose the titles the full-screen carousel rotates through.
  *
- * The order is the page's own editorial priority: shows with an episode waiting, then the feed's
- * lead (live, resume, new, or the first library title), then Keep Going, live programmes and new
- * arrivals. One slide per series, as everywhere else on this page.
+ * The hero is built from the household's own Jellyfin library only: in-progress films and series,
+ * series with an episode waiting, favourites, recently added titles and the rest of the loaded
+ * library rows. Live programmes and discovery/TMDB titles never enter the carousel. Every slide
+ * must have a real landscape backdrop from Jellyfin, and a series or item appears at most once.
+ *
+ * The buckets are interleaved round-robin so the deck is a varied mix (a resume, a favourite, a
+ * new arrival, a library title) instead of several of the same shelf stacked together.
  */
 internal fun buildCarouselSlides(
     feed: HomeFeed,
     waitingShows: List<WaitingForYouPlanner.WaitingShow>,
-): List<HomeCarouselSlide> =
-    buildList {
-        waitingShows.forEach { show ->
-            add(HomeCarouselSlide(show.item, HomeLeadKind.START, waitingForYou = true))
+): List<HomeCarouselSlide> {
+    fun slide(
+        item: BaseItem,
+        default: HomeLeadKind,
+        waitingForYou: Boolean = false,
+    ): HomeCarouselSlide? =
+        item
+            .takeIf { it.isHeroSlideEligible() }
+            ?.let { HomeCarouselSlide(it, it.heroKind(default), waitingForYou) }
+
+    val waitingBucket =
+        waitingShows.mapNotNull { show ->
+            slide(show.item, HomeLeadKind.START, waitingForYou = true)
         }
-        feed.lead?.let { add(HomeCarouselSlide(it.item, feed.leadKind)) }
-        feed.keepGoing.forEach { add(HomeCarouselSlide(it.item, HomeLeadKind.CONTINUE)) }
-        feed.live.forEach { add(HomeCarouselSlide(it.item, HomeLeadKind.LIVE)) }
-        feed.newItems.forEach { add(HomeCarouselSlide(it.item, HomeLeadKind.NEW)) }
+    val playbackBucket =
+        buildList {
+            feed.lead?.let { lead ->
+                if (feed.leadKind != HomeLeadKind.LIVE) {
+                    slide(lead.item, feed.leadKind)?.let(::add)
+                }
+            }
+            feed.keepGoing.forEach { keep ->
+                slide(keep.item, HomeLeadKind.CONTINUE)?.let(::add)
+            }
+        }
+    val favouriteBucket =
+        buildList {
+            feed.library.forEach { entry ->
+                val favouriteRow = entry.row.rowType is HomeRowConfig.Favorite
+                entry.row.items.forEach { item ->
+                    if (item != null && (favouriteRow || item.favorite)) {
+                        slide(item, HomeLeadKind.START)?.let(::add)
+                    }
+                }
+            }
+        }
+    val newBucket =
+        feed.newItems.mapNotNull { item -> slide(item.item, HomeLeadKind.NEW) }
+    val libraryBucket =
+        buildList {
+            feed.library.forEach { entry ->
+                entry.row.items.forEach { item ->
+                    if (item != null) slide(item, HomeLeadKind.START)?.let(::add)
+                }
+            }
+        }
+
+    val buckets =
+        listOf(waitingBucket, playbackBucket, favouriteBucket, newBucket, libraryBucket)
+    val maxDepth = buckets.maxOfOrNull { it.size } ?: 0
+    val slides = ArrayList<HomeCarouselSlide>()
+    val seenItems = HashSet<UUID>()
+    val seenSeries = HashSet<UUID>()
+    for (depth in 0 until maxDepth) {
+        for (bucket in buckets) {
+            val candidate = bucket.getOrNull(depth) ?: continue
+            val item = candidate.item
+            if (!seenItems.add(item.id)) continue
+            val seriesKey = item.data.seriesId ?: item.id
+            if (!seenSeries.add(seriesKey)) continue
+            slides.add(candidate)
+            if (slides.size >= MAX_CAROUSEL_SLIDES) return slides
+        }
     }
-        .distinctBy { it.item.data.seriesId ?: it.item.id }
-        .take(MAX_CAROUSEL_SLIDES)
+    return slides
+}
 
 private const val MAX_LIVE = 6
 private const val MAX_KEEP_GOING = 10
