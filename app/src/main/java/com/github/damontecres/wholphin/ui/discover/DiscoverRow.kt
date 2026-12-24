@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -19,6 +20,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -29,6 +31,8 @@ import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
 import com.github.damontecres.wholphin.ui.cards.ViewMoreCard
+import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.ifElse
@@ -55,19 +59,17 @@ fun DiscoverRow(
         DataLoadingState.Loading,
         DataLoadingState.Pending,
         -> {
+            val glass = LocalLiquidGlass.current
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = modifier,
             ) {
-                Text(
-                    text = row.title.getString(),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                ItemRowTitle(row.title.getString())
                 Text(
                     text = stringResource(R.string.loading),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    style = if (glass) GlassType.meta else MaterialTheme.typography.titleMedium,
+                    color = if (glass) Color.White.copy(alpha = 0.62f) else MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
         }
@@ -99,6 +101,10 @@ fun DiscoverItemRow(
     horizontalPadding: Dp = 16.dp,
     onClickViewMore: () -> Unit = {},
 ) {
+    val glass = LocalLiquidGlass.current
+    // Glass pages sit inside the shell's screen inset, so the row's edge padding is zero to keep
+    // the first card on the same left edge as the page heading (same rule as ItemRow).
+    val edgePadding = if (glass) 0.dp else horizontalPadding
     val state = rememberLazyListState()
     val firstFocus = remember { FocusRequester() }
     val focusRequester = remember { FocusRequester() }
@@ -125,7 +131,7 @@ fun DiscoverItemRow(
         LazyRow(
             state = state,
             horizontalArrangement = Arrangement.spacedBy(horizontalPadding),
-            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = edgePadding, vertical = 8.dp),
             modifier =
                 Modifier
                     .fillMaxWidth()

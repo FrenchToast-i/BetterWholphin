@@ -77,9 +77,18 @@ class PbsShowViewModel
                     Timber.w("Could not load the PBS show %s: %s", slug, ex.javaClass.simpleName)
                     // Let the next visit try again instead of remembering the failed slug.
                     loadedSlug = null
-                    _state.value = PbsShowState(loading = false, showSlug = slug, showTitle = title)
+                    _state.value =
+                        PbsShowState(loading = false, showSlug = slug, showTitle = title, error = true)
                 }
             }
+        }
+
+        /** Reload a show page after a failed load. */
+        fun retry() {
+            val current = _state.value
+            val slug = current.showSlug ?: return
+            loadedSlug = null
+            load(slug, current.showTitle.orEmpty())
         }
 
         fun play(item: BaseItem) {
@@ -106,4 +115,5 @@ data class PbsShowState(
     val heroImage: String? = null,
     val showSlug: String? = null,
     val showTitle: String? = null,
+    val error: Boolean = false,
 )

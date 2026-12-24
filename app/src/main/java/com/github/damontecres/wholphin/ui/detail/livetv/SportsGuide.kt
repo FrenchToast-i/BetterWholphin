@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -118,13 +121,11 @@ fun LiveTvSportsTab(
         -> LoadingPage(modifier)
 
         is LoadingState.Error -> {
-            Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.live_tv_channels_error),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = copyColor(0.75f),
-                )
-            }
+            SportsMessage(
+                text = stringResource(R.string.live_tv_channels_error),
+                focusRequester = focusRequester,
+                modifier = modifier,
+            )
         }
 
         LoadingState.Success -> {
@@ -141,23 +142,19 @@ fun LiveTvSportsTab(
             val visibleChannels = remember(state.channels, channelFilter) { state.channels.filter(channelFilter) }
             if (sports.isEmpty() && liveOnly && allSports.isNotEmpty()) {
                 // "Live now" with nothing on is an honest answer, not a missing guide.
-                Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(R.string.live_tv_filter_live_empty),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = copyColor(0.75f),
-                    )
-                }
+                SportsMessage(
+                    text = stringResource(R.string.live_tv_filter_live_empty),
+                    focusRequester = focusRequester,
+                    modifier = modifier,
+                )
             } else if (sports.isEmpty() && allSports.isNotEmpty() && visibleChannels.size < state.channels.size) {
                 // There is sport, but none of it is on a channel the filters allow. Saying so is
                 // the difference between a filter that worked and a page that lost its data.
-                Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(R.string.live_tv_filter_empty_sports),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = copyColor(0.75f),
-                    )
-                }
+                SportsMessage(
+                    text = stringResource(R.string.live_tv_filter_empty_sports),
+                    focusRequester = focusRequester,
+                    modifier = modifier,
+                )
             } else if (sports.isEmpty()) {
                 SportsWithoutListings(
                     channels = visibleChannels,
@@ -246,6 +243,7 @@ fun LiveTvSportsTab(
                         item(key = "later") {
                             SportsLater(
                                 firstStart = sports.firstOrNull { it.start.isAfter(now) }?.start,
+                                focusRequester = focusRequester,
                             )
                         }
                     }
@@ -289,7 +287,7 @@ private fun SportsFeature(
         onClick = onClick,
         modifier =
             Modifier
-                .padding(horizontal = pageStartPadding())
+                .padding(horizontal = sportsInset())
                 .fillMaxWidth()
                 .height(FEATURE_HEIGHT)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -501,10 +499,17 @@ private fun SportsFeature(
  * and a game that starts at 8:15 is an answer.
  */
 @Composable
-private fun SportsLater(firstStart: LocalDateTime?) {
+private fun SportsLater(
+    firstStart: LocalDateTime?,
+    focusRequester: FocusRequester? = null,
+) {
+    LaunchedEffect(firstStart) { focusRequester?.tryRequestFocus() }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(start = pageStartPadding(), end = pageStartPadding()),
+        modifier =
+            Modifier
+                .padding(start = sportsInset(), end = sportsInset())
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester).focusable() else Modifier),
     ) {
         Text(
             text = stringResource(R.string.live_tv_sports_no_games_now),
@@ -544,8 +549,8 @@ private fun SportsWithoutListings(
         Column(
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.padding(
-                start = pageStartPadding(),
-                end = pageStartPadding(),
+                start = sportsInset(),
+                end = sportsInset(),
                 top = 4.dp,
             ),
         ) {
@@ -601,14 +606,14 @@ private fun SportsRow(
             text = title,
             style = if (LocalLiquidGlass.current) GlassType.rowTitle else MaterialTheme.typography.titleLarge,
             color = copyColor(1f),
-            modifier = Modifier.padding(start = pageStartPadding()),
+            modifier = Modifier.padding(start = sportsInset()),
         )
         LazyRow(
             state = listState,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding =
                 PaddingValues(
-                    start = pageStartPadding(),
+                    start = sportsInset(),
                     end = 24.dp,
                     bottom = 6.dp,
                     top = 2.dp,
@@ -868,6 +873,43 @@ private fun formatTime(time: LocalDateTime): String =
         time.atZone(java.time.ZoneId.systemDefault()).toInstant().epochSecond * 1000,
         android.text.format.DateUtils.FORMAT_SHOW_TIME,
     )
+
+
+/**
+ * The Sports destination is drawn inside the padded page shell, so its shelves add only the
+ * page's own inset instead of the full-bleed page inset a second time.
+ */
+internal val LocalSportsInset = staticCompositionLocalOf<Dp?> { null }
+
+@Composable
+private fun sportsInset(): Dp = LocalSportsInset.current ?: pageStartPadding()
+
+/**
+ * A centred message that holds focus when the page has nothing else to offer. An empty filter
+ * result with focus nowhere made the remote feel dead: the page was open but the D-pad did
+ * nothing until Back.
+ */
+@Composable
+private fun SportsMessage(
+    text: String,
+    focusRequester: FocusRequester?,
+    modifier: Modifier = Modifier,
+) {
+    LaunchedEffect(text) { focusRequester?.tryRequestFocus() }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            modifier
+                .fillMaxSize()
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester).focusable() else Modifier),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = copyColor(0.75f),
+        )
+    }
+}
 
 private val CARD_WIDTH = 300.dp
 private val FEATURE_HEIGHT = 176.dp

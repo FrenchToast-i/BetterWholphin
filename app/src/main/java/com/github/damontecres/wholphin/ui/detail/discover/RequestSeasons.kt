@@ -216,18 +216,22 @@ fun RequestSeasons(
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                val isSelected = selectedSeasons.containsAll(allSeasonNumbers)
-                ClickSwitch(
-                    label = stringResource(R.string.select_all),
-                    checked = isSelected,
-                    onClick = {
-                        if (isSelected) {
-                            selectedSeasons.removeAll(allSeasonNumbers)
-                        } else {
-                            selectedSeasons.addAll(allSeasonNumbers)
-                        }
-                    },
-                )
+                // With nothing left to pick (every season already owned or requested) a
+                // "Select all" switch is either checked for an empty set or a dead control.
+                if (allSeasonNumbers.isNotEmpty()) {
+                    val isSelected = selectedSeasons.containsAll(allSeasonNumbers)
+                    ClickSwitch(
+                        label = stringResource(R.string.select_all),
+                        checked = isSelected,
+                        onClick = {
+                            if (isSelected) {
+                                selectedSeasons.removeAll(allSeasonNumbers)
+                            } else {
+                                selectedSeasons.addAll(allSeasonNumbers)
+                            }
+                        },
+                    )
+                }
             }
             itemsIndexed(seasons) { index, season ->
                 val seasonNumber = season.season.seasonNumber

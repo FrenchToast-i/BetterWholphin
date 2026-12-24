@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -189,26 +190,30 @@ fun LiveTvSportsPage(
                 },
             modifier = Modifier.fillMaxWidth(),
         )
-        LiveTvSportsTab(
-            onClickProgram = { program ->
-                if (program.isLiveAt(now)) {
-                    channelsById[program.channelId]?.let(viewModel::tuneChannel)
-                } else {
-                    openProgram(program)
-                }
-            },
-            onClickChannel = viewModel::tuneChannel,
-            onLongClickProgram = ::openProgram,
-            channelFilter = { it.id in filteredIds },
-            liveOnly = filters.liveOnly,
-            focusRequester = focusRequester,
-            viewModel = viewModel,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 16.dp),
-        )
+        // The page shell already applies the screen inset. The header and the shelves share
+        // this 16dp inner inset so the first shelf lines up with the title, instead of adding
+        // the full-bleed page inset a second time.
+        CompositionLocalProvider(LocalSportsInset provides 16.dp) {
+            LiveTvSportsTab(
+                onClickProgram = { program ->
+                    if (program.isLiveAt(now)) {
+                        channelsById[program.channelId]?.let(viewModel::tuneChannel)
+                    } else {
+                        openProgram(program)
+                    }
+                },
+                onClickChannel = viewModel::tuneChannel,
+                onLongClickProgram = ::openProgram,
+                channelFilter = { it.id in filteredIds },
+                liveOnly = filters.liveOnly,
+                focusRequester = focusRequester,
+                viewModel = viewModel,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+            )
+        }
     }
 
     if (showWallChooser) {

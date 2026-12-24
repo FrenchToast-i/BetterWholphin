@@ -641,6 +641,46 @@ class IntentServiceTest {
         }
 
     @Test
+    fun `Test parseIntent with view link to a missing item falls back to home`() =
+        runTest {
+            setupAutoSignInUnprotected()
+            val missingId = UUID.randomUUID()
+            coEvery { userLibraryApi.getItem(missingId) } throws RuntimeException("not found")
+
+            val intent = Intent().apply { data = Uri.parse("wholphin://movie/$missingId") }
+            val result = intentService.parseIntent(intent)
+            assertIs<IntentResult.Target>(result)
+            assertTrue(result.destinations.isEmpty())
+            assertTrue(result.addHomeToBackStack)
+        }
+
+    @Test
+    fun `Test parseIntent with unknown link host falls back to home`() =
+        runTest {
+            setupAutoSignInUnprotected()
+
+            val intent =
+                Intent().apply {
+                    action = Intent.ACTION_VIEW
+                    data = Uri.parse("wholphin://unknown/thing")
+                }
+            val result = intentService.parseIntent(intent)
+            assertIs<IntentResult.Target>(result)
+            assertTrue(result.destinations.isEmpty())
+            assertTrue(result.addHomeToBackStack)
+        }
+
+    @Test
+    fun `Test parseIntent with malformed play link reports an error`() =
+        runTest {
+            setupAutoSignInUnprotected()
+
+            val intent = Intent().apply { data = Uri.parse("wholphin://play/not-a-uuid") }
+            val result = intentService.parseIntent(intent)
+            assertIs<IntentResult.Error>(result)
+        }
+
+    @Test
     fun `Test parseIntent resume deep link resumes the newest episode at its saved position`() =
         runTest {
             setupAutoSignInUnprotected()

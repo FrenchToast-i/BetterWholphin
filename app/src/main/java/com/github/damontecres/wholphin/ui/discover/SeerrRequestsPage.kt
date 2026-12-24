@@ -1,8 +1,14 @@
 package com.github.damontecres.wholphin.ui.discover
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,8 +42,12 @@ import com.github.damontecres.wholphin.ui.detail.CardGrid
 import com.github.damontecres.wholphin.ui.detail.CardGridItem
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -237,26 +247,54 @@ fun SeerrRequestsPage(
 //                    modifier = Modifier.fillMaxWidth(),
 //                )
                 if (state.data.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.no_results),
-                        style =
-                            if (expressive) {
-                                MaterialTheme.typography.headlineSmall
-                            } else {
-                                MaterialTheme.typography.titleLarge
-                            },
-                        color =
-                            if (expressive) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.onBackground
-                            },
-                        textAlign = TextAlign.Center,
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.96f) else Modifier),
-                    )
+                    val glass = LocalLiquidGlass.current
+                    // The same smoked state pane the library grids use for "nothing here":
+                    // a bare sentence over someone else's poster is not legible.
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier =
+                                Modifier
+                                    .then(
+                                        when {
+                                            glass ->
+                                                Modifier.glassSurface(
+                                                    shape = RoundedCornerShape(24.dp),
+                                                    tint = GlassTokens.emptyStateTint,
+                                                    scrim = 1f,
+                                                )
+                                            expressive ->
+                                                Modifier
+                                                    .expressiveEnter(fromScale = 0.94f)
+                                                    .background(
+                                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
+                                                        RoundedCornerShape(24.dp),
+                                                    )
+                                            else -> Modifier
+                                        },
+                                    ).padding(horizontal = 30.dp, vertical = 18.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.no_results),
+                                style =
+                                    when {
+                                        glass -> GlassType.rowTitle
+                                        expressive -> MaterialTheme.typography.headlineSmall
+                                        else -> MaterialTheme.typography.titleLarge
+                                    },
+                                color =
+                                    when {
+                                        glass -> Color.White.copy(alpha = 0.92f)
+                                        expressive -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        else -> MaterialTheme.colorScheme.onBackground
+                                    },
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
                 } else {
                     CardGrid(
                         pager = state.data,

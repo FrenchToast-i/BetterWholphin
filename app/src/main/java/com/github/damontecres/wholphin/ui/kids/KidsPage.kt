@@ -74,6 +74,7 @@ import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -173,9 +174,10 @@ private fun KidsContent(
     val featured = state.featured
     var heroIndex by remember(featured.firstOrNull()?.id) { mutableIntStateOf(0) }
     var heroFocusLatched by remember { mutableStateOf(false) }
+    val reducedMotion = LocalReduceMotion.current
 
-    LaunchedEffect(featured) {
-        if (featured.size <= 1) return@LaunchedEffect
+    LaunchedEffect(featured, reducedMotion) {
+        if (reducedMotion || featured.size <= 1) return@LaunchedEffect
         while (true) {
             delay(HERO_ROTATION_MS)
             heroIndex = (heroIndex + 1) % featured.size
@@ -736,16 +738,30 @@ private fun KidsStatusPanel(
                 )
             }
             if (onRetry != null) {
-                KidsButton(text = stringResource(R.string.retry), onClick = onRetry)
+                val retryFocus = remember { FocusRequester() }
+                LaunchedEffect(retryFocus) {
+                    // The panel is a dead end for the remote unless Retry takes focus, so one
+                    // Select restores the page instead of the viewer hunting for the button.
+                    repeat(12) {
+                        if (retryFocus.tryRequestFocus()) return@LaunchedEffect
+                        delay(50)
+                    }
+                }
+                KidsButton(
+                    text = stringResource(R.string.retry),
+                    onClick = onRetry,
+                    modifier = Modifier.focusRequester(retryFocus),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun KidsButton(
+internal fun KidsButton(
     text: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(percent = 50)
     Surface(
@@ -765,7 +781,7 @@ private fun KidsButton(
             ClickableSurfaceDefaults.border(
                 focusedBorder = Border(BorderStroke(3.dp, PbsKids.Blue), shape = shape),
             ),
-        modifier = Modifier.height(44.dp),
+        modifier = modifier.height(44.dp),
     ) {
         Box(
             contentAlignment = Alignment.Center,

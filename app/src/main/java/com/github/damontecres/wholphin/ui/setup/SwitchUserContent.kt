@@ -290,6 +290,11 @@ fun SwitchUserContent(
                         .fillMaxWidth(.4f),
             ) {
                 if (useQuickConnect) {
+                    val quickConnectButtonFocus = remember { FocusRequester() }
+                    LaunchedEffect(state.quickConnectStatus, state.switchUserState) {
+                        // The switch-to-password button is the dialog's only focusable control.
+                        quickConnectButtonFocus.tryRequestFocus()
+                    }
                     if (state.quickConnectStatus == null && state.switchUserState !is LoadingState.Error) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -331,7 +336,10 @@ fun SwitchUserContent(
                             viewModel.clearSwitchUserState()
                             useQuickConnect = false
                         },
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .focusRequester(quickConnectButtonFocus),
                     )
                 } else {
                     var password by remember { mutableStateOf("") }
