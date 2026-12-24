@@ -1,7 +1,6 @@
 package com.github.damontecres.wholphin.ui.search
 
 import android.content.Context
-import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -103,6 +102,16 @@ class SearchViewModel
         private var currentQuery: String? = null
         private var combinedMode = false
 
+        /** In-flight per-type searches for the current query, cancelled when it changes. */
+        private var typeSearchJobs: List<Job> = emptyList()
+        private var combinedSearchJob: Job? = null
+
+        /**
+         * Bumped by every [search] call. A result that belongs to an older generation is dropped,
+         * so a slow earlier answer cannot overwrite what the viewer has typed now.
+         */
+        private var searchGeneration: Long = 0L
+
         private val _programDialogState = MutableStateFlow(ProgramDialogState())
         val programDialogState: StateFlow<ProgramDialogState> = _programDialogState
 
@@ -155,10 +164,7 @@ class SearchViewModel
                         includedSearchableTypes = searchableTypes,
                         possibleSearchableTypes = possibleSearchableTypes,
                         excludedSearchableTypes = excludedSearchableTypes,
-                        results =
-                            SnapshotStateMap<BaseItemKind, SearchResult>().apply {
-                                searchableTypes.forEach { put(it, SearchResult.NoQuery) }
-                            },
+                        results = searchableTypes.associateWith { SearchResult.NoQuery },
                     )
                 }
             }
@@ -198,36 +204,33 @@ class SearchViewModel
             }
             currentQuery = query
             combinedMode = combined
+            // Drop the previous query's work before starting the new one.
+            typeSearchJobs.forEach { it.cancel() }
+            typeSearchJobs = emptyList()
+            combinedSearchJob?.cancel()
+            combinedSearchJob = null
+            val generation = ++searchGeneration
             if (query.isNotNullOrBlank()) {
                 _state.update {
                     it.copy(
-                        results =
-                            SnapshotStateMap<BaseItemKind, SearchResult>().apply {
-                                it.includedSearchableTypes.forEach {
-                                    put(it, SearchResult.Searching)
-                                }
-                            },
+                        results = it.includedSearchableTypes.associateWith { SearchResult.Searching },
                         combinedResults = SearchResult.Searching,
                     )
                 }
                 if (combined) {
-                    searchCombined(query)
+                    combinedSearchJob = searchCombined(query, generation)
                 } else {
-                    state.value.includedSearchableTypes.forEach { type ->
-                        searchType(query, type)
-                    }
+                    typeSearchJobs =
+                        state.value.includedSearchableTypes.map { type ->
+                            searchType(query, type, generation)
+                        }
                 }
                 searchSeerr(query)
             } else {
                 seerrSearchJob?.cancel()
                 _state.update {
                     it.copy(
-                        results =
-                            SnapshotStateMap<BaseItemKind, SearchResult>().apply {
-                                it.includedSearchableTypes.forEach {
-                                    put(it, SearchResult.NoQuery)
-                                }
-                            },
+                        results = it.includedSearchableTypes.associateWith { SearchResult.NoQuery },
                         combinedResults = SearchResult.NoQuery,
                         seerrResults = SearchResult.NoQuery,
                     )
@@ -238,7 +241,8 @@ class SearchViewModel
         private fun searchType(
             query: String,
             type: BaseItemKind,
-        ) {
+            generation: Long,
+        ): Job =
             viewModelScope.launchIO {
                 try {
                     val items: List<BaseItem> =
@@ -293,17 +297,29 @@ class SearchViewModel
                             compareBy<BaseItem> { SearchRelevance.score(it, query) },
                         )
                     Timber.v("Search finished for %s, %s results", type, sorted.size)
-                    _state.value.results[type] = SearchResult.Success(sorted)
+                    publishTypeResult(generation, query, type, SearchResult.Success(sorted))
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Exception searching for $type")
-                    _state.value.results[type] = SearchResult.Error(ex)
+                    publishTypeResult(generation, query, type, SearchResult.Error(ex))
                 }
             }
+
+        private fun publishTypeResult(
+            generation: Long,
+            query: String,
+            type: BaseItemKind,
+            result: SearchResult,
+        ) {
+            if (!isCurrentSearch(generation, searchGeneration, query, currentQuery)) return
+            _state.update { it.copy(results = it.results + (type to result)) }
         }
 
-        private fun searchCombined(query: String) {
+        private fun searchCombined(
+            query: String,
+            generation: Long,
+        ): Job =
             viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
                 try {
                     Timber.v("Starting searchCombined")
@@ -326,13 +342,18 @@ class SearchViewModel
                             compareBy<BaseItem> { SearchRelevance.score(it, query) },
                         )
                     Timber.v("searchCombined complete %s results", sorted.size)
-                    _state.update { it.copy(combinedResults = SearchResult.Success(sorted)) }
+                    if (isCurrentSearch(generation, searchGeneration, query, currentQuery)) {
+                        _state.update { it.copy(combinedResults = SearchResult.Success(sorted)) }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Exception in combined search")
-                    _state.update { it.copy(combinedResults = SearchResult.Error(ex)) }
+                    if (isCurrentSearch(generation, searchGeneration, query, currentQuery)) {
+                        _state.update { it.copy(combinedResults = SearchResult.Error(ex)) }
+                    }
                 }
             }
-        }
 
         /**
          * Follow the focused result with the shell's backdrop.
@@ -478,7 +499,7 @@ class SearchViewModel
                         }
                     } else {
                         state.value.includedSearchableTypes.getOrNull(position.row)?.let { type ->
-                            state.value.results[type] = newList
+                            _state.update { it.copy(results = it.results + (type to newList)) }
                         }
                     }
                 }
@@ -656,8 +677,19 @@ sealed interface SearchResult {
     ) : SearchResult
 }
 
+/**
+ * Whether a finished search still describes what the viewer is looking at. Reading a plain map
+ * (not a Compose snapshot map) also keeps the ViewModel's state safe to read on any thread.
+ */
+internal fun isCurrentSearch(
+    generation: Long,
+    currentGeneration: Long,
+    query: String?,
+    currentQuery: String?,
+): Boolean = generation == currentGeneration && query == currentQuery
+
 data class SearchState(
-    val results: SnapshotStateMap<BaseItemKind, SearchResult> = SnapshotStateMap(),
+    val results: Map<BaseItemKind, SearchResult> = emptyMap(),
     val seerrResults: SearchResult = SearchResult.NoQuery,
     val combinedResults: SearchResult = SearchResult.NoQuery,
     val possibleSearchableTypes: List<BaseItemKind> = emptyList(),

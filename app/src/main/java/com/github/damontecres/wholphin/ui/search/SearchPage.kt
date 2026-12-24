@@ -225,18 +225,19 @@ fun SearchPage(
     ) {
         if (!searchClicked || position.row > TAB_ROW) return@LaunchedEffect
 
-        withContext(WholphinDispatchers.IO) {
-            // Want to focus on the first successful row after all the ones before it are finished searching
-            val results =
-                if (isLibraryTab) {
-                    if (combinedMode) {
-                        listOf(state.combinedResults)
-                    } else {
-                        state.includedSearchableTypes.map { state.results[it] }
-                    }
+        // Want to focus on the first successful row after all the ones before it are finished searching.
+        // Built on the main thread from the collected state, so no snapshot state is read off-thread.
+        val results =
+            if (isLibraryTab) {
+                if (combinedMode) {
+                    listOf(state.combinedResults)
                 } else {
-                    listOf(state.seerrResults)
+                    state.includedSearchableTypes.map { state.results[it] }
                 }
+            } else {
+                listOf(state.seerrResults)
+            }
+        withContext(WholphinDispatchers.IO) {
             // A search that finished with nothing in the library has no row to hand focus to,
             // and the first-row request below then lands on a row that drew nothing: the search
             // key would leave the viewer with no focus on the page at all, while the TMDB shelf
