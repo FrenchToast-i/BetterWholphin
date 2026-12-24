@@ -46,7 +46,9 @@ fun TvDropdownMenuItem(
     val expressive = LocalMaterialExpressive.current
     val targetBackground =
         when {
-            glass -> if (focused) Color.White.copy(alpha = 0.18f) else Color.Transparent
+            // Same signal as a focused bar pill or recent-search chip: white fill, dark type.
+            // The old 18% white wash was too close to the unfocused rows to read from a sofa.
+            glass -> if (focused) Color.White else Color.Transparent
             expressive && focused -> MaterialTheme.colorScheme.secondaryContainer
             expressive -> Color.Transparent
             focused -> MaterialTheme.colorScheme.inverseSurface
@@ -60,7 +62,7 @@ fun TvDropdownMenuItem(
         )
     val contentColor =
         when {
-            glass -> if (focused) Color.White else Color.White.copy(alpha = 0.90f)
+            glass -> if (focused) Color.Black else Color.White.copy(alpha = 0.90f)
             expressive && focused -> MaterialTheme.colorScheme.onSecondaryContainer
             expressive -> MaterialTheme.colorScheme.onSurface
             focused -> MaterialTheme.colorScheme.inverseOnSurface

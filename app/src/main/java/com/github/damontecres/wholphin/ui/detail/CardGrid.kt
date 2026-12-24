@@ -428,24 +428,37 @@ fun <T : CardGridItem> CardGrid(
                         }
                     }
                     if (showFooter) {
-                        // Footer
-                        Box(
-                            modifier =
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .background(AppColors.TransparentBlack50),
-                        ) {
-                            val index = (focusedIndex + 1).takeIf { it > 0 } ?: "?"
-//                        if (focusedIndex >= 0) {
-//                            focusedIndex + 1
-//                        } else {
-//                            max(savedFocusedIndex, focusedIndexOnExit) + 1
-//                        }
-                            Text(
-                                modifier = Modifier.padding(4.dp),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                text = "$index / ${pager.size}",
-                            )
+                        // Footer. In glass the position sits in a small capsule below the grid
+                        // instead of a square black slab pasted over a poster.
+                        val index = (focusedIndex + 1).takeIf { it > 0 } ?: "?"
+                        if (LocalLiquidGlass.current) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 10.dp)
+                                        .glassCapsule(),
+                            ) {
+                                Text(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    color = Color.White,
+                                    style = GlassType.chip,
+                                    text = "$index / ${pager.size}",
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .background(AppColors.TransparentBlack50),
+                            ) {
+                                Text(
+                                    modifier = Modifier.padding(4.dp),
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    text = "$index / ${pager.size}",
+                                )
+                            }
                         }
                     }
                 }
