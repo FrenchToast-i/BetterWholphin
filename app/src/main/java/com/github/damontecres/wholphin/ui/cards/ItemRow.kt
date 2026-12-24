@@ -85,7 +85,13 @@ fun <T> ItemRow(
                     // Back to the card the viewer was on. Entering the row's group instead always
                     // started at the shelf's first poster, so a resumed series twenty cards in
                     // sent you to the left edge of the row on every return to it.
-                    if (!firstFocus.tryRequestFocus("row resume")) {
+                    val resumed =
+                        if (position == 0 && firstCardFocusRequester != null) {
+                            firstCardFocusRequester.tryRequestFocus("row resume")
+                        } else {
+                            firstFocus.tryRequestFocus("row resume")
+                        }
+                    if (!resumed) {
                         focusRequester.tryRequestFocus("row start")
                     }
                 }
@@ -118,16 +124,25 @@ fun <T> ItemRow(
                 }
             }
             itemsIndexed(items) { index, item ->
+                // A card takes one FocusRequester only: two on the same card leave one of them
+                // unattached, and a programmatic focus handoff then logs "not initialized" and
+                // fails. The first card owns the handoff requester when there is one; every
+                // other card (and card 0 without one) uses the row's resume requester.
                 val cardModifier =
                     remember(index, position, firstCardFocusRequester, upFocusRequester) {
-                        (if (index == position) Modifier.focusRequester(firstFocus) else Modifier)
+                        when {
+                            index == 0 && firstCardFocusRequester != null ->
+                                Modifier.focusRequester(firstCardFocusRequester)
+                            index == position -> Modifier.focusRequester(firstFocus)
+                            else -> Modifier
+                        }.then(
+                            if (upFocusRequester != null) {
+                                Modifier.focusProperties { up = upFocusRequester }
+                            } else {
+                                Modifier
+                            },
+                        )
                             .then(
-                                if (index == 0 && firstCardFocusRequester != null) {
-                                    Modifier.focusRequester(firstCardFocusRequester)
-                                } else {
-                                    Modifier
-                                },
-                            ).then(
                                 if (upFocusRequester != null) {
                                     Modifier.focusProperties { up = upFocusRequester }
                                 } else {

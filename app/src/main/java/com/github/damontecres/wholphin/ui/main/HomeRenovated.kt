@@ -460,10 +460,15 @@ internal fun RenovatedHomeContent(
                         compactHeroPx,
                     )
                 ) {
-                    if (reduceMotion) {
-                        listState.scrollToItem(0)
-                    } else {
-                        listState.animateScrollToItem(0)
+                    // Launch the reset outside this collector: the animation changes the list
+                    // state, so collectLatest would cancel it on its own first frame and the
+                    // compact hero would stay part-scrolled under the bar.
+                    scope.launch {
+                        if (reduceMotion) {
+                            listState.scrollToItem(0)
+                        } else {
+                            listState.animateScrollToItem(0)
+                        }
                     }
                 }
             }
@@ -497,7 +502,10 @@ internal fun RenovatedHomeContent(
                                 heroFocused = focused
                                 heroExpanded = focused
                                 homeBringIntoViewSpec.alignShelvesToTop = !focused
-                                if (focused && (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0)) {
+                                if (focused) {
+                                    // Always re-anchor on return: even when the collapsed row rested
+                                    // at offset 0, expanding it to the full hero can leave the list
+                                    // part-scrolled and tuck the copy under the top bar.
                                     scope.launch {
                                         if (reduceMotion) {
                                             listState.scrollToItem(0)

@@ -30,13 +30,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -69,7 +73,6 @@ import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.titleStringRes
-import com.github.damontecres.wholphin.ui.requestFocusWhenReady
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import kotlinx.coroutines.delay
@@ -143,6 +146,8 @@ fun SearchPage(
     var showProgramDialog by remember { mutableStateOf(false) }
 
     val position by viewModel.position.collectAsState()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     fun setPosition(pos: RowColumn) {
         Timber.v("pos=%s", pos)
@@ -163,6 +168,7 @@ fun SearchPage(
         viewModel.recordSearch(searchQuery)
         viewModel.search(searchQuery, combinedMode)
     }
+
 
     LaunchedEffect(query, combinedMode) {
         when {
@@ -247,11 +253,26 @@ fun SearchPage(
         ) {
             SearchFocusLanding.Waiting -> Unit
             is SearchFocusLanding.ResultRow -> {
-                focusRequesters.getOrNull(landing.rowIndex)?.requestFocusWhenReady()
+                // The result card composes over a few frames on a slow television. Request
+                // focus on it directly (not tryRequestFocus, which returns without moving
+                // when the node is not attached yet) until it lands.
+                // Move Down from the focused field, the same path a D-pad Down takes: its down
+                // target is resolved from the drawn results and falls back to geometry, so it
+                // lands on the first card once the rows compose. The keyboard opened by the
+                // field must not keep the handoff.
+                for (attempt in 0 until 48) {
+                    if (focusManager.moveFocus(FocusDirection.Down)) break
+                    withFrameNanos { }
+                }
+                keyboardController?.hide()
                 pendingResultFocus = false
             }
             SearchFocusLanding.TmdbShelf -> {
-                tmdbShelfFocusRequester.requestFocusWhenReady()
+                for (attempt in 0 until 48) {
+                    if (focusManager.moveFocus(FocusDirection.Down)) break
+                    withFrameNanos { }
+                }
+                keyboardController?.hide()
                 pendingResultFocus = false
             }
             SearchFocusLanding.Nothing -> pendingResultFocus = false
