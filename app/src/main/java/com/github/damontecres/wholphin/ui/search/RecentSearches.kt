@@ -137,7 +137,7 @@ private fun RecentSearchChip(
 
     Box(
         modifier =
-            modifier
+            Modifier
                 .height(GlassTokens.chipHeight)
                 .glassCapsule(
                     highlight = { if (focused) GlassTokens.focusHighlight else null },
@@ -147,6 +147,9 @@ private fun RecentSearchChip(
         Surface(
             onClick = onClick,
             interactionSource = interactionSource,
+            // The focus requester belongs on the clickable Surface, not the wrapping capsule:
+            // a requester on a non-focusable parent cannot take focus, so Down from the search
+            // field left focus on the field instead of landing on the newest recent search.
             shape = ClickableSurfaceDefaults.shape(chipShape),
             colors =
                 if (glass) {
@@ -215,7 +218,7 @@ private fun RecentSearchChip(
             // width, which turned every chip into a full-width bar; the capsule has to hug its
             // label the way a pill does.
             modifier =
-                Modifier
+                modifier
                     .fillMaxHeight()
                     .then(
                         if (expressive) {
