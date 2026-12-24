@@ -136,16 +136,6 @@ fun GamesOverlay(
                 style = if (glass) GlassType.rowTitle else MaterialTheme.typography.titleLarge,
                 color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                text = stringResource(R.string.live_tv_games_count, games.size),
-                style = MaterialTheme.typography.labelLarge,
-                color =
-                    if (glass) {
-                        Color.White.copy(alpha = 0.7f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                    },
-            )
         }
         LazyRow(
             state = listState,

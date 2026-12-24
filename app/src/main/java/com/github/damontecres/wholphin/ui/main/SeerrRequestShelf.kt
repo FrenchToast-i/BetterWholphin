@@ -123,19 +123,6 @@ fun SeerrRequestShelf(
             onLongClickItem = { _, item -> details = item.item },
             horizontalPadding = 16.dp,
             showViewMore = false,
-            subtitle = {
-                Text(
-                    text = stringResource(R.string.seerr_requests_summary),
-                    style = if (glass) GlassType.meta else MaterialTheme.typography.bodySmall,
-                    color =
-                        if (LocalMaterialExpressive.current) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            Color.White.copy(alpha = 0.58f)
-                        },
-                    modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
-                )
-            },
             cardContent = { _, item, cardModifier, onClick, onLongClick ->
                 if (item != null) {
                     TmdbPosterCard(
@@ -143,7 +130,6 @@ fun SeerrRequestShelf(
                         onClick = onClick,
                         onLongClick = onLongClick,
                         modifier = cardModifier,
-                        width = 115.dp,
                         showCaption = false,
                         badge = stringResource(item.badgeText()),
                         onFocus = { onFocusItem?.invoke(item.item) },

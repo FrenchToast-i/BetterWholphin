@@ -364,11 +364,6 @@ fun DvrScheduleContent(
                     style = if (LocalLiquidGlass.current) GlassType.pageTitle else MaterialTheme.typography.headlineSmall,
                     color = copyColor(1f),
                 )
-                Text(
-                    text = stringResource(R.string.live_tv_dvr_summary, activeRecordings.size, scheduledCount),
-                    style = if (LocalLiquidGlass.current) GlassType.meta else MaterialTheme.typography.bodyMedium,
-                    color = copyColor(0.62f),
-                )
                 if (conflicts.isNotEmpty()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -390,13 +385,6 @@ fun DvrScheduleContent(
                             color = copyColor(0.9f),
                         )
                     }
-                }
-                if (seriesTimers.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.live_tv_dvr_series_rules, seriesTimers.size),
-                        style = if (LocalLiquidGlass.current) GlassType.meta else MaterialTheme.typography.bodySmall,
-                        color = copyColor(0.5f),
-                    )
                 }
                 Spacer(Modifier.weight(1f))
                 // The empty state already carries a clear call to action; repeating it in the
@@ -424,7 +412,6 @@ fun DvrScheduleContent(
             item(key = "active_header") {
                 DvrSectionTitle(
                     title = stringResource(R.string.live_tv_dvr_recording_now),
-                    subtitle = stringResource(R.string.live_tv_dvr_recording_now_count, activeRecordings.size),
                 )
             }
             item(key = "active_row") {
@@ -457,7 +444,6 @@ fun DvrScheduleContent(
                 item(key = "date_$date") {
                     DvrSectionTitle(
                         title = formatDvrDate(context, date, now.toLocalDate()),
-                        subtitle = stringResource(R.string.live_tv_dvr_scheduled_count, programs.size),
                     )
                 }
                 items(programs, key = { it.id }) { item ->
@@ -485,7 +471,6 @@ fun DvrScheduleContent(
             item(key = "folders_header") {
                 DvrSectionTitle(
                     title = stringResource(R.string.live_tv_dvr_folders),
-                    subtitle = stringResource(R.string.live_tv_dvr_folders_subtitle),
                 )
             }
             item(key = "folders") {
@@ -549,7 +534,6 @@ private fun DvrEmpty(
 @Composable
 private fun DvrSectionTitle(
     title: String,
-    subtitle: String,
 ) {
     Row(
         verticalAlignment = Alignment.Bottom,
@@ -560,11 +544,6 @@ private fun DvrSectionTitle(
             text = title,
             style = if (LocalLiquidGlass.current) GlassType.rowTitle else MaterialTheme.typography.titleMedium,
             color = copyColor(1f),
-        )
-        Text(
-            text = subtitle,
-            style = if (LocalLiquidGlass.current) GlassType.meta else MaterialTheme.typography.bodySmall,
-            color = copyColor(0.5f),
         )
     }
 }
@@ -884,18 +863,6 @@ private fun FolderCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                folder.data.childCount?.let {
-                    Text(
-                        text = stringResource(R.string.live_tv_dvr_folder_count, it),
-                        style = MaterialTheme.typography.bodySmall,
-                        color =
-                            if (expressive) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                Color.White.copy(alpha = 0.55f)
-                            },
-                    )
-                }
             }
         }
     }

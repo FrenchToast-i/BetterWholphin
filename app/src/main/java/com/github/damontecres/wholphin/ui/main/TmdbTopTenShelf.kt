@@ -21,7 +21,6 @@ import com.github.damontecres.wholphin.services.TmdbItem
 import com.github.damontecres.wholphin.services.TmdbResult
 import com.github.damontecres.wholphin.services.TmdbService
 import com.github.damontecres.wholphin.ui.cards.ItemRow
-import com.github.damontecres.wholphin.ui.components.TmdbAttribution
 import com.github.damontecres.wholphin.ui.components.TmdbDetailDialogHost
 import com.github.damontecres.wholphin.ui.components.TmdbPosterCard
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -136,7 +135,6 @@ fun TmdbTopTenShelf(
             onLongClickItem = { _, item -> details = item },
             horizontalPadding = 16.dp,
             showViewMore = false,
-            subtitle = { TmdbAttribution(Modifier.padding(top = 2.dp, bottom = 6.dp)) },
             cardContent = { index, item, cardModifier, onClick, onLongClick ->
                 if (item != null) {
                     TmdbPosterCard(
@@ -144,7 +142,6 @@ fun TmdbTopTenShelf(
                         onClick = onClick,
                         onLongClick = onLongClick,
                         modifier = cardModifier,
-                        width = 115.dp,
                         showCaption = false,
                         rank = index + 1,
                         onFocus = { onFocusItem?.invoke(item) },

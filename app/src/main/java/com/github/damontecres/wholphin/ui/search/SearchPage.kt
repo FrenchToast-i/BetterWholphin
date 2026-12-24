@@ -765,7 +765,7 @@ fun SearchCombinedResults(
                             firstFocusRequester = tmdbFocusRequester,
                             singleRow = true,
                             onFindInLibrary = onFindInLibrary,
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            modifier = Modifier,
                         )
                     }
                     // The library has nothing, but Seerr may be able to fetch it: keeping the
@@ -798,7 +798,7 @@ fun SearchCombinedResults(
                                 query = query,
                                 firstFocusRequester = tmdbFocusRequester,
                                 onFindInLibrary = onFindInLibrary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(vertical = 4.dp),
                             )
                         }
                     },

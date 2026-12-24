@@ -591,11 +591,6 @@ private fun LiveNowSection(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.1.sp,
             )
-            Text(
-                text = stringResource(R.string.home_live_count, items.size),
-                style = homeMetaStyle(),
-                color = Color.White.copy(alpha = 0.68f),
-            )
         }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),

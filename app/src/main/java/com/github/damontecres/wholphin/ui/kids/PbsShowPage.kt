@@ -161,15 +161,6 @@ private fun ShowHeader(
                 fontSize = 34.sp,
                 letterSpacing = 0.4.sp,
             )
-            if (total > 0) {
-                Text(
-                    text = stringResource(R.string.pbs_show_videos, total),
-                    color = PbsKids.Ink.copy(alpha = 0.75f),
-                    fontFamily = PbsSans,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                )
-            }
         }
     }
 }

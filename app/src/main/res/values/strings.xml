@@ -63,7 +63,6 @@
     <string name="kids_error_title">PBS KIDS is unavailable</string>
     <string name="kids_error_body">The shows could not be loaded from PBS KIDS. Check the connection and try again.</string>
     <string name="pbs_show_empty">No videos are posted for this show right now. Try it again later.</string>
-    <string name="pbs_show_videos">%1$d videos</string>
     <string name="pbs_play_failed">This video is not playing right now</string>
     <string name="file_size">Size</string>
     <string name="forced_track">Forced</string>
@@ -552,7 +551,6 @@
     <string name="show_titles">Show titles</string>
     <string name="live_tv_repeat">Repeat</string>
     <string name="live_tv_channels">Channels</string>
-    <string name="live_tv_channel_count">%1$d channels</string>
     <string name="live_tv_channels_error">Could not load your Live TV channels</string>
     <string name="live_tv_no_channels_title">No channels</string>
     <string name="live_tv_no_channels_message">Live TV is set up on this server, but no channels were found. Add a tuner in Jellyfin and the channels will appear here.</string>
@@ -617,7 +615,6 @@
     <string name="live_tv_nothing_on_message">Your tuner has channels but no live programmes at the moment. Pick a channel below, or open the guide for what is coming next.</string>
     <string name="live_tv_no_live_program">No programme on now</string>
     <string name="live_tv_no_guide_for_channel">No guide data for this channel</string>
-    <string name="live_tv_live_count">%1$d live</string>
     <string name="live_tv_sort">Sort</string>
     <string name="live_tv_sort_number">Channel number</string>
     <string name="live_tv_sort_name">Name</string>
@@ -636,20 +633,14 @@
     <string name="live_tv_channel_number_prompt">Use the keypad to jump straight to a channel.</string>
     <string name="live_tv_open_guide">Open guide</string>
     <string name="live_tv_dvr">DVR</string>
-    <string name="live_tv_dvr_summary">%1$d recording · %2$d scheduled</string>
     <string name="live_tv_dvr_conflicts">%1$d conflicts</string>
-    <string name="live_tv_dvr_series_rules">%1$d series rules</string>
     <string name="live_tv_dvr_recording_now">Recording now</string>
-    <string name="live_tv_dvr_recording_now_count">%1$d in progress</string>
-    <string name="live_tv_dvr_scheduled_count">%1$d scheduled</string>
     <string name="live_tv_dvr_folders">Recording folders</string>
-    <string name="live_tv_dvr_folders_subtitle">Your recordings, grouped the way your server stores them</string>
     <string name="live_tv_dvr_empty_title">Nothing scheduled</string>
     <string name="live_tv_dvr_empty_message">Record a programme from the guide and it will appear here. Series rules, one-off recordings and conflicts all live on this page.</string>
     <string name="live_tv_dvr_recording">REC</string>
     <string name="live_tv_dvr_min_left">%1$d min left</string>
     <string name="live_tv_dvr_conflict">Conflict</string>
-    <string name="live_tv_dvr_folder_count">%1$d recordings</string>
     <string name="live_tv_dvr_today">Today</string>
     <string name="live_tv_dvr_tomorrow">Tomorrow</string>
     <string name="live_tv_filter_sports">Sports only</string>
@@ -663,7 +654,6 @@
     <string name="live_tv_sports_none_title">No games in the guide</string>
     <string name="live_tv_sports_none_message">Your Live TV has listings, but none of them are sport in the next two days. A game appears here as soon as your tuner publishes it; every channel below is ready to watch now.</string>
     <string name="live_tv_games">Games</string>
-    <string name="live_tv_games_count">%1$d on now</string>
     <string name="live_tv_games_on">WATCHING</string>
     <string name="live_tv_games_time_left">%1$s · %2$dm left</string>
     <string name="live_tv_games_time_left_short">%1$s · %2$s left</string>
@@ -1197,7 +1187,6 @@
     <string name="tmdb_search_heading">Also on TMDB</string>
     <string name="tmdb_because_watching">Because you\'re watching %1$s</string>
     <string name="tmdb_find_in_library">Search your library</string>
-    <string name="tmdb_attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
     <string name="tmdb_unavailable">Could not reach TMDB</string>
     <string name="tmdb_key_rejected">TMDB rejected this key. Check it in Settings.</string>
     <string name="tmdb_request">Request</string>
@@ -1227,7 +1216,6 @@
     <string name="for_you">For You</string>
     <string name="home_right_now">Right now</string>
     <string name="home_live_now">Live now</string>
-    <string name="home_live_count">%1$d on now</string>
     <string name="home_keep_going">Keep going</string>
 
     <!-- Christmas: the season's shelf and greetings -->
@@ -1353,7 +1341,6 @@
     <!-- Now playing: the record-deck page. -->
     <string name="music_now_playing">Now playing</string>
     <string name="music_up_next">Up next</string>
-    <string name="music_queue_count">%1$d songs</string>
     <string name="music_no_lyrics">No lyrics for this song</string>
     <string name="music_lyrics_untimed">These lyrics have no timing, so they do not follow the song</string>
     <string name="music_paused">Paused</string>
