@@ -145,4 +145,6 @@ internal data class LyricSheet(
 internal data class LyricSheetMetadata(
     @SerialName("Offset") val offset: Long? = null,
     @SerialName("IsSynced") val isSynced: Boolean? = null,
+    @SerialName("Author") val author: String? = null,
+    @SerialName("Creator") val creator: String? = null,
 )

@@ -94,6 +94,60 @@ class StarRadioTest {
     }
 
     @Test
+    fun `audible position subtracts the HLS stream delay from the station clock`() {
+        val song = StarNowPlayingParser.parse(songJson)!!
+        // 47.1 s at fetch, 5 s later -> station 52.1 s; heard audio is 7.3 s behind -> 44.8 s.
+        assertEquals(44_800L, StarRadioPosition.audiblePositionMs(song, 1_000L, 6_000L))
+        // Early in the item the heard position has not started yet.
+        val early = song.copy(elapsedSeconds = 2.0)
+        assertEquals(0L, StarRadioPosition.audiblePositionMs(early, 1_000L, 6_000L))
+        // A custom delay is honoured (e.g. measuring a different stream).
+        assertEquals(47_100L, StarRadioPosition.audiblePositionMs(song, 1_000L, 6_000L, delayMs = 5_000L))
+        // No now-playing yet -> zero.
+        assertEquals(0L, StarRadioPosition.audiblePositionMs(null, 0L, 5_000L))
+    }
+
+    @Test
+    fun `track switch holds the previous item for the stream delay`() {
+        val next = StarNowPlayingParser.parse(songJson)!!
+        val previous = next.copy(durationSeconds = 200.0, startedAt = "2026-12-23T23:45:00Z")
+        // Feed says the new song is 2 s in: 5.3 s of stream delay still separates us from it.
+        assertEquals(5_300L, StarRadioPosition.switchHoldMs(next.copy(elapsedSeconds = 2.0)))
+        // Feed is already past the delay: no hold.
+        assertEquals(0L, StarRadioPosition.switchHoldMs(next.copy(elapsedSeconds = 10.0)))
+        // At fetch, the previous item is heard at (duration - remaining hold) = 200 - 5.3 = 194.7 s.
+        assertEquals(
+            194_700L,
+            StarRadioPosition.previousPositionDuringHold(
+                previous = previous,
+                next = next.copy(elapsedSeconds = 2.0),
+                nextFetchedAtMs = 1_000L,
+                nowMs = 1_000L,
+            ),
+        )
+        // Six seconds later the new song has reached the ears, and the previous one has ended.
+        assertEquals(
+            200_000L,
+            StarRadioPosition.previousPositionDuringHold(
+                previous = previous,
+                next = next.copy(elapsedSeconds = 2.0),
+                nextFetchedAtMs = 1_000L,
+                nowMs = 7_000L,
+            ),
+        )
+        // A jingle past the delay has no hold, so the previous song sits at its end.
+        assertEquals(
+            200_000L,
+            StarRadioPosition.previousPositionDuringHold(
+                previous = previous,
+                next = next.copy(elapsedSeconds = 7.3),
+                nextFetchedAtMs = 0L,
+                nowMs = 0L,
+            ),
+        )
+    }
+
+    @Test
     fun `track change detection sees new items, replays and song to jingle switches`() {
         val song = StarNowPlayingParser.parse(songJson)!!
         val jingle = StarNowPlayingParser.parse(jingleJson)!!
