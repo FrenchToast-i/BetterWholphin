@@ -314,7 +314,8 @@ internal fun GlassHomeHeroStage(
                         onSlide = slideBy,
                         onDown = {
                             interactionTick++
-                            keepExpandedOnFocusLoss = true
+                            // Down collapses the hero; letting the focus-loss callback run tells
+                            // the page to reserve the top-bar space for the shelves.
                             onRequestFocusDown()
                         },
                         onUp = {
