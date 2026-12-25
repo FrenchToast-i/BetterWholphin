@@ -121,9 +121,20 @@ fun barEntryStop(
     stops: List<BarStop>,
     selectedIndex: Int,
     pillCount: Int,
+    pillOffset: Int = 0,
+    hasHomePill: Boolean = true,
+    hasNowPlayingPill: Boolean = false,
+    libraryCount: Int = pillCount,
 ): BarStop? {
     if (stops.isEmpty()) return null
-    barEntryPill(selectedIndex, pillCount)?.let { return BarStop.Pill(it) }
+    barEntryPill(
+        selectedIndex = selectedIndex,
+        itemCount = pillCount,
+        pillOffset = pillOffset,
+        hasHomePill = hasHomePill,
+        hasNowPlayingPill = hasNowPlayingPill,
+        libraryCount = libraryCount,
+    )?.let { return BarStop.Pill(it) }
     if (selectedIndex == NO_INDEX && BarStop.Settings in stops) return BarStop.Settings
     return stops.first()
 }
@@ -167,11 +178,27 @@ enum class BarEdge {
 fun barEntryPill(
     selectedIndex: Int,
     itemCount: Int,
+    /** Pills drawn before the libraries (Home, then Now Playing when it is shown). */
+    pillOffset: Int = 0,
+    hasHomePill: Boolean = true,
+    hasNowPlayingPill: Boolean = false,
+    /** Number of destination pills the library indices run over. */
+    libraryCount: Int = itemCount,
 ): Int? =
     when {
         itemCount <= 0 -> null
-        selectedIndex in 0..<itemCount -> selectedIndex
-        selectedIndex == HOME_INDEX || selectedIndex == NOW_PLAYING_INDEX -> 0
+        selectedIndex == HOME_INDEX -> if (hasHomePill) 0 else null
+        selectedIndex == NOW_PLAYING_INDEX ->
+            if (hasNowPlayingPill) {
+                (if (hasHomePill) 1 else 0).takeIf { it < itemCount }
+            } else {
+                null
+            }
+        // selectedIndex is a destination index (Home and Now Playing use negative sentinels),
+        // while the bar draws Home and Now Playing ahead of the libraries, so the library's own
+        // pill is its index plus those leading pills.
+        selectedIndex in 0..<libraryCount ->
+            (selectedIndex + pillOffset).takeIf { it in 0..<itemCount }
         else -> null
     }
 

@@ -36,9 +36,56 @@ class FocusPathsTest {
     }
 
     @Test
-    fun `Home and Now playing are entered at the first pill`() {
+    fun `Home is the first pill and Now playing keeps its own pill`() {
         assertEquals(0, barEntryPill(selectedIndex = HOME_INDEX, itemCount = 4))
-        assertEquals(0, barEntryPill(selectedIndex = NOW_PLAYING_INDEX, itemCount = 4))
+        // Now Playing is not the first pill when the Home pill is drawn ahead of it.
+        assertNull(barEntryPill(selectedIndex = NOW_PLAYING_INDEX, itemCount = 4))
+        assertEquals(
+            1,
+            barEntryPill(
+                selectedIndex = NOW_PLAYING_INDEX,
+                itemCount = 4,
+                pillOffset = 2,
+                hasHomePill = true,
+                hasNowPlayingPill = true,
+                libraryCount = 2,
+            ),
+        )
+    }
+
+    @Test
+    fun `A library's pill sits after the Home and Now playing pills`() {
+        val stops = barStops(showProfile = true, pillCount = 5, showSearch = true, showSettings = true)
+        // Home (0), Now playing (1), three libraries (2, 3, 4).
+        assertEquals(
+            BarStop.Pill(2),
+            barEntryStop(stops, selectedIndex = 0, pillCount = 5, pillOffset = 2, hasHomePill = true, hasNowPlayingPill = true, libraryCount = 3),
+        )
+        assertEquals(
+            BarStop.Pill(4),
+            barEntryStop(stops, selectedIndex = 2, pillCount = 5, pillOffset = 2, hasHomePill = true, hasNowPlayingPill = true, libraryCount = 3),
+        )
+        assertEquals(
+            BarStop.Pill(0),
+            barEntryStop(stops, HOME_INDEX, 5, pillOffset = 2, hasHomePill = true, hasNowPlayingPill = true, libraryCount = 3),
+        )
+        assertEquals(
+            BarStop.Pill(1),
+            barEntryStop(stops, NOW_PLAYING_INDEX, 5, pillOffset = 2, hasHomePill = true, hasNowPlayingPill = true, libraryCount = 3),
+        )
+        // With Home hidden the libraries start at the first pill, and a hidden Home pill has no
+        // pill to enter at.
+        assertEquals(
+            0,
+            barEntryPill(0, 3, pillOffset = 0, hasHomePill = false, hasNowPlayingPill = false, libraryCount = 3),
+        )
+        assertNull(
+            barEntryPill(HOME_INDEX, 3, pillOffset = 0, hasHomePill = false, hasNowPlayingPill = false, libraryCount = 3),
+        )
+        // A stale library index past the drawn libraries does not point at More or Search.
+        assertNull(
+            barEntryPill(3, 5, pillOffset = 2, hasHomePill = true, hasNowPlayingPill = true, libraryCount = 3),
+        )
     }
 
     @Test
