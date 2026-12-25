@@ -65,9 +65,17 @@ class DiscoverPersonViewModel
             viewModelScope.launchIO {
                 backdropService.clearBackdrop()
 
-                val credits = seerrService.personCredits(item.id)
-                this@DiscoverPersonViewModel.credits.update {
-                    DataLoadingState.Success(credits)
+                try {
+                    val credits = seerrService.personCredits(item.id)
+                    this@DiscoverPersonViewModel.credits.update {
+                        DataLoadingState.Success(credits)
+                    }
+                } catch (ex: kotlinx.coroutines.CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    this@DiscoverPersonViewModel.credits.update {
+                        DataLoadingState.Error(ex)
+                    }
                 }
             }
         }

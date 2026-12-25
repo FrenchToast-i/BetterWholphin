@@ -143,16 +143,12 @@ fun DiscoverSearchPage(
     }
 
     LaunchedEffect(query) {
-        when {
-            immediateSearchQuery == query -> {
-                immediateSearchQuery = null
-            }
-
-            else -> {
-                delay(750L)
-                viewModel.search(query)
-            }
+        if (immediateSearchQuery == query) {
+            immediateSearchQuery = null
+        } else {
+            delay(750L)
         }
+        viewModel.search(query)
     }
     val gridFocusRequester = remember { FocusRequester() }
     val textFieldFocusRequester = remember { FocusRequester() }

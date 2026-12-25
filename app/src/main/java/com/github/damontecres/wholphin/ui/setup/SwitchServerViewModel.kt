@@ -109,14 +109,16 @@ class SwitchServerViewModel
                 val servers =
                     it.servers.toMutableList().apply {
                         val index = indexOfFirst { it.server.id == server.id }
-                        set(
-                            index,
-                            get(index).copy(
-                                server = server,
-                                status = result,
-                                versionSupported = supported,
-                            ),
-                        )
+                        if (index >= 0) {
+                            set(
+                                index,
+                                get(index).copy(
+                                    server = server,
+                                    status = result,
+                                    versionSupported = supported,
+                                ),
+                            )
+                        }
                     }
                 it.copy(servers = servers)
             }

@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
@@ -40,20 +41,26 @@ fun <T> MultiChoicePreference(
 //    val summary =
 //        preference.summary?.let { stringResource(it) }
 //            ?: preference.summary(context, value)
-    val selectedValues =
+    val localSelectedValues =
         remember {
             val list = mutableStateSetOf<T>()
             list.addAll(selectedValues)
             list
         }
+    LaunchedEffect(selectedValues) {
+        if (localSelectedValues != selectedValues) {
+            localSelectedValues.clear()
+            localSelectedValues.addAll(selectedValues)
+        }
+    }
 
     val onClick = { item: T ->
-        if (selectedValues.contains(item)) {
-            selectedValues.remove(item)
+        if (localSelectedValues.contains(item)) {
+            localSelectedValues.remove(item)
         } else {
-            selectedValues.add(item)
+            localSelectedValues.add(item)
         }
-        onValueChange.invoke(selectedValues.toList())
+        onValueChange.invoke(localSelectedValues.toList())
     }
 
     var dialogParams by remember { mutableStateOf<DialogParams?>(null) }
@@ -73,7 +80,7 @@ fun <T> MultiChoicePreference(
                                 supportingContent = { subtitleDisplay.invoke(index, item) },
                                 trailingContent = {
                                     GlassToggle(
-                                        checked = selectedValues.contains(item),
+                                        checked = localSelectedValues.contains(item),
                                         onCheckedChange = {
                                             onClick.invoke(item)
                                         },

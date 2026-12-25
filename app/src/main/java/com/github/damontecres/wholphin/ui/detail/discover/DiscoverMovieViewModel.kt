@@ -51,6 +51,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -376,7 +377,10 @@ class DiscoverMovieViewModel
 
         fun cancelRequest(id: Int) {
             viewModelScope.launchIO {
-                state.value.movie.successValue?.mediaInfo?.requests?.firstOrNull()?.let {
+                val currentUserId = seerrServerRepository.currentUserId.first()
+                state.value.movie.successValue?.mediaInfo?.requests
+                    ?.firstOrNull { it.requestedBy?.id == currentUserId }
+                    ?.let {
                     // TODO handle multiple requests? Or just delete self's request?
                     try {
                         seerrService.api.requestApi.requestRequestIdDelete(it.id.toString())

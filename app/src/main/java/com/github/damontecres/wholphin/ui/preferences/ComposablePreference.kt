@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -186,7 +185,7 @@ fun <T> ComposablePreference(
                     ?: preference.summary(context, value)
                     ?: preference
                         .valueToIndex(value as T)
-                        .let { values[it] }
+                        .let { values.getOrNull(it) ?: value.toString() }
             val selectedIndex = remember(value) { preference.valueToIndex.invoke(value as T) }
             ChoicePreference(
                 title = title,
@@ -214,15 +213,9 @@ fun <T> ComposablePreference(
             val summary =
                 preference.summary?.let { stringResource(it) }
                     ?: preference.summary(context, value)
-            val selectedValues =
-                remember {
-                    val list = mutableStateSetOf<Any>()
-                    list.addAll(value as List<Any>)
-                    list
-                }
             MultiChoicePreference(
                 possibleValues = preference.allValues,
-                selectedValues = selectedValues,
+                selectedValues = (value as List<Any>).toSet(),
                 title = title,
                 summary = summary,
                 onValueChange = {
