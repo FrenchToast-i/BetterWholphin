@@ -1204,6 +1204,10 @@
     <string name="tmdb_open_in_library">Open in library</string>
     <string name="stream_server_url">Stream server</string>
     <string name="stream_server_url_summary">Optional. Address of a personal stream server. A requested title plays from it until your library has its own copy.</string>
+    <string name="streamystats_url">Streamystats address</string>
+    <string name="streamystats_url_summary">Optional. Uses your watch history to pick what plays after a title. Saved on this device.</string>
+    <string name="end_picks_heading">More like this</string>
+    <string name="end_picks_hint">Select to play</string>
     <string name="tmdb_stream">Stream</string>
     <string name="tmdb_stream_hint">Jellyfin is still getting this title. Stream it now; playback switches to your library automatically once it is here.</string>
     <string name="tmdb_stream_hint_pending">Waiting for a moderator to approve this request. Stream it now; playback switches to your library automatically once it is here.</string>

@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -190,6 +191,29 @@ fun PlaybackPageContent(
     val subtitleSearchState by viewModel.subtitleSearchState.collectAsState()
     val player = playerInstance.player
     val playerBackend = playerInstance.backend
+    // The end-of-video picks show during the last seconds or credits as well as at STATE_ENDED,
+    // but never while the playlist still has a next episode to offer.
+    val nearEnd by
+        produceState(
+            initialValue = false,
+            key1 = player,
+            key2 = state.endPicks,
+            key3 = state.hasNext,
+        ) {
+            while (true) {
+                val duration = player.duration
+                val position = player.currentPosition
+                value = duration > 0L && position >= duration - END_PICKS_LEAD_MS
+                delay(400)
+            }
+        }
+    val endPicksVisible =
+        !state.isLiveTv &&
+            state.endPicks.isNotEmpty() &&
+            !state.hasNext &&
+            state.nextUp == null &&
+            !state.endPicksDismissed &&
+            (state.endScreen || state.creditsReached || nearEnd)
 
     val prefs = preferences.appPreferences.playbackPreferences
     val scope = rememberCoroutineScope()
@@ -320,10 +344,10 @@ fun PlaybackPageContent(
         seekBarState.onValueChange(skipPosition)
     }
     val keyHandler =
-        remember(preferences) {
+        remember(preferences, endPicksVisible) {
             PlaybackKeyHandler(
                 player = player,
-                controlsEnabled = state.nextUp == null,
+                controlsEnabled = state.nextUp == null && !endPicksVisible,
                 skipWithLeftRight = true,
                 seekForward = preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds,
                 seekBack = preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds,
@@ -360,7 +384,7 @@ fun PlaybackPageContent(
                 onChannelStep = { step -> viewModel.stepChannel(step) },
                 nextEpisodeAvailable = {
                     val s = viewModel.state.value
-                    !s.isLiveTv && (s.hasNext || s.nextUp != null)
+                    !s.isLiveTv && (s.hasNext || s.nextUp != null || s.endPicks.isNotEmpty())
                 },
             )
         }
@@ -426,19 +450,25 @@ fun PlaybackPageContent(
 
     val showSegment =
         state.currentSegment?.interacted == false &&
-            state.nextUp == null && !controllerViewState.controlsVisible && skipIndicatorDuration == 0L
+            state.nextUp == null && !endPicksVisible && !controllerViewState.controlsVisible && skipIndicatorDuration == 0L
     BackHandler(showSegment) {
         viewModel.updateSegment(state.currentSegment?.segment?.id, true)
     }
 
     Box(
         modifier
-            .background(if (state.nextUp == null) Color.Black else MaterialTheme.colorScheme.background),
+            .background(
+                if (state.nextUp == null && !endPicksVisible) {
+                    Color.Black
+                } else {
+                    MaterialTheme.colorScheme.background
+                },
+            ),
     ) {
         val expressive = LocalMaterialExpressive.current
         val playerSize by
             animateFloatAsState(
-                targetValue = if (state.nextUp == null) 1f else .6f,
+                targetValue = if (state.nextUp == null && !endPicksVisible) 1f else .6f,
                 animationSpec =
                     if (expressive) {
                         expressiveSpatialSpec()
@@ -829,6 +859,35 @@ fun PlaybackPageContent(
                     modifier = Modifier.focusRequester(focusRequester),
                 )
             }
+        }
+
+        // End-of-video picks: three learned suggestions, first card focused.
+        BackHandler(endPicksVisible) {
+            if (player.isPlaying) {
+                viewModel.dismissEndPicks()
+            } else {
+                viewModel.navigationManager.goBack()
+            }
+        }
+        AnimatedVisibility(
+            visible = endPicksVisible,
+            enter = if (reduceMotion) fadeIn(tween(120)) else fadeIn(tween(180)) + expandIn(),
+            exit = if (reduceMotion) fadeOut(tween(120)) else shrinkOut() + fadeOut(),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(1 - playerSize),
+        ) {
+            EndPicksOverlay(
+                picks = state.endPicks,
+                onPick = { pick ->
+                    viewModel.reportInteraction()
+                    controllerViewState.hideControls()
+                    viewModel.playPick(pick)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         // Next up episode
