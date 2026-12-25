@@ -107,7 +107,10 @@ class StreamChoiceService
         ) = saveSeriesTrackChoice(dto, type, null, ActivationFlag.ONLY_FORCED)
 
         /**
-         * Returns the [MediaSourceInfo] that matched the [ItemPlayback] or else the one with the highest resolution
+         * Returns the [MediaSourceInfo] that matched the [ItemPlayback] or else the balanced
+         * automatic pick.
+         *
+         * An explicit source chosen by the viewer always wins, even when it is the heavier one.
          */
         fun chooseSource(
             dto: BaseItemDto,
@@ -117,17 +120,22 @@ class StreamChoiceService
                 ?: chooseSource(dto.mediaSources) // dto.mediaSources?.firstOrNull()
 
         /**
-         * Returns the [MediaSourceInfo] with the highest video resolution
+         * Returns the best automatic [MediaSourceInfo] without giving up playback speed.
+         *
+         * Speed comes first: direct play is the fastest path, a direct stream (server remux)
+         * comes next, and a source the server must transcode is the slowest. Only within the same
+         * speed tier does quality decide, highest video resolution first and then the higher
+         * bitrate (the source's own, or its video track's when the server gave no total). The
+         * server's order breaks a remaining tie, because [maxWithOrNull] keeps the first winner.
+         * A lighter direct source therefore beats a larger one that would need transcoding.
          */
         fun chooseSource(sources: List<MediaSourceInfo>?) =
             sources?.letNotEmpty { sources ->
-                val result =
-                    sources.maxByOrNull { s ->
-                        s.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }?.let { video ->
-                            (video.width ?: 0) * (video.height ?: 0)
-                        } ?: 0
-                    }
-                result
+                sources.maxWithOrNull(
+                    compareBy<MediaSourceInfo> { sourceSpeedTier(it) }
+                        .thenBy { sourcePixels(it) }
+                        .thenBy { sourceBitrate(it) },
+                )
             }
 
         /**
@@ -527,6 +535,30 @@ class StreamChoiceService
                     },
             )
     }
+
+/**
+ * How fast the server can start [source]: direct play first, direct stream (remux) next, and a
+ * source that needs a transcode last. Higher is faster.
+ */
+private fun sourceSpeedTier(source: MediaSourceInfo): Int =
+    when {
+        source.supportsDirectPlay == true -> 2
+        source.supportsDirectStream == true -> 1
+        else -> 0
+    }
+
+private fun sourceVideoStream(source: MediaSourceInfo): MediaStream? =
+    source.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }
+
+/** The picture size in pixels, or 0 when the source carries no video dimensions. */
+private fun sourcePixels(source: MediaSourceInfo): Long =
+    sourceVideoStream(source)?.let { video ->
+        (video.width ?: 0).toLong() * (video.height ?: 0).toLong()
+    } ?: 0L
+
+/** The source's own bitrate, or its video track's when the server gave no total. */
+private fun sourceBitrate(source: MediaSourceInfo): Int =
+    source.bitrate ?: sourceVideoStream(source)?.bitRate ?: 0
 
 private val String?.isUnknown: Boolean
     get() =

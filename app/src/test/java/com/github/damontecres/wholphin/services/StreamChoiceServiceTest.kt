@@ -17,7 +17,13 @@ import com.github.damontecres.wholphin.preferences.UserProfileSettings
 import io.mockk.every
 import io.mockk.mockk
 import org.jellyfin.sdk.model.UUID
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.MediaProtocol
+import org.jellyfin.sdk.model.api.MediaSourceInfo
+import org.jellyfin.sdk.model.api.MediaSourceType
 import org.jellyfin.sdk.model.api.MediaStream
+import org.jellyfin.sdk.model.api.MediaStreamProtocol
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.SubtitlePlaybackMode
 import org.junit.Assert
@@ -1110,3 +1116,131 @@ private fun plc(
             ).let(::add)
         }
     }
+
+/**
+ * The automatic media source pick is balanced: the best picture wins only between sources the
+ * server can serve at the same speed, and a source that needs a transcode loses to a direct one.
+ */
+class StreamSourceChoiceTest {
+    private val service = StreamChoiceService(mockk(relaxed = true), mockk(relaxed = true))
+
+    private fun video(
+        width: Int?,
+        height: Int?,
+        bitRate: Int? = null,
+    ): MediaStream =
+        MediaStream(
+            type = MediaStreamType.VIDEO,
+            isDefault = true,
+            isForced = false,
+            isHearingImpaired = false,
+            isInterlaced = false,
+            index = 0,
+            isExternal = false,
+            isTextSubtitleStream = false,
+            supportsExternalStream = false,
+            width = width,
+            height = height,
+            bitRate = bitRate,
+        )
+
+    private fun source(
+        id: String,
+        width: Int = 1920,
+        height: Int = 1080,
+        bitrate: Int? = null,
+        videoBitRate: Int? = null,
+        directPlay: Boolean = true,
+        directStream: Boolean = false,
+    ): MediaSourceInfo =
+        MediaSourceInfo(
+            id = id,
+            name = id,
+            mediaStreams = listOf(video(width, height, videoBitRate)),
+            protocol = MediaProtocol.HTTP,
+            type = MediaSourceType.DEFAULT,
+            isRemote = false,
+            readAtNativeFramerate = false,
+            ignoreDts = false,
+            ignoreIndex = false,
+            genPtsInput = false,
+            supportsTranscoding = true,
+            supportsDirectStream = directStream,
+            supportsDirectPlay = directPlay,
+            isInfiniteStream = false,
+            requiresOpening = false,
+            requiresClosing = false,
+            requiresLooping = false,
+            supportsProbing = false,
+            transcodingSubProtocol = MediaStreamProtocol.HLS,
+            hasSegments = false,
+            bitrate = bitrate,
+        )
+
+    @Test
+    fun `highest resolution wins when both sources play directly`() {
+        val hd = source("hd", width = 1920, height = 1080)
+        val uhd = source("uhd", width = 3840, height = 2160)
+        Assert.assertSame(uhd, service.chooseSource(listOf(hd, uhd)))
+    }
+
+    @Test
+    fun `higher bitrate breaks a resolution tie`() {
+        val light = source("light", bitrate = 8_000_000)
+        val heavy = source("heavy", bitrate = 20_000_000)
+        Assert.assertSame(heavy, service.chooseSource(listOf(light, heavy)))
+    }
+
+    @Test
+    fun `the video bitrate is used when the source has no total bitrate`() {
+        val light = source("light", videoBitRate = 8_000_000)
+        val heavy = source("heavy", videoBitRate = 20_000_000)
+        Assert.assertSame(heavy, service.chooseSource(listOf(light, heavy)))
+    }
+
+    @Test
+    fun `a direct playing stream beats a larger stream that needs transcoding`() {
+        val directHd = source("direct-hd", width = 1920, height = 1080, directPlay = true)
+        val transcodeUhd =
+            source("transcode-uhd", width = 3840, height = 2160, directPlay = false, directStream = false)
+        Assert.assertSame(directHd, service.chooseSource(listOf(transcodeUhd, directHd)))
+    }
+
+    @Test
+    fun `a direct stream beats a transcode when both are the same size`() {
+        val transcode = source("transcode", directPlay = false, directStream = false)
+        val direct = source("direct", directPlay = false, directStream = true)
+        Assert.assertSame(direct, service.chooseSource(listOf(transcode, direct)))
+    }
+
+    @Test
+    fun `the largest quality wins when every source needs transcoding`() {
+        val hd = source("hd", width = 1920, height = 1080, directPlay = false, directStream = false)
+        val uhd = source("uhd", width = 3840, height = 2160, directPlay = false, directStream = false)
+        Assert.assertSame(uhd, service.chooseSource(listOf(hd, uhd)))
+    }
+
+    @Test
+    fun `an explicit user choice always wins`() {
+        val lightId = UUID.randomUUID()
+        val light = source(lightId.toString(), bitrate = 8_000_000)
+        val heavy = source("heavy", width = 3840, height = 2160, bitrate = 40_000_000)
+        val dto = BaseItemDto(id = UUID.randomUUID(), type = BaseItemKind.MOVIE, mediaSources = listOf(heavy, light))
+        val playback = ItemPlayback(rowId = 1, userId = 1, itemId = UUID.randomUUID(), sourceId = lightId)
+        Assert.assertSame(light, service.chooseSource(dto, playback))
+    }
+
+    @Test
+    fun `with no explicit choice the balanced pick is used`() {
+        val light = source("light", bitrate = 8_000_000)
+        val heavy = source("heavy", width = 3840, height = 2160, bitrate = 40_000_000)
+        val dto = BaseItemDto(id = UUID.randomUUID(), type = BaseItemKind.MOVIE, mediaSources = listOf(light, heavy))
+        Assert.assertSame(heavy, service.chooseSource(dto, null))
+    }
+
+    @Test
+    fun `no sources returns null`() {
+        Assert.assertNull(service.chooseSource(emptyList<MediaSourceInfo>()))
+        Assert.assertNull(service.chooseSource(null))
+    }
+}
