@@ -46,12 +46,21 @@ class StarRadioService
         private val lock = Any()
         private var consumers = 0
         private var pollJob: Job? = null
+        private var hlsJob: Job? = null
         private var baseUrl: String = StarRadioConfig.DEFAULT_BASE_URL
+        private val hlsClockTracker = StarHlsClockTracker()
+        private var hlsClockState = StarHlsClockTracker.State()
 
         fun acquire(url: String = StarRadioConfig.DEFAULT_BASE_URL) {
             synchronized(lock) {
                 consumers += 1
-                baseUrl = StarRadioConfig.normalizedBaseUrl(url)
+                val normalized = StarRadioConfig.normalizedBaseUrl(url)
+                if (normalized != baseUrl) {
+                    // Another station address: the old playlist clock says nothing about this one.
+                    baseUrl = normalized
+                    hlsClockState = StarHlsClockTracker.State()
+                    _state.update { it.copy(hlsCorrectionMs = null) }
+                }
                 if (pollJob?.isActive != true) {
                     pollJob =
                         defaultScope.launch {
@@ -72,6 +81,31 @@ class StarRadioService
                             }
                         }
                 }
+                if (hlsJob?.isActive != true) {
+                    hlsJob =
+                        defaultScope.launch {
+                            while (isActive) {
+                                val polledAt = SystemClock.elapsedRealtime()
+                                val body = fetchHlsPlaylist(baseUrl)
+                                if (body != null) {
+                                    val snapshot = _state.value
+                                    val serverEpochOffsetMs =
+                                        snapshot.nowPlaying?.serverTimeMs?.let { it - snapshot.fetchedAtMs }
+                                    hlsClockState =
+                                        hlsClockTracker.onPlaylist(
+                                            hlsClockState,
+                                            body,
+                                            polledAt,
+                                            serverEpochOffsetMs,
+                                        )
+                                    _state.update {
+                                        it.copy(hlsCorrectionMs = hlsClockState.correctionMs)
+                                    }
+                                }
+                                delay(StarRadioConfig.HLS_CLOCK_POLL_MS)
+                            }
+                        }
+                }
             }
         }
 
@@ -81,9 +115,39 @@ class StarRadioService
                 if (consumers == 0) {
                     pollJob?.cancel()
                     pollJob = null
+                    hlsJob?.cancel()
+                    hlsJob = null
                 }
             }
         }
+
+        /**
+         * Reads the station's HLS media playlist for the stream clock measurement. A failure is
+         * silent here: the now-playing poll owns the station's reachable state, and the lyric
+         * clock falls back to the fixed delay until the playlist can be read again.
+         */
+        private suspend fun fetchHlsPlaylist(url: String): String? =
+            withContext(WholphinDispatchers.IO) {
+                try {
+                    val request =
+                        Request
+                            .Builder()
+                            .url(StarRadioConfig.hlsUrl(url))
+                            .header("Cache-Control", "no-cache")
+                            .build()
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            null
+                        } else {
+                            response.body.string().takeIf { it.isNotBlank() }
+                        }
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    null
+                }
+            }
 
         suspend fun fetchOnce(url: String = baseUrl): StarNowPlaying? =
             withContext(WholphinDispatchers.IO) {
@@ -105,12 +169,13 @@ class StarRadioService
                             markUnreachable()
                             null
                         } else {
-                            _state.value =
-                                StarRadioState(
+                            _state.update {
+                                it.copy(
                                     nowPlaying = parsed,
                                     fetchedAtMs = SystemClock.elapsedRealtime(),
                                     reachable = true,
                                 )
+                            }
                             parsed
                         }
                     }

@@ -315,13 +315,15 @@ class NowPlayingViewModel
         }
 
         /**
-         * The wall-clock time (Unix ms) of the audio the player is rendering right now, if the HLS
-         * playlist carries `EXT-X-PROGRAM-DATE-TIME`. Media3 maps that date onto the live window,
-         * so `windowStartTimeMs + currentPosition` follows buffering, reconnects and the sliding
-         * live playlist exactly. Null when the player or station has no programme-date-time, in
-         * which case the fixed-delay fallback is used.
+         * The station's printed `EXT-X-PROGRAM-DATE-TIME` time (Unix ms) of the audio the player
+         * is rendering right now. Media3 maps the playlist date onto the live window, so
+         * `windowStartTimeMs + currentPosition` follows buffering, reconnects and the sliding
+         * live playlist. This is the station's *printed* time, not the real audio time: the
+         * station's PDT labels run behind the audio in the segments, so it must be corrected by
+         * the measured [StarRadioState.hlsCorrectionMs]. Null when the player or station has no
+         * programme-date-time.
          */
-        private suspend fun playerStreamTimeMs(): Long? =
+        private suspend fun playerPrintedStreamTimeMs(): Long? =
             onMain {
                 val timeline = player.currentTimeline
                 if (timeline.isEmpty) return@onMain null
@@ -331,6 +333,17 @@ class NowPlayingViewModel
                 if (windowStartMs == C.TIME_UNSET) return@onMain null
                 windowStartMs + player.currentPosition
             }
+
+        /**
+         * Real wall-clock time (Unix ms) of the audio being heard, or null when the HLS stream
+         * clock or its measured correction is not available yet (the caller then uses the
+         * fixed-delay fallback).
+         */
+        private suspend fun playerStreamTimeMs(): Long? {
+            val printed = playerPrintedStreamTimeMs() ?: return null
+            val correction = starRadioService.state.value.hlsCorrectionMs ?: return null
+            return printed + correction
+        }
 
         /** Audible song position from the player's stream time, or the fixed-delay estimate. */
         private suspend fun radioPositionMs(
