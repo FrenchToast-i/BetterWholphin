@@ -88,7 +88,14 @@ internal fun LyricsContent(
     // `WordHighlight` compares with the cues' own unit, so the page's milliseconds and the file's
     // millisecond offset are moved to ticks here, once, by `LyricClock`.
     val sheetPosition = positionMs?.plus(lyrics?.offsetMs ?: 0L)?.let { LyricsParse.msToTicks(it) }
-    val waiting = remember(lines, current, sheetPosition) { WordHighlight.waitingShares(lines, current, sheetPosition) }
+    val fill =
+        remember(lines, current, sheetPosition) {
+            if (current != null && current in lines.indices) {
+                WordHighlight.fill(lines[current].cues, lines[current].text.length, sheetPosition)
+            } else {
+                null
+            }
+        }
     val lineHeight = 62.dp
     val density = LocalDensity.current
     // The sheet moves in pixels, not in dp numbers: `graphicsLayer.translationY` is pixels,
@@ -142,7 +149,7 @@ internal fun LyricsContent(
                             current = null,
                             lineHeight = lineHeight,
                             glass = glass,
-                            waiting = 0f,
+                            fill = null,
                         )
                     }
                 }
@@ -192,7 +199,7 @@ internal fun LyricsContent(
                     current = current,
                     lineHeight = lineHeight,
                     glass = glass,
-                    waiting = waiting.getOrElse(index) { 0f },
+                    fill = if (index == current) fill else null,
                 )
             }
         }
@@ -260,9 +267,9 @@ internal fun LyricsContent(
  * is full size and full colour, the next two lines are readable, and everything further away is
  * the haze that makes the middle obvious.
  *
- * [waiting] is the share of the current line that is not yet sung. The line is one text with two
- * styles, cut at the character where the voice is, so the dim part stays in place and no word
- * moves when the fill passes it.
+ * [fill] gives the current line's word-timed three inks: already sung stays white, the word
+ * being sung now stands out in warm gold and bold, and the words still to come wait dimmed in
+ * place. One text with spans, so no word moves as the highlight passes it.
  */
 @Composable
 private fun LyricRow(
@@ -271,7 +278,7 @@ private fun LyricRow(
     current: Int?,
     lineHeight: Dp,
     glass: Boolean,
-    waiting: Float,
+    fill: WordFill?,
 ) {
     val expressive = LocalMaterialExpressive.current
     val reduceMotion = LocalReduceMotion.current
@@ -340,18 +347,45 @@ private fun LyricRow(
                 )
             }
 
-            isCurrent && waiting > 0f -> {
-                // Word-timed: the sung part white, the rest waiting at a third of the light.
-                val text = line.text.trim()
-                val sungEnd = (text.length * (1f - waiting)).toInt().coerceIn(0, text.length)
+            isCurrent && fill != null && (fill.currentStart != null || fill.sungEnd < line.text.length) -> {
+                // Word-timed: sung white, current word warm gold and bold, waiting dimmed in place.
+                val text = line.text.trimEnd()
+                val sungEnd = fill.sungEnd.coerceIn(0, text.length)
+                val curStart = fill.currentStart?.coerceIn(0, text.length)
+                val curEnd = fill.currentEnd?.coerceIn(curStart ?: 0, text.length)
                 Text(
                     text =
                         buildAnnotatedString {
-                            withStyle(SpanStyle(color = Color.White)) {
-                                append(text.substring(0, sungEnd))
-                            }
-                            withStyle(SpanStyle(color = Color.White.copy(alpha = 0.34f))) {
-                                append(text.substring(sungEnd))
+                            if (curStart != null && curEnd != null && curEnd > curStart) {
+                                if (curStart > 0) {
+                                    withStyle(SpanStyle(color = Color.White)) {
+                                        append(text.substring(0, curStart))
+                                    }
+                                }
+                                withStyle(
+                                    SpanStyle(
+                                        color = Color(0xFFFFE082),
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                ) {
+                                    append(text.substring(curStart, curEnd))
+                                }
+                                if (curEnd < text.length) {
+                                    withStyle(SpanStyle(color = Color.White.copy(alpha = 0.32f))) {
+                                        append(text.substring(curEnd))
+                                    }
+                                }
+                            } else {
+                                if (sungEnd > 0) {
+                                    withStyle(SpanStyle(color = Color.White)) {
+                                        append(text.substring(0, sungEnd))
+                                    }
+                                }
+                                if (sungEnd < text.length) {
+                                    withStyle(SpanStyle(color = Color.White.copy(alpha = 0.32f))) {
+                                        append(text.substring(sungEnd))
+                                    }
+                                }
                             }
                         },
                     style = style,

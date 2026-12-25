@@ -9,8 +9,10 @@ import androidx.core.content.ContextCompat
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import com.github.damontecres.wholphin.data.model.AudioItem
 import com.github.damontecres.wholphin.preferences.AppPreference
@@ -312,6 +314,36 @@ class NowPlayingViewModel
             }
         }
 
+        /**
+         * The wall-clock time (Unix ms) of the audio the player is rendering right now, if the HLS
+         * playlist carries `EXT-X-PROGRAM-DATE-TIME`. Media3 maps that date onto the live window,
+         * so `windowStartTimeMs + currentPosition` follows buffering, reconnects and the sliding
+         * live playlist exactly. Null when the player or station has no programme-date-time, in
+         * which case the fixed-delay fallback is used.
+         */
+        private suspend fun playerStreamTimeMs(): Long? =
+            onMain {
+                val timeline = player.currentTimeline
+                if (timeline.isEmpty) return@onMain null
+                val window = Timeline.Window()
+                timeline.getWindow(player.currentMediaItemIndex, window)
+                val windowStartMs = window.windowStartTimeMs
+                if (windowStartMs == C.TIME_UNSET) return@onMain null
+                windowStartMs + player.currentPosition
+            }
+
+        /** Audible song position from the player's stream time, or the fixed-delay estimate. */
+        private suspend fun radioPositionMs(
+            nowPlaying: StarNowPlaying?,
+            fetchedAtMs: Long,
+        ): Long {
+            val streamTimeMs = playerStreamTimeMs()
+            if (streamTimeMs != null) {
+                StarRadioPosition.audiblePositionAtStreamTimeMs(nowPlaying, streamTimeMs)?.let { return it }
+            }
+            return StarRadioPosition.audiblePositionMs(nowPlaying, fetchedAtMs, SystemClock.elapsedRealtime())
+        }
+
         private suspend fun updateRadioTrack(
             nowPlaying: StarNowPlaying?,
             reachable: Boolean?,
@@ -332,10 +364,10 @@ class NowPlayingViewModel
                 return
             }
             val previous = before.radioNowPlaying?.takeIf { it.trackKey != nowPlaying.trackKey }
-            if (previous != null && StarRadioPosition.switchHoldMs(nowPlaying, StarRadioConfig.STREAM_DELAY_MS) > 0L) {
-                // The feed has changed item, but the audio in the viewer's ears is still the end of
-                // the previous item. Keep the previous item and its lyric sheet on screen until the
-                // stream delay has passed, so the highlight changes with the sound, not the feed.
+            if (previous != null) {
+                // The feed has changed item, but the audio in the viewer's ears can still be the
+                // end of the previous item. With the player's stream time the boundary is exact:
+                // the new item's raw position is negative until its first sample is audible.
                 val lyrics = before.lyrics
                 val previousOutcome = before.lyricOutcome
                 while (currentCoroutineContext().isActive) {
@@ -343,19 +375,33 @@ class NowPlayingViewModel
                     val sameTrack = latest.nowPlaying?.trackKey == nowPlaying.trackKey
                     val next = if (sameTrack) latest.nowPlaying else nowPlaying
                     val nextFetchedAt = if (sameTrack) latest.fetchedAtMs else snapshot.fetchedAtMs
-                    val now = SystemClock.elapsedRealtime()
-                    val remainingHold =
-                        StarRadioPosition.switchHoldMs(next, StarRadioConfig.STREAM_DELAY_MS) -
-                            (now - nextFetchedAt).coerceAtLeast(0L)
-                    if (remainingHold <= 0L) break
-                    val pos =
-                        StarRadioPosition.previousPositionDuringHold(
-                            previous,
-                            next,
-                            nextFetchedAt,
-                            now,
-                            StarRadioConfig.STREAM_DELAY_MS,
-                        )
+                    val streamTimeMs = playerStreamTimeMs()
+                    val rawNext =
+                        streamTimeMs?.let { StarRadioPosition.elapsedAtStreamTimeMs(next, it) }
+                    val pos: Long
+                    if (rawNext != null) {
+                        if (rawNext >= 0L) break
+                        val previousDurationMs =
+                            previous.durationSeconds
+                                ?.takeIf { it.isFinite() && it > 0.0 }
+                                ?.let { (it * 1000.0).toLong() } ?: 0L
+                        pos = (previousDurationMs + rawNext).coerceIn(0L, previousDurationMs)
+                    } else {
+                        // Fallback when the station or player has no programme-date-time.
+                        val now = SystemClock.elapsedRealtime()
+                        val remainingHold =
+                            StarRadioPosition.switchHoldMs(next, StarRadioConfig.STREAM_DELAY_MS) -
+                                (now - nextFetchedAt).coerceAtLeast(0L)
+                        if (remainingHold <= 0L) break
+                        pos =
+                            StarRadioPosition.previousPositionDuringHold(
+                                previous,
+                                next,
+                                nextFetchedAt,
+                                now,
+                                StarRadioConfig.STREAM_DELAY_MS,
+                            )
+                    }
                     val lyricIndex =
                         lyrics?.let { LyricScroller.indexAt(it.lyrics, it.offsetMs + pos) }
                     state.update {
@@ -371,7 +417,7 @@ class NowPlayingViewModel
                     delay(150.milliseconds)
                 }
             }
-            val position = StarRadioPosition.audiblePositionMs(nowPlaying, snapshot.fetchedAtMs, SystemClock.elapsedRealtime())
+            val position = radioPositionMs(nowPlaying, snapshot.fetchedAtMs)
             state.update {
                 it.copy(
                     radioNowPlaying = nowPlaying,
@@ -384,12 +430,7 @@ class NowPlayingViewModel
                 val outcome = fetchLyrics(lyricItemId, nowPlaying)
                 val lyrics = (outcome as? LyricOutcome.Loaded)?.sheet
                 Timber.d("Got radio lyrics for %s: %s", lyricItemId, outcome.javaClass.simpleName)
-                val audiblePosition =
-                    StarRadioPosition.audiblePositionMs(
-                        nowPlaying,
-                        snapshot.fetchedAtMs,
-                        SystemClock.elapsedRealtime(),
-                    )
+                val audiblePosition = radioPositionMs(nowPlaying, snapshot.fetchedAtMs)
                 val lyricIndex =
                     lyrics?.let { LyricScroller.indexAt(it.lyrics, it.offsetMs + audiblePosition) }
                 state.update {
@@ -403,12 +444,17 @@ class NowPlayingViewModel
                 if (lyrics != null) {
                     while (currentCoroutineContext().isActive) {
                         val latest = starRadioService.state.value
+                        val sameTrack = latest.nowPlaying?.trackKey == nowPlaying.trackKey
+                        val current = if (sameTrack) latest.nowPlaying else nowPlaying
+                        val fetchedAt = if (sameTrack) latest.fetchedAtMs else snapshot.fetchedAtMs
+                        val streamTimeMs = playerStreamTimeMs()
                         val pos =
-                            StarRadioPosition.audiblePositionMs(
-                                latest.nowPlaying,
-                                latest.fetchedAtMs,
-                                SystemClock.elapsedRealtime(),
-                            )
+                            streamTimeMs?.let { StarRadioPosition.audiblePositionAtStreamTimeMs(current, it) }
+                                ?: StarRadioPosition.audiblePositionMs(
+                                    current,
+                                    fetchedAt,
+                                    SystemClock.elapsedRealtime(),
+                                )
                         val index = LyricScroller.indexAt(lyrics.lyrics, lyrics.offsetMs + pos)
                         state.update {
                             it.copy(radioPositionMs = pos, currentLyricIndex = index)
@@ -428,12 +474,16 @@ class NowPlayingViewModel
             }
             while (currentCoroutineContext().isActive) {
                 val latest = starRadioService.state.value
+                val sameTrack = latest.nowPlaying?.trackKey == nowPlaying.trackKey
+                val current = if (sameTrack) latest.nowPlaying else nowPlaying
+                val fetchedAt = if (sameTrack) latest.fetchedAtMs else snapshot.fetchedAtMs
                 val pos =
-                    StarRadioPosition.audiblePositionMs(
-                        latest.nowPlaying,
-                        latest.fetchedAtMs,
-                        SystemClock.elapsedRealtime(),
-                    )
+                    playerStreamTimeMs()?.let { StarRadioPosition.audiblePositionAtStreamTimeMs(current, it) }
+                        ?: StarRadioPosition.audiblePositionMs(
+                            current,
+                            fetchedAt,
+                            SystemClock.elapsedRealtime(),
+                        )
                 state.update { it.copy(radioPositionMs = pos) }
                 delay(500.milliseconds)
             }
@@ -460,6 +510,8 @@ class NowPlayingViewModel
                     lyricCache.put(itemId, upgraded)
                     upgraded
                 } else {
+                    // Cache the line-only fallback too, so a song with no word source does not
+                    // re-query every source on every reload.
                     base
                 }
             } ?: base

@@ -160,6 +160,58 @@ class TtmlLyricsTest {
     }
 
     @Test
+    fun `word fill separates sung text, the current word and upcoming text`() {
+        val sheet = TtmlLyrics.parse(lrcRedTtml)!!
+        val line = sheet.lyrics[0]
+        // Between two words: the first is sung (3 chars), no current word, the rest waits.
+        val gapCues =
+            listOf(
+                WordCue(position = 0, endPosition = 3, start = LyricsParse.msToTicks(1_000L), end = LyricsParse.msToTicks(2_000L)),
+                WordCue(position = 4, endPosition = 6, start = LyricsParse.msToTicks(3_000L), end = LyricsParse.msToTicks(4_000L)),
+            )
+        val gap = WordHighlight.fill(gapCues, 8, LyricsParse.msToTicks(2_500L))!!
+        assertEquals(3, gap.sungEnd)
+        assertNull(gap.currentStart)
+        assertNull(gap.currentEnd)
+        // Halfway through "Out": it is the current word, range 0..3, not yet counted as sung.
+        val active = WordHighlight.fill(line.cues, line.text.length, LyricsParse.msToTicks(7_087L))!!
+        assertEquals(0, active.sungEnd)
+        assertEquals(0, active.currentStart)
+        assertEquals(3, active.currentEnd)
+        assertEquals(0.5f, active.currentFraction, 0.02f)
+        // After the last word the whole line is sung and no word is current.
+        val done = WordHighlight.fill(line.cues, line.text.length, LyricsParse.msToTicks(11_000L))!!
+        assertEquals(line.text.length, done.sungEnd)
+        assertNull(done.currentStart)
+        // A line without cues has no fill.
+        assertNull(WordHighlight.fill(null, 10, LyricsParse.msToTicks(1_000L)))
+    }
+
+    @Test
+    fun `binimum results keep only matching word-timed lrc red candidates within ten seconds`() {
+        val body =
+            """
+            {"results":[
+              {"timing_type":"none","track_name":"White Christmas","artist_name":"Bing Crosby","duration":180,"lyricsUrl":"https://lrc.red/s/AAAAAAAAAAAA.ttml"},
+              {"timing_type":"line","track_name":"White Christmas","artist_name":"Bing Crosby","duration":178,"lyricsUrl":"https://lrc.red/s/BBBBBBBBBBBB.ttml"},
+              {"timing_type":"word","track_name":"White Christmas","artist_name":"Bing Crosby","duration":181,"lyricsUrl":"https://lrc.red/s/GB67V1230784.ttml"},
+              {"timing_type":"word","track_name":"White Christmas","artist_name":"Bing Crosby","duration":230,"lyricsUrl":"https://lrc.red/s/CCCCCCCCCCCC.ttml"},
+              {"timing_type":"word","track_name":"White Christmas","artist_name":"Other Singer","duration":179,"lyricsUrl":"https://lrc.red/s/DDDDDDDDDDDD.ttml"},
+              {"timing_type":"word","track_name":"White Christmas","artist_name":"Bing Crosby","duration":180,"lyricsUrl":"https://example.com/notlrc.ttml"}
+            ]}
+            """.trimIndent()
+        val query = TtmlQuery("White Christmas", "Bing Crosby", "Christmas", 179.2)
+        assertEquals(
+            listOf("https://lrc.red/s/GB67V1230784.ttml"),
+            ArchiveTuneTtmlPick.binimumCandidates(body, query),
+        )
+        assertEquals(
+            "https://lyrics-api.binimum.org/?track=It%27s%20Christmas&artist=Band%20Aid&album=Christmas&duration=223",
+            ArchiveTuneTtmlFetcher.binimumUrl(TtmlQuery("It's Christmas", "Band Aid", "Christmas", 222.53)),
+        )
+    }
+
+    @Test
     fun `source URLs carry the song metadata and the identifying user agent is not in the URL`() {
         val query = TtmlQuery("It's Christmas", "Band Aid", "Christmas", 222.53)
         val youLy = ArchiveTuneTtmlFetcher.youLyPlusUrl("https://lyricsplus.binimum.org/", query)

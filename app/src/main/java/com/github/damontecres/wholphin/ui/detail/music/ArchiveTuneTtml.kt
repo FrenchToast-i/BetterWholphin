@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder
 import java.text.Normalizer
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -112,6 +113,49 @@ internal object ArchiveTuneTtmlPick {
         return out
     }
 
+    /**
+     * Picks word-timed results from a Binimum lyrics-api answer. The API indexes lrc.red by
+     * title, artist and an *integer* duration and reports each result's `timing_type`; only
+     * `word` results can give word cues. The station's Jellyfin duration can differ from a
+     * source release by a few seconds, so word results get a wider 10 s tolerance than the
+     * lrc.red search's 3 s.
+     */
+    fun binimumCandidates(
+        body: String?,
+        query: TtmlQuery,
+    ): List<String> {
+        val root = runCatching { body?.let { Json.parseToJsonElement(it) } }.getOrNull() as? JsonObject
+            ?: return emptyList()
+        val results = root["results"] as? JsonArray ?: return emptyList()
+        val wantedTitle = norm(query.title)
+        if (wantedTitle.isEmpty()) return emptyList()
+        val wantedArtists = splitArtists(query.artist)
+        val wantedDuration = query.durationSeconds?.takeIf { it.isFinite() && it > 0.0 }
+        val out = mutableListOf<String>()
+        for (element in results) {
+            val item = element as? JsonObject ?: continue
+            if (!item.string("timing_type").equals("word", ignoreCase = true)) continue
+            val url = item.string("lyricsUrl") ?: continue
+            if (!url.startsWith("https://lrc.red/")) continue
+            val title = item.string("track_name") ?: continue
+            val artist = item.string("artist_name") ?: continue
+            val candidateTitle = norm(title)
+            val titleMatches =
+                candidateTitle == wantedTitle ||
+                    candidateTitle.contains(wantedTitle) ||
+                    wantedTitle.contains(candidateTitle)
+            if (!titleMatches) continue
+            if (!artistMatches(wantedArtists, artist)) continue
+            val duration = item.double("duration")
+            if (wantedDuration != null && duration != null && duration > 0.0 && abs(duration - wantedDuration) > 10.0) {
+                continue
+            }
+            out += url
+            if (out.size >= 3) break
+        }
+        return out
+    }
+
     private fun cleanTitle(value: String): String {
         var result = bracketsRegex.replace(value, "")
         result = featuringRegex.replace(result, "")
@@ -173,12 +217,16 @@ internal object ArchiveTuneTtmlPick {
  * lrc.red credit in its metadata.
  */
 internal class ArchiveTuneTtmlFetcher(
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val format: Json,
 ) {
+    // Each source call has its own short timeout: a dead mirror must not hold the lyric sheet
+    // loading for the whole request. The derived client shares the caller's connection pool.
+    private val http: OkHttpClient = client.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+
     suspend fun fetch(query: TtmlQuery): LyricOutcome.Loaded? =
         withContext(WholphinDispatchers.IO) {
-            fetchYouLyPlus(query) ?: fetchLrcRed(query)
+            fetchYouLyPlus(query) ?: fetchLrcRed(query) ?: fetchBinimum(query)
         }
 
     private fun fetchYouLyPlus(query: TtmlQuery): LyricOutcome.Loaded? {
@@ -219,6 +267,32 @@ internal class ArchiveTuneTtmlFetcher(
         return null
     }
 
+    /**
+     * Last word source: the Binimum lyrics-api index, which marks word-timed lrc.red results
+     * (including recordings the lrc.red search does not surface in its top hits).
+     */
+    private fun fetchBinimum(query: TtmlQuery): LyricOutcome.Loaded? {
+        val body = get(binimumUrl(query)) ?: return null
+        val urls = ArchiveTuneTtmlPick.binimumCandidates(body, query)
+        for (url in urls) {
+            val ttml = get(url) ?: continue
+            val sheet = TtmlLyrics.parse(ttml) ?: continue
+            if (WordHighlight.hasCues(sheet.lyrics)) {
+                val credited =
+                    sheet.copy(
+                        metadata =
+                            LyricSheetMetadata(
+                                isSynced = true,
+                                author = "lrc.red",
+                                creator = url,
+                            ),
+                    )
+                return LyricOutcome.Loaded(credited, "Binimum")
+            }
+        }
+        return null
+    }
+
     private fun get(url: String): String? =
         try {
             val request =
@@ -228,7 +302,7 @@ internal class ArchiveTuneTtmlFetcher(
                     .header("User-Agent", USER_AGENT)
                     .header("Accept", "*/*")
                     .build()
-            client.newCall(request).execute().use { response ->
+            http.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 response.body?.string()?.takeIf { it.isNotBlank() }
             }
@@ -262,6 +336,15 @@ internal class ArchiveTuneTtmlFetcher(
 
         internal fun lrcRedSearchUrl(query: TtmlQuery): String =
             "https://lrc.red/search.json?q=" + encode(ArchiveTuneTtmlPick.lrcRedQuery(query))
+
+        /** Binimum's API takes an integer duration (a decimal duration is rejected with HTTP 400). */
+        internal fun binimumUrl(query: TtmlQuery): String {
+            val builder = StringBuilder("https://lyrics-api.binimum.org/?track=").append(encode(query.title))
+            builder.append("&artist=").append(encode(query.artist))
+            query.album?.takeIf { it.isNotBlank() }?.let { builder.append("&album=").append(encode(it)) }
+            query.durationParam?.let { builder.append("&duration=").append(it) }
+            return builder.toString()
+        }
 
         private fun encode(value: String): String =
             URLEncoder.encode(value, "UTF-8").replace("+", "%20")

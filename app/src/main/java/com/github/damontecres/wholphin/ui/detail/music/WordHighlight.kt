@@ -40,6 +40,32 @@ internal object WordHighlight {
         textLength: Int,
         positionTicks: Long?,
     ): Float? {
+        val fill = fill(cues, textLength, positionTicks) ?: return null
+        return if (fill.currentStart != null && fill.currentEnd != null) {
+            // The line fill steps a whole character at a time, as it always has.
+            val within =
+                (fill.currentStart + (fill.currentEnd - fill.currentStart) * fill.currentFraction)
+                    .toInt()
+                    .coerceIn(fill.currentStart, fill.currentEnd)
+            within.toFloat() / textLength
+        } else {
+            fill.sungEnd.toFloat() / textLength
+        }
+    }
+
+    /**
+     * The three inks of a word-timed line at [positionTicks]: how much is already sung, and the
+     * word (or syllable) being sung now. [sungEnd] is the character where the current word starts
+     * (all text before it is sung). [currentStart]/[currentEnd] are the active cue's character
+     * range and [currentFraction] is how far through its own duration it is, 0..1.
+     *
+     * Returns null when the line has no cues or no position.
+     */
+    fun fill(
+        cues: List<WordCue>?,
+        textLength: Int,
+        positionTicks: Long?,
+    ): WordFill? {
         if (cues.isNullOrEmpty() || textLength <= 0 || positionTicks == null) return null
         val sorted = cues.filter { it.start != null || it.end != null }
         if (sorted.isEmpty()) return null
@@ -47,7 +73,7 @@ internal object WordHighlight {
         val firstStart = sorted.first().start
         // Before the first word the line waits, unlit: a line that lights up at its start time
         // but is not yet sung reads as a broken clock.
-        if (firstStart != null && position < firstStart) return 0f
+        if (firstStart != null && position < firstStart) return WordFill(0, null, null, 0f)
         var sungCharacters = 0
         for (cue in sorted) {
             val start = cue.start ?: continue
@@ -63,19 +89,25 @@ internal object WordHighlight {
                         sungCharacters = maxOf(sungCharacters, to)
                     } else {
                         val span = (end - start).coerceAtLeast(1)
-                        val part = (position - start).toFloat() / span
-                        val within = (from + (to - from) * part).toInt().coerceIn(from, to)
-                        return within.toFloat() / textLength
+                        val part = ((position - start).toFloat() / span).coerceIn(0f, 1f)
+                        return WordFill(sungCharacters, from, to, part)
                     }
                 }
-                else -> break
+                else -> {
+                    // A gap between the previous word and the next one: nothing is active now.
+                    return WordFill(sungCharacters, null, null, 0f)
+                }
             }
         }
         // Past the last cue, or a cue with no start, the line is as far as it has got. A line
         // that has begun is never left half-lit by arithmetic: if every cue was passed, the whole
         // line is sung.
         val lastEnd = sorted.mapNotNull { it.end }.maxOrNull()
-        return if (lastEnd != null && position >= lastEnd) 1f else sungCharacters.toFloat() / textLength
+        return if (lastEnd != null && position >= lastEnd) {
+            WordFill(textLength, null, null, 1f)
+        } else {
+            WordFill(sungCharacters, null, null, 0f)
+        }
     }
 
     /** Whether any line of the sheet carries word cues; false means a line-by-line lyric. */
@@ -101,6 +133,14 @@ internal object WordHighlight {
             }
         }
 }
+
+/** The current fill of a word-timed line, in line characters. */
+internal data class WordFill(
+    val sungEnd: Int,
+    val currentStart: Int?,
+    val currentEnd: Int?,
+    val currentFraction: Float,
+)
 
 /**
  * One line of a lyric answer, as this app reads it.

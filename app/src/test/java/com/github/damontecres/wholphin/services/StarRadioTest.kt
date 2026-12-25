@@ -108,6 +108,33 @@ class StarRadioTest {
     }
 
     @Test
+    fun `parser reads the station server timestamp when present`() {
+        val song = StarNowPlayingParser.parse(songJson.replace("\"queueAhead\":2", "\"queueAhead\":2,\"serverTimeMs\":1798156776379"))
+        assertNotNull(song)
+        assertEquals(1798156776379L, song!!.serverTimeMs)
+        assertNull(StarNowPlayingParser.parse(songJson)!!.serverTimeMs)
+    }
+
+    @Test
+    fun `stream time maps the station clock exactly and exposes the track boundary`() {
+        val song = StarNowPlayingParser.parse(songJson)!!
+        // The station was 47.1 s in when it answered at server time 1000000.
+        val timed = song.copy(serverTimeMs = 1_000_000L)
+        // 3 s later the rendered audio is 50.1 s into the song, whatever the HLS window is.
+        assertEquals(50_100L, StarRadioPosition.elapsedAtStreamTimeMs(timed, 1_003_000L))
+        assertEquals(50_100L, StarRadioPosition.audiblePositionAtStreamTimeMs(timed, 1_003_000L))
+        // A stream time before the item begins is negative: the previous item is still heard.
+        val fresh = timed.copy(elapsedSeconds = 2.0)
+        assertEquals(-1_000L, StarRadioPosition.elapsedAtStreamTimeMs(fresh, 997_000L))
+        assertEquals(0L, StarRadioPosition.audiblePositionAtStreamTimeMs(fresh, 997_000L))
+        // Past the end it clamps to the duration.
+        assertEquals(189_090L, StarRadioPosition.audiblePositionAtStreamTimeMs(timed, 5_000_000L))
+        // Without a server timestamp the stream-time path is unavailable (fixed fallback).
+        assertNull(StarRadioPosition.elapsedAtStreamTimeMs(song, 1_000_000L))
+        assertNull(StarRadioPosition.audiblePositionAtStreamTimeMs(song, 1_000_000L))
+    }
+
+    @Test
     fun `track switch holds the previous item for the stream delay`() {
         val next = StarNowPlayingParser.parse(songJson)!!
         val previous = next.copy(durationSeconds = 200.0, startedAt = "2026-12-23T23:45:00Z")

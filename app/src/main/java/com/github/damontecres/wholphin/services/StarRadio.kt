@@ -38,8 +38,10 @@ object StarRadioConfig {
      * pipeline buffer, so the heard audio lags `now-playing.json` by about 7.3 s. The station
      * position used for lyrics and the transport subtracts this delay so they follow what is heard.
      *
-     * The exact lag would need a server timestamp: `EXT-X-PROGRAM-DATE-TIME` in the playlist or a
-     * `streamDelayMs` field in `now-playing.json`. Neither is present today.
+     * This constant is the fallback when the station or player does not provide the exact
+     * mapping: `now-playing.json` now carries `serverTimeMs` and the HLS playlist carries
+     * `EXT-X-PROGRAM-DATE-TIME`, so the normal path uses the player's own stream time
+     * (`windowStartTimeMs + currentPosition`) against the station clock instead of this delay.
      */
     const val STREAM_DELAY_MS: Long = 7_300L
 
@@ -108,6 +110,12 @@ data class StarNowPlaying(
     val startedAt: String? = null,
     val nextKind: String? = null,
     val queueAhead: Int = 0,
+    /**
+     * Wall-clock time (Unix ms) when the station built this answer, if the station supplies it.
+     * With the player's own stream time (HLS `EXT-X-PROGRAM-DATE-TIME` + playback position) this
+     * maps the song clock exactly, without a fixed stream delay.
+     */
+    val serverTimeMs: Long? = null,
 ) {
     val isSong: Boolean get() = kind == StarItemKind.SONG
 
@@ -156,6 +164,8 @@ internal object StarNowPlayingParser {
             obj.double("elapsedSeconds")?.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0
         val queueAhead =
             obj.double("queueAhead")?.takeIf { it.isFinite() }?.toInt()?.coerceAtLeast(0) ?: 0
+        val serverTimeMs =
+            obj.double("serverTimeMs")?.takeIf { it.isFinite() && it > 0.0 }?.roundToLong()
         return StarNowPlaying(
             station = station,
             kind = kind,
@@ -168,6 +178,7 @@ internal object StarNowPlayingParser {
             startedAt = obj.string("startedAt"),
             nextKind = obj.string("nextKind"),
             queueAhead = queueAhead,
+            serverTimeMs = serverTimeMs,
         )
     }
 
@@ -213,6 +224,40 @@ object StarRadioPosition {
         if (nowPlaying == null) return 0L
         val stationMs = positionMs(nowPlaying, fetchedAtMs, nowMs)
         return (stationMs - delayMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+    }
+
+    /**
+     * The station's position in [nowPlaying] at a stream time, using the player's own clock.
+     *
+     * [streamTimeUtcMs] is the wall-clock time of the audio the player is rendering, derived from
+     * the HLS `EXT-X-PROGRAM-DATE-TIME` timeline (`windowStartTimeMs + currentPosition`). Both
+     * timestamps are Unix ms from the station, so their difference is exact and includes playlist
+     * lag, rebuffering, pauses and song transitions. Returns null when the station does not send
+     * [StarNowPlaying.serverTimeMs], so the caller can use the old fixed-delay estimate.
+     *
+     * The result is not clamped below zero: a value below zero means the station has moved on to
+     * this item while the listener still hears the end of the previous one.
+     */
+    fun elapsedAtStreamTimeMs(
+        nowPlaying: StarNowPlaying?,
+        streamTimeUtcMs: Long,
+    ): Long? {
+        val serverTimeMs = nowPlaying?.serverTimeMs?.takeIf { it > 0L } ?: return null
+        val elapsedMs = (nowPlaying.elapsedSeconds * 1000.0).roundToLong().coerceAtLeast(0L)
+        return elapsedMs + (streamTimeUtcMs - serverTimeMs)
+    }
+
+    /** The audible position in [nowPlaying] at [streamTimeUtcMs], clamped to its duration. */
+    fun audiblePositionAtStreamTimeMs(
+        nowPlaying: StarNowPlaying?,
+        streamTimeUtcMs: Long,
+    ): Long? {
+        val raw = elapsedAtStreamTimeMs(nowPlaying, streamTimeUtcMs) ?: return null
+        val durationMs =
+            nowPlaying?.durationSeconds
+                ?.takeIf { it.isFinite() && it > 0.0 }
+                ?.let { (it * 1000.0).roundToLong() }
+        return if (durationMs != null) raw.coerceIn(0L, durationMs) else raw.coerceAtLeast(0L)
     }
 
     /**
