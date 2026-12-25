@@ -38,14 +38,11 @@ import com.github.damontecres.wholphin.ui.main.settings.MoveDirection
 import com.github.damontecres.wholphin.ui.onMain
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
-import com.github.damontecres.wholphin.util.WholphinDispatchers
-import com.mayakapps.kache.InMemoryKache
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,13 +55,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import org.jellyfin.sdk.api.client.ApiClient
-import org.jellyfin.sdk.api.client.exception.InvalidStatusException
-import org.jellyfin.sdk.api.client.extensions.get
-import org.jellyfin.sdk.api.client.extensions.post
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.ImageType
@@ -127,34 +120,7 @@ class NowPlayingViewModel
                 coerceInputValues = true
             }
 
-        private val lyricTransport =
-            object : LyricsTransport {
-                override suspend fun get(
-                    path: String,
-                    pathParameters: Map<String, String>,
-                ): LyricsHttpResponse =
-                    try {
-                        val response = api.get<JsonElement>(path, pathParameters = pathParameters)
-                        LyricsHttpResponse(response.status, response.content)
-                    } catch (ex: InvalidStatusException) {
-                        // The SDK throws on a non-2xx answer (the saved lyric's 404, remote search's
-                        // 403); the loader decides from the status, so hand it over as data.
-                        LyricsHttpResponse(ex.status, null)
-                    }
-
-                override suspend fun post(
-                    path: String,
-                    pathParameters: Map<String, String>,
-                ): LyricsHttpResponse =
-                    try {
-                        val response = api.post<JsonElement>(path, pathParameters = pathParameters)
-                        LyricsHttpResponse(response.status, response.content)
-                    } catch (ex: InvalidStatusException) {
-                        LyricsHttpResponse(ex.status, null)
-                    }
-            }
-
-        private val lyricLoader = LyricsLoader(lyricTransport, lyricSheetFormat)
+        private val lyricLoader = LyricsLoader(JellyfinLyricsTransport(api), lyricSheetFormat)
 
         /**
          * Fetches word-timed TTML from the ArchiveTune source APIs when the saved Jellyfin lyric is
@@ -493,48 +459,14 @@ class NowPlayingViewModel
             itemId: UUID,
             radio: StarNowPlaying? = null,
         ): LyricOutcome {
-            val base =
-                lyricCache.getOrPut(itemId) {
-                    lyricLoader.load(itemId)
-                } ?: LyricOutcome.Unavailable
-            if (radio == null || base !is LyricOutcome.Loaded || WordHighlight.hasCues(base.sheet.lyrics)) {
-                return base
-            }
-            // The saved Jellyfin lyric is line-only (the household account cannot use the plugin's
-            // Manage-lyrics routes). Look for word-timed TTML through the ArchiveTune source APIs
-            // once per song; a failure keeps the saved line-timed lyric.
-            return radioTtmlCache.getOrPut(itemId) {
-                val query = TtmlQuery.from(radio)
-                val upgraded = query?.let { radioTtmlFetcher.fetch(it) }
-                if (upgraded != null) {
-                    lyricCache.put(itemId, upgraded)
-                    upgraded
-                } else {
-                    // Cache the line-only fallback too, so a song with no word source does not
-                    // re-query every source on every reload.
-                    base
-                }
-            } ?: base
-        }
-
-        companion object {
-            /**
-             * Per-item lyric answers, including "no lyrics" and "no permission".
-             *
-             * The cache lives on the class rather than the instance because leaving and
-             * reopening Now Playing builds a new view model: the viewer's move between screens
-             * must not refetch the lyric or repeat the remote search for the same song.
-             */
-            private val lyricCache =
-                InMemoryKache<UUID, LyricOutcome>(20) {
-                    creationScope = CoroutineScope(WholphinDispatchers.IO)
-                }
-
-            /** Per-song word-timed fallback answers, including a failed lookup. */
-            private val radioTtmlCache =
-                InMemoryKache<UUID, LyricOutcome>(20) {
-                    creationScope = CoroutineScope(WholphinDispatchers.IO)
-                }
+            // The saved lyric first; a line-only answer is upgraded to word-timed TTML through
+            // the ArchiveTune source APIs once per song (shared with the Live TV player).
+            return RadioLyricsCache.load(
+                itemId = itemId,
+                radio = radio,
+                loadBase = { lyricLoader.load(itemId) },
+                upgrade = { nowPlaying -> TtmlQuery.from(nowPlaying)?.let { radioTtmlFetcher.fetch(it) } },
+            )
         }
 
         private fun listenForBackdrop() {

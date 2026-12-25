@@ -85,6 +85,25 @@ object StarRadioConfig {
     fun nowPlayingUrl(baseUrl: String = DEFAULT_BASE_URL): String = "${stationRoot(baseUrl)}/now-playing.json"
 
     fun iconUrl(baseUrl: String = DEFAULT_BASE_URL): String = "${stationRoot(baseUrl)}/icon.png"
+
+    /**
+     * The station's base address when [streamUrl] is one of its streams, else null.
+     *
+     * A Live TV channel only hands the player its provider stream URL (for example
+     * `http://192.168.1.88:8102/star1025/index.m3u8`). Finding the station path in that URL is
+     * what lets the Live TV player recognize Star 102.5 and read the same now-playing feed and
+     * lyrics as the Music tab.
+     */
+    fun baseUrlForStream(streamUrl: String?): String? {
+        val trimmed = streamUrl?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val marker = STATION_PATH.lowercase()
+        val pathIndex = trimmed.lowercase().indexOf(marker)
+        if (pathIndex <= 0) return null
+        val after = trimmed.getOrNull(pathIndex + marker.length)
+        if (after != null && after != '/' && after != '?' && after != '#') return null
+        return trimmed.substring(0, pathIndex).trimEnd('/').ifEmpty { null }
+    }
 }
 
 enum class StarItemKind {
@@ -295,6 +314,79 @@ object StarRadioPosition {
         val remainingHoldMs = (delayMs - elapsedMs - sinceFetchMs).coerceAtLeast(0L)
         return (durationMs - remainingHoldMs).coerceIn(0L, durationMs)
     }
+}
+
+/** The item the listener is actually hearing, and its position in that item. */
+data class AudibleRadioItem(
+    val nowPlaying: StarNowPlaying,
+    val positionMs: Long,
+)
+
+/**
+ * Which item the ears are hearing at a given clock, for surfaces other than the Music tab.
+ *
+ * The station feed switches to the next song when the station clock reaches its start. The audio
+ * in the room is behind that clock, so right after a switch the listener still hears the end of
+ * the previous song. With a stream clock (HLS programme date time) the boundary is exact: the
+ * next item's raw elapsed time is negative until its first sample is audible. Without one, the
+ * same hold is measured with the fallback stream delay.
+ */
+object StarRadioTimeline {
+    fun audibleAtStreamTimeMs(
+        feed: StarNowPlaying?,
+        previous: StarNowPlaying?,
+        streamTimeUtcMs: Long,
+    ): AudibleRadioItem? {
+        if (feed == null) return null
+        val raw = StarRadioPosition.elapsedAtStreamTimeMs(feed, streamTimeUtcMs) ?: return null
+        if (raw >= 0L) {
+            val position = StarRadioPosition.audiblePositionAtStreamTimeMs(feed, streamTimeUtcMs) ?: return null
+            return AudibleRadioItem(feed, position)
+        }
+        if (previous == null) return AudibleRadioItem(feed, 0L)
+        val durationMs = durationMs(previous)
+        val position =
+            if (durationMs != null) {
+                (durationMs + raw).coerceIn(0L, durationMs)
+            } else {
+                0L
+            }
+        return AudibleRadioItem(previous, position)
+    }
+
+    fun audibleAtElapsedTimeMs(
+        feed: StarNowPlaying?,
+        previous: StarNowPlaying?,
+        fetchedAtMs: Long,
+        nowElapsedMs: Long,
+        delayMs: Long,
+    ): AudibleRadioItem? {
+        if (feed == null) return null
+        val delay = delayMs.coerceAtLeast(0L)
+        val elapsedAtFetchMs = (feed.elapsedSeconds * 1000.0).roundToLong().coerceAtLeast(0L)
+        val sinceFetchMs = (nowElapsedMs - fetchedAtMs).coerceAtLeast(0L)
+        if (elapsedAtFetchMs + sinceFetchMs >= delay) {
+            return AudibleRadioItem(
+                feed,
+                StarRadioPosition.audiblePositionMs(feed, fetchedAtMs, nowElapsedMs, delay),
+            )
+        }
+        if (previous == null) return AudibleRadioItem(feed, 0L)
+        val position =
+            StarRadioPosition.previousPositionDuringHold(
+                previous = previous,
+                next = feed,
+                nextFetchedAtMs = fetchedAtMs,
+                nowMs = nowElapsedMs,
+                delayMs = delay,
+            )
+        return AudibleRadioItem(previous, position)
+    }
+
+    private fun durationMs(item: StarNowPlaying): Long? =
+        item.durationSeconds
+            ?.takeIf { it.isFinite() && it > 0.0 }
+            ?.let { (it * 1000.0).roundToLong() }
 }
 
 /** Whether a new now-playing answer describes a different item than the previous one. */

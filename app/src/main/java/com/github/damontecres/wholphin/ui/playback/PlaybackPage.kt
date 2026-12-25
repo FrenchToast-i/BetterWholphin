@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -65,6 +66,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.children
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.PlayerSurface
@@ -81,6 +85,7 @@ import com.github.damontecres.wholphin.preferences.DpadSeekMode
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.skipBackOnResume
+import com.github.damontecres.wholphin.services.StarRadioConfig
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
@@ -110,6 +115,7 @@ import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.Media3SubtitleOverride
 import io.github.peerless2012.ass.media.widget.AssSubtitleView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.extensions.ticks
 import timber.log.Timber
@@ -190,6 +196,34 @@ fun PlaybackPageContent(
     val subtitleSearchState by viewModel.subtitleSearchState.collectAsState()
     val player = playerInstance.player
     val playerBackend = playerInstance.backend
+
+    // A Star 102.5 Live TV channel is the radio station behind a logo video: show the same
+    // synced lyric sheet as the Music tab, on the video player's own programme-date-time clock.
+    val liveRadioLyricsViewModel: LiveTvRadioLyricsViewModel = hiltViewModel()
+    val liveRadioBaseUrl =
+        remember(state.isLiveTv, state.currentPlayback?.mediaSourceInfo?.path) {
+            if (state.isLiveTv) {
+                StarRadioConfig.baseUrlForStream(state.currentPlayback?.mediaSourceInfo?.path)
+            } else {
+                null
+            }
+        }
+    LaunchedEffect(liveRadioBaseUrl, player) {
+        if (liveRadioBaseUrl == null) {
+            liveRadioLyricsViewModel.unbind()
+            return@LaunchedEffect
+        }
+        liveRadioLyricsViewModel.bind(liveRadioBaseUrl)
+        try {
+            while (isActive) {
+                liveRadioLyricsViewModel.tick(playerStreamTimeMs(player), player.currentPosition)
+                delay(150.milliseconds)
+            }
+        } finally {
+            liveRadioLyricsViewModel.unbind()
+        }
+    }
+    val liveRadioLyrics by liveRadioLyricsViewModel.state.collectAsState()
 
     val prefs = preferences.appPreferences.playbackPreferences
     val scope = rememberCoroutineScope()
@@ -595,6 +629,24 @@ fun PlaybackPageContent(
                     modifier =
                         Modifier
                             .align(Alignment.Center),
+                )
+            }
+
+            // The radio lyric sheet for a Star 102.5 Live TV channel. Drawn under the player
+            // controls so the transport stays on top; it takes no focus.
+            val liveLyricsSheet = liveRadioLyrics.lyrics
+            if (liveLyricsSheet != null) {
+                LiveTvRadioLyricsPane(
+                    lyrics = liveLyricsSheet,
+                    currentLyricPosition = liveRadioLyrics.currentLyricIndex,
+                    positionMs = liveRadioLyrics.positionMs,
+                    modifier =
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(WindowInsets.systemBars.asPaddingValues())
+                            .padding(horizontal = 24.dp, vertical = 32.dp)
+                            .width(340.dp)
+                            .fillMaxHeight(0.78f),
                 )
             }
 
@@ -1047,4 +1099,20 @@ fun PlaybackPageContent(
             enableVideoScale = player !is MpvPlayer,
         )
     }
+}
+
+/**
+ * The wall-clock time (Unix ms) of the audio the player is rendering right now, if its HLS
+ * playlist carries `EXT-X-PROGRAM-DATE-TIME`. Media3 maps that date onto the live window, so
+ * `windowStartTimeMs + currentPosition` follows the player's own stream exactly; null for a
+ * playlist without a programme date time (the caller then uses the measured relay delay).
+ */
+private fun playerStreamTimeMs(player: Player): Long? {
+    val timeline = player.currentTimeline
+    if (timeline.isEmpty) return null
+    val window = Timeline.Window()
+    timeline.getWindow(player.currentMediaItemIndex, window)
+    val windowStartMs = window.windowStartTimeMs
+    if (windowStartMs == C.TIME_UNSET) return null
+    return windowStartMs + player.currentPosition
 }
