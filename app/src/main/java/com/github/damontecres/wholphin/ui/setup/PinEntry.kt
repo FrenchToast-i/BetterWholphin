@@ -148,7 +148,11 @@ fun PinEntryCreate(
             modifier
                 .onKeyEvent {
                     if (isEnterKey(it)) {
-                        onConfirm?.invoke(input)
+                        // Only confirm on key up: the same press also delivers a key down, and
+                        // confirming twice advanced the pin flow with an empty confirmation.
+                        if (it.type == KeyEventType.KeyUp) {
+                            onConfirm?.invoke(input)
+                        }
                         return@onKeyEvent true
                     }
                     if (it.type == KeyEventType.KeyUp) {

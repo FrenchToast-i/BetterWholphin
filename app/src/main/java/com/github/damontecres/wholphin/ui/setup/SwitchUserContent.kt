@@ -264,7 +264,16 @@ fun SwitchUserContent(
 
     if (showAddUser) {
         var useQuickConnect by remember { mutableStateOf(state.quickConnectEnabled) }
-        LaunchedEffect(Unit) {
+        var chosePassword by remember { mutableStateOf(false) }
+        // The quick connect probe is a separate request from the user list, so it can arrive
+        // after the dialog opens. Follow it until the viewer picks password login or quick
+        // connect has started; otherwise a quick connect server opens on the password form.
+        LaunchedEffect(state.quickConnectEnabled) {
+            if (state.quickConnectEnabled && !chosePassword && !useQuickConnect) {
+                useQuickConnect = true
+            }
+        }
+        LaunchedEffect(useQuickConnect) {
             viewModel.clearSwitchUserState()
             viewModel.resetAttempts()
             if (useQuickConnect) {
@@ -334,6 +343,7 @@ fun SwitchUserContent(
                         onClick = {
                             viewModel.cancelQuickConnect()
                             viewModel.clearSwitchUserState()
+                            chosePassword = true
                             useQuickConnect = false
                         },
                         modifier =
@@ -473,6 +483,9 @@ fun SwitchUserContent(
             },
             onTextChange = {
                 if (it == user.pin) {
+                    // Close the PIN sheet before switching: if the token has expired the error
+                    // handler opens the login sheet, and both dialogs must not stack.
+                    switchUserWithPin = null
                     trySwitchUser(user)
                 }
             },

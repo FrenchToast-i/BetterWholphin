@@ -4,6 +4,7 @@ import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -171,6 +172,14 @@ class PbsKidsService
                     } finally {
                         stateLock.withLock { inFlight -= toVerify.map { it.id }.toSet() }
                     }
+                }
+                // A title another call is still proving is not a refusal: wait for that call
+                // instead of dropping it, or a show page opened while the shelf is loading draws
+                // an empty grid for titles that are about to be proved playable.
+                while (true) {
+                    val waiting = stateLock.withLock { videos.any { it.id in inFlight } }
+                    if (!waiting) break
+                    delay(25)
                 }
                 val playable = playableIds.value
                 videos.filter { video -> video.id in playable }
