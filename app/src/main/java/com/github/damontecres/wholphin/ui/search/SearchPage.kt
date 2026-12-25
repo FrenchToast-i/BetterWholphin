@@ -987,7 +987,9 @@ private fun SeerrSearchShelf(
             contentPadding = PaddingValues(vertical = 6.dp),
             modifier = Modifier.fillMaxWidth().focusGroup(),
         ) {
-            itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+            // TMDB ids are separate for films and TV shows, so a film and a show can share an
+            // id in one search result; the key includes the type or the LazyRow crashes.
+            itemsIndexed(items, key = { _, item -> "${item.type}-${item.id}" }) { index, item ->
                 DiscoverItemCard(
                     item = item,
                     onClick = { onClickDiscover(index, item) },
