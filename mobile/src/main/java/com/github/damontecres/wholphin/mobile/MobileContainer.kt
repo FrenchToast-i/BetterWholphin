@@ -13,6 +13,7 @@ import com.github.damontecres.wholphin.mobile.core.RemoteController
 import com.github.damontecres.wholphin.mobile.core.SessionDiscovery
 import com.github.damontecres.wholphin.mobile.core.SessionSnapshot
 import com.github.damontecres.wholphin.mobile.core.TvDevice
+import com.github.damontecres.wholphin.util.IoApiClientFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -138,7 +139,9 @@ class MobileContainer(
                     version = BuildConfig.VERSION_NAME,
                 )
             deviceInfo = DeviceInfo(id = dbDeviceId, name = deviceName)
-            apiClientFactory = okHttpFactory
+            // Run every Jellyfin API request on Dispatchers.IO. The SDK reads the response
+            // body on the caller's dispatcher, which fails on the main thread.
+            apiClientFactory = IoApiClientFactory(okHttpFactory)
             socketConnectionFactory = okHttpFactory
             minimumServerVersion = Jellyfin.minimumVersion
         }

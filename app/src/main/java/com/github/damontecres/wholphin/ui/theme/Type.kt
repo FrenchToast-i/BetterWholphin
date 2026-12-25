@@ -2,34 +2,12 @@ package com.github.damontecres.wholphin.ui.theme
 
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Typography
-import com.github.damontecres.wholphin.R
 
 val AppTypography = Typography()
-
-/**
- * The typeface used by Liquid Glass mode.
- *
- * Roboto is a phone face: its short x-height and loose default spacing read as thin from a sofa.
- * Inter was drawn for interfaces — taller lowercase, tighter rhythm, curved terminals — and its
- * display optical size is what gives the large labels their clean, TV-like silhouette.
- *
- * Bundled as four static weights rather than one variable font so every API level gets real
- * weights instead of synthetic emboldening.
- */
-val InterFamily =
-    FontFamily(
-        Font(R.font.inter_regular, FontWeight.Normal, FontStyle.Normal),
-        Font(R.font.inter_medium, FontWeight.Medium, FontStyle.Normal),
-        Font(R.font.inter_semibold, FontWeight.SemiBold, FontStyle.Normal),
-        Font(R.font.inter_bold, FontWeight.Bold, FontStyle.Normal),
-    )
 
 /**
  * Text that is centred by its own box rather than by its font padding.

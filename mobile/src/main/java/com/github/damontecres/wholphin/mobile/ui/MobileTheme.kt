@@ -31,9 +31,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import com.github.damontecres.wholphin.mobile.R
 import com.github.damontecres.wholphin.mobile.core.JellyfinUrls
 import com.github.damontecres.wholphin.mobile.core.SessionSnapshot
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.InterFamily
+import com.github.damontecres.wholphin.ui.theme.rememberSukisuSpecularHighlight
 import com.kashif_e.backdrop.Backdrop
 import com.kashif_e.backdrop.backdrops.layerBackdrop
 import com.kashif_e.backdrop.backdrops.rememberLayerBackdrop
@@ -44,14 +46,6 @@ import com.kashif_e.backdrop.effects.vibrancy
 import com.kashif_e.backdrop.highlight.Highlight
 import com.kashif_e.backdrop.highlight.HighlightStyle
 import com.kashif_e.backdrop.shadow.Shadow
-
-val InterFamily =
-    FontFamily(
-        Font(R.font.inter_regular, FontWeight.Normal, FontStyle.Normal),
-        Font(R.font.inter_medium, FontWeight.Medium, FontStyle.Normal),
-        Font(R.font.inter_semibold, FontWeight.SemiBold, FontStyle.Normal),
-        Font(R.font.inter_bold, FontWeight.Bold, FontStyle.Normal),
-    )
 
 private val MobileColorScheme =
     darkColorScheme(
@@ -111,48 +105,34 @@ private val MobileTypography =
         )
     }
 
+/**
+ * Phone glass measurements, taken from the TV app's [GlassTokens] so both apps share the same
+ * Liquid Glass optics (blur, lens depth, rim, frost, smoke and blur support).
+ */
 object MobileGlassTokens {
-    val panelShape: Shape = RoundedCornerShape(24.dp)
-    val cardShape: Shape = RoundedCornerShape(16.dp)
-    val pillShape: Shape = RoundedCornerShape(20.dp)
-    val barShape: Shape = RoundedCornerShape(20.dp)
-    val panelBlur: Dp = 2.dp
-    val refractionHeight: Dp = 22.dp
-    val refractionAmount: Dp = 42.dp
-    val rimWidth: Dp = 1.5.dp
-    const val RIM_ALPHA = 0.32f
-    const val SPECULAR_ALPHA = 0.75f
-    const val FROST = 0.02f
-    const val COPY_TINT_ON_LIGHT = 0.52f
-    const val SMOKE_START = 0.30f
-    const val SMOKE_FULL = 0.72f
+    val panelShape: Shape = GlassTokens.panelShape
+    val cardShape: Shape = RoundedCornerShape(GlassTokens.cardRadius)
+    val pillShape: Shape = GlassTokens.barShape
+    val barShape: Shape = GlassTokens.barShape
+    val panelBlur: Dp = GlassTokens.panelBlur
+    val refractionHeight: Dp = GlassTokens.refractionHeight
+    val refractionAmount: Dp = GlassTokens.refractionAmount
+    val rimWidth: Dp = GlassTokens.rimWidth
+    const val RIM_ALPHA = GlassTokens.rimAlpha
+    const val SPECULAR_ALPHA = GlassTokens.SPECULAR_ALPHA
+    const val FROST = GlassTokens.FROST
 
-    fun copySmoke(luminance: Float): Float =
-        COPY_TINT_ON_LIGHT *
-            ((luminance - SMOKE_START) / (SMOKE_FULL - SMOKE_START)).coerceIn(0f, 1f)
+    fun copySmoke(luminance: Float): Float = GlassTokens.copySmoke(luminance)
 
     val canBlur: Boolean
-        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        get() = GlassTokens.canBlur
 }
 
 val LocalMobileBackdrop = compositionLocalOf<Backdrop?> { null }
 val LocalMobileBackdropLuminance = compositionLocalOf { 0.35f }
 
 @Composable
-fun rememberSpecularHighlight(): Highlight =
-    remember {
-        Highlight(
-            width = MobileGlassTokens.rimWidth,
-            alpha = 1f,
-            style =
-                HighlightStyle.Default(
-                    color = Color.White.copy(alpha = MobileGlassTokens.RIM_ALPHA),
-                    blendMode = BlendMode.Plus,
-                    angle = 135f,
-                    falloff = 1f,
-                ),
-        )
-    }
+fun rememberSpecularHighlight(): Highlight = rememberSukisuSpecularHighlight(extraDegrees = -45f)
 
 @Composable
 fun MobileTheme(content: @Composable () -> Unit) {

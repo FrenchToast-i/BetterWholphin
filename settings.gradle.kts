@@ -40,4 +40,5 @@ rootProject.name = "Wholphin"
 include(":app")
 include(":wholphin-mpv-stub")
 include(":mobile-core")
+include(":shared-ui")
 include(":mobile")

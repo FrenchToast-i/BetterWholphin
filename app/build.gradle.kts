@@ -301,6 +301,8 @@ tasks.named("preBuild") {
 }
 
 dependencies {
+    implementation(project(":mobile-core"))
+    implementation(project(":shared-ui"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(platform(libs.androidx.compose.bom))

@@ -68,6 +68,7 @@ kotlin {
 
 dependencies {
     implementation(project(":mobile-core"))
+    implementation(project(":shared-ui"))
 
     implementation(libs.androidx.core.ktx)
     implementation(platform(libs.androidx.compose.bom))
