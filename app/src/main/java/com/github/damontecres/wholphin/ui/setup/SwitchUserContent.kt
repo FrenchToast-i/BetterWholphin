@@ -263,6 +263,9 @@ fun SwitchUserContent(
     }
 
     if (showAddUser) {
+        // The quick connect probe is a separate request from the user list, so it can arrive
+        // after the dialog opens. The override follows the probe until the viewer picks
+        // password login; otherwise a quick connect server opens on the password form.
         var useQuickConnectOverride by remember { mutableStateOf<Boolean?>(null) }
         val useQuickConnect = useQuickConnectOverride ?: state.quickConnectEnabled
         LaunchedEffect(Unit) {
@@ -476,6 +479,8 @@ fun SwitchUserContent(
             },
             onTextChange = {
                 if (it == user.pin) {
+                    // Close the PIN sheet before switching: if the token has expired the error
+                    // handler opens the login sheet, and both dialogs must not stack.
                     switchUserWithPin = null
                     trySwitchUser(user)
                 }

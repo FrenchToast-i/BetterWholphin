@@ -123,6 +123,11 @@ class KidsViewModel
                                         mutex.withLock {
                                             results[index] = withImage to playable
                                             val playlists = results.filterNotNull()
+                                            // Keep the tap targets in step with the shelf: cards drawn
+                                            // while the rest of the catalog streams in must open and
+                                            // play instead of doing nothing until the last show lands.
+                                            shows = playlists.map { it.first }
+                                            videos = playlists.flatMap { it.second }
                                             _state.value =
                                                 KidsState(
                                                     loading = LoadingState.Loading,

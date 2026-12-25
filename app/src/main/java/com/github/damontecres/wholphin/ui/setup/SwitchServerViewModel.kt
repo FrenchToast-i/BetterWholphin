@@ -106,19 +106,21 @@ class SwitchServerViewModel
                     ServerVersionSupported.UNKNOWN
                 }
             _state.update {
+                val index = it.servers.indexOfFirst { entry -> entry.server.id == server.id }
+                if (index < 0) {
+                    // The server was removed while its check was in flight; do not index -1.
+                    return@update it
+                }
                 val servers =
                     it.servers.toMutableList().apply {
-                        val index = indexOfFirst { it.server.id == server.id }
-                        if (index >= 0) {
-                            set(
-                                index,
-                                get(index).copy(
-                                    server = server,
-                                    status = result,
-                                    versionSupported = supported,
-                                ),
-                            )
-                        }
+                        set(
+                            index,
+                            get(index).copy(
+                                server = server,
+                                status = result,
+                                versionSupported = supported,
+                            ),
+                        )
                     }
                 it.copy(servers = servers)
             }
