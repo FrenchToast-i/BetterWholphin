@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -16,6 +17,8 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.systemApi
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -39,6 +42,7 @@ class StreamystatsService
         @param:StandardOkHttpClient private val client: OkHttpClient,
         private val preferences: DataStore<AppPreferences>,
         private val serverRepository: ServerRepository,
+        private val apiClient: ApiClient,
     ) {
         private val json =
             Json {
@@ -62,12 +66,16 @@ class StreamystatsService
         suspend fun recommendations(userId: java.util.UUID): List<StreamystatsRecommendation> =
             withContext(WholphinDispatchers.IO) {
                 val base = baseUrl() ?: return@withContext emptyList()
+                val user =
+                    serverRepository.currentUser?.takeIf { it.id == userId }
+                        ?: return@withContext emptyList()
                 val token =
-                    serverRepository.currentUser?.accessToken?.takeIf { it.isNotBlank() }
+                    user.accessToken?.takeIf { it.isNotBlank() }
                         ?: return@withContext emptyList()
-                val serverName =
-                    serverRepository.currentServer?.name?.takeIf { it.isNotBlank() }
-                        ?: return@withContext emptyList()
+                // The signed-in viewer's token above is what Streamystats needs. Its API also
+                // requires the Jellyfin server identifier, read from the connected server's
+                // public system info (the same source that names the server on sign-in).
+                val serverName = publicServerName() ?: return@withContext emptyList()
                 val url =
                     "$base/api/recommendations"
                         .toHttpUrlOrNull()
@@ -119,6 +127,18 @@ class StreamystatsService
                     Timber.w("Streamystats recommendations failed: %s", ex.javaClass.simpleName)
                     emptyList()
                 }
+            }
+
+        private suspend fun publicServerName(): String? =
+            try {
+                val info by apiClient.systemApi.getPublicSystemInfo()
+                info.serverName?.takeIf { it.isNotBlank() }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                // Only the class: a message can carry the request URL or token.
+                Timber.w("Streamystats could not read the Jellyfin server name: %s", ex.javaClass.simpleName)
+                null
             }
 
         companion object {
