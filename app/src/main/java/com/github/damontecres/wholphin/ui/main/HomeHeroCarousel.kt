@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,12 +148,19 @@ internal fun HomeHeroCarousel(
     LaunchedEffect(activeKey, heroFocused) {
         if (heroFocused) onUpdateBackdrop(active.item)
     }
+    // The deck can be rebuilt while the timer runs (a shelf refresh). Read the current list when
+    // the timer fires instead of advancing a stale index into a stale deck.
+    val currentSlides by rememberUpdatedState(slides)
     // Auto-advance resets whenever the slide changes or focus moves between hero controls, so a
     // title cannot swap right after the viewer starts interacting with it.
     LaunchedEffect(slides.size, activeKey, heroFocused, interactionTick, reduced) {
         if (slides.size <= 1 || !heroFocused || reduced) return@LaunchedEffect
         delay(HOME_CAROUSEL_ADVANCE_MS)
-        select(safeIndex + 1)
+        val deck = currentSlides
+        if (deck.size <= 1) return@LaunchedEffect
+        val index = deck.indexOfFirst { it.item.id.toString() == activeKey }
+        if (index < 0) return@LaunchedEffect
+        onActiveSlideKeyChange(deck[(index + 1) % deck.size].item.id.toString())
     }
 
     Box(

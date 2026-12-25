@@ -90,6 +90,7 @@ import com.github.damontecres.wholphin.ui.theme.glassCapsule
 import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.requestFocusWhenReady
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -146,6 +147,10 @@ fun <T : CardGridItem> CardGrid(
 
     var focusedIndex by rememberSaveable { mutableIntStateOf(startPosition) }
     val currentFocusedIndex by rememberUpdatedState(focusedIndex)
+    // The pager can grow or shrink (paging, a filter change) while these remembered jump
+    // actions live on; read the current list and callback when the action runs.
+    val currentPager by rememberUpdatedState(pager)
+    val currentLetterPosition by rememberUpdatedState(letterPosition)
     val gridState =
         rememberLazyGridState(
             cacheWindow = LazyLayoutCacheWindow(aheadFraction = 2f, behindFraction = 0.5f),
@@ -172,7 +177,9 @@ fun <T : CardGridItem> CardGrid(
     val alphabetFocusRequester = remember { FocusRequester() }
     LaunchedEffect(alphabetFocus) {
         if (alphabetFocus) {
-            alphabetFocusRequester.tryRequestFocus()
+            // The letter jump just scrolled a new card into composition; wait for its requester
+            // to attach instead of dropping focus when the one-shot request misses.
+            alphabetFocusRequester.requestFocusWhenReady()
         }
         alphabetFocus = false
     }
@@ -209,8 +216,10 @@ fun <T : CardGridItem> CardGrid(
         remember {
             { jump: Int ->
                 scope.launch(ExceptionHandler()) {
+                    val size = currentPager.size
+                    if (size == 0) return@launch
                     val newPosition =
-                        (gridState.firstVisibleItemIndex + jump).coerceIn(0..<pager.size)
+                        (gridState.firstVisibleItemIndex + jump).coerceIn(0..<size)
                     if (DEBUG) Timber.d("newPosition=$newPosition")
                     focusOn(newPosition)
                     gridState.scrollToItem(newPosition, 0)
@@ -218,7 +227,7 @@ fun <T : CardGridItem> CardGrid(
             }
         }
     val jumpToTop =
-        remember {
+        remember(columns) {
             {
                 scope.launch(ExceptionHandler()) {
                     if (currentFocusedIndex < (columns * 6)) {
@@ -228,7 +237,9 @@ fun <T : CardGridItem> CardGrid(
                         gridState.scrollToItem(0, 0)
                     }
                     focusOn(0)
-                    zeroFocus.tryRequestFocus()
+                    // Card 0 is only composed after the scroll lays out; a single request here
+                    // failed and left the remote with nothing focused until another page.
+                    zeroFocus.requestFocusWhenReady()
                 }
             }
         }
@@ -239,11 +250,10 @@ fun <T : CardGridItem> CardGrid(
                 scope.launch(ExceptionHandler()) {
                     val jumpPosition =
                         withContext(WholphinDispatchers.IO) {
-                            letterPosition.invoke(letter)
+                            currentLetterPosition.invoke(letter)
                         }
                     Timber.d("Alphabet jump to $jumpPosition")
-                    if (jumpPosition >= 0) {
-                        pager.getOrNull(jumpPosition)
+                    if (jumpPosition in currentPager.indices) {
                         gridState.scrollToItem(jumpPosition)
                         focusOn(jumpPosition)
                         alphabetFocus = true
@@ -272,9 +282,8 @@ fun <T : CardGridItem> CardGrid(
                             longPressing = true
                             val newPosition = previouslyFocusedIndex
                             if (DEBUG) Timber.d("Back long pressed: newPosition=$newPosition")
-                            if (newPosition > 0) {
+                            if (newPosition > 0 && newPosition in currentPager.indices) {
                                 scope.launch(ExceptionHandler()) {
-                                    pager.getOrNull(newPosition)
                                     gridState.scrollToItem(newPosition)
                                     focusOn(newPosition)
                                     alphabetFocus = true
