@@ -23,10 +23,17 @@ import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.main.settings.Library
 import com.github.damontecres.wholphin.ui.successQueryResult
 import com.github.damontecres.wholphin.util.DataLoadingState
+import com.github.damontecres.wholphin.util.WholphinDispatchers
+import com.github.damontecres.wholphin.util.configure
+import com.github.damontecres.wholphin.util.reset
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +57,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class TestFavoritesViewModel {
     private val context: Context = mockk()
     private val api: ApiClient = mockk()
@@ -414,6 +422,76 @@ class TestFavoritesViewModel {
             coVerify(exactly = 1) { personsApi.getPersons(any<GetPersonsRequest>()) }
             coVerify(exactly = 0) { itemsApi.getItems(any<GetItemsRequest>()) }
             coVerify(exactly = 0) { artistsApi.getArtists(any<GetArtistsRequest>()) }
+        }
+
+    @Test
+    fun `Test positionOfLetter adds nameLessThan for items`() =
+        runTest {
+            val requestSlot = slot<GetItemsRequest>()
+            coEvery { itemsApi.getItems(capture(requestSlot)) } returns
+                successQueryResult(listOf(movie()), totalRecordCount = 5)
+
+            val viewModel = createViewModel()
+            viewModel.fetchType(
+                type = BaseItemKind.MOVIE,
+                sortAndDirection = SortAndDirection.DEFAULT,
+                filter = GetItemsFilter(),
+                viewOptions = ViewOptions(),
+            )
+            val position = viewModel.createTypedProvider(BaseItemKind.MOVIE).positionOfLetter('M')
+
+            assertEquals(5, position)
+            assertEquals("M", requestSlot.captured.nameLessThan)
+        }
+
+    @Test
+    fun `Test positionOfLetter adds nameLessThan for artists`() =
+        runTest {
+            val requestSlot = slot<GetArtistsRequest>()
+            coEvery { artistsApi.getArtists(capture(requestSlot)) } returns
+                successQueryResult(listOf(item(BaseItemKind.MUSIC_ARTIST)), totalRecordCount = 3)
+
+            val viewModel = createViewModel()
+            viewModel.fetchType(
+                type = BaseItemKind.MUSIC_ARTIST,
+                sortAndDirection = SortAndDirection.DEFAULT,
+                filter = GetItemsFilter(),
+                viewOptions = ViewOptions(),
+            )
+            val position =
+                viewModel.createTypedProvider(BaseItemKind.MUSIC_ARTIST).positionOfLetter('M')
+
+            assertEquals(3, position)
+            assertEquals("M", requestSlot.captured.nameLessThan)
+        }
+
+    @Test
+    fun `Test setFavorite calls setFavorite not setWatched`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            WholphinDispatchers.configure(dispatcher)
+            try {
+                val movie = movie()
+                coEvery { itemsApi.getItems(any<GetItemsRequest>()) } returns
+                    successQueryResult(listOf(movie))
+                coEvery { favoriteWatchManager.setFavorite(any(), any()) } returns mockk()
+                coEvery { favoriteWatchManager.setWatched(any(), any()) } returns mockk()
+
+                val viewModel = createViewModel()
+                viewModel.fetchType(
+                    type = BaseItemKind.MOVIE,
+                    sortAndDirection = SortAndDirection.DEFAULT,
+                    filter = GetItemsFilter(),
+                    viewOptions = ViewOptions(),
+                )
+                viewModel.createTypedProvider(BaseItemKind.MOVIE).setFavorite(0, movie.id, true)
+                advanceUntilIdle()
+
+                coVerify(exactly = 1) { favoriteWatchManager.setFavorite(movie.id, true) }
+                coVerify(exactly = 0) { favoriteWatchManager.setWatched(any(), any()) }
+            } finally {
+                WholphinDispatchers.reset()
+            }
         }
 }
 

@@ -158,7 +158,7 @@ fun CollectionDetails(
         viewModel.navigateTo(Destination.Playback(item = item))
     }
     val onClickPlayAll =
-        remember {
+        remember(state.sortAndDirection, state.itemFilter) {
             { shuffle: Boolean ->
                 val dest =
                     Destination.PlaybackList(
@@ -205,7 +205,7 @@ fun CollectionDetails(
                     overviewDialog = ItemDetailsDialogInfo(collection)
                 },
                 favoriteOnClick =
-                    remember {
+                    remember(state.collection) {
                         {
                             state.collection?.let {
                                 viewModel.setFavorite(it.id, !it.favorite, null)
@@ -213,7 +213,7 @@ fun CollectionDetails(
                         }
                     },
                 onConfirmDelete =
-                    remember {
+                    remember(state.collection) {
                         {
                             state.collection?.let {
                                 viewModel.deleteItem(it, null)
