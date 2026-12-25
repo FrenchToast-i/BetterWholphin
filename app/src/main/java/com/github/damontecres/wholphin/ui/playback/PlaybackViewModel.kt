@@ -2168,7 +2168,7 @@ class PlaybackViewModel
                     sourceId = playback?.mediaSourceInfo?.id,
                     audioIndex = playback?.audioIndex,
                     subtitleIndex = playback?.subtitleIndex,
-                    positionMs = 0,
+                    positionMs = playback?.let { player.currentPosition.coerceAtLeast(0L) } ?: 0L,
                     enableDirectPlay = false,
                     enableDirectStream = false,
                     forceServer = true,

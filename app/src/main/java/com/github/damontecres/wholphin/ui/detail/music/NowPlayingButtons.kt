@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -203,6 +204,7 @@ fun ShuffleButton(
         interactionSource = interactionSource,
         modifier =
             modifier
+                .focusProperties { canFocus = enabled }
                 .size(36.dp, 36.dp)
                 .onFocusChanged { onControllerInteraction.invoke() },
     ) {
@@ -259,6 +261,7 @@ fun RepeatButton(
         interactionSource = interactionSource,
         modifier =
             modifier
+                .focusProperties { canFocus = enabled }
                 .size(36.dp, 36.dp)
                 .onFocusChanged { onControllerInteraction.invoke() },
     ) {
