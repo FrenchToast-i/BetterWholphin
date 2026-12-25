@@ -10,9 +10,11 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.ui.collectLatestIn
+import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.showToast
+import com.github.damontecres.wholphin.util.RemotePlayCommand
 import dagger.hilt.android.qualifiers.ActivityContext
 import dagger.hilt.android.scopes.ActivityScoped
 import kotlinx.coroutines.CancellationException
@@ -22,6 +24,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import com.github.damontecres.wholphin.util.WholphinDispatchers
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.sessionApi
 import org.jellyfin.sdk.api.sockets.subscribe
@@ -42,6 +46,7 @@ class ServerEventListener
         @param:ActivityContext private val context: Context,
         private val api: ApiClient,
         private val serverRepository: ServerRepository,
+        private val navigationManager: NavigationManager,
     ) : DefaultLifecycleObserver {
         private val activity = (context as AppCompatActivity)
 
@@ -94,6 +99,23 @@ class ServerEventListener
                                         message.data?.name,
                                     )
                                     when (message.data?.name) {
+                                        GeneralCommandType.PLAY -> {
+                                            // Another Jellyfin client asked this TV to play something
+                                            // (the mobile app's Play on TV uses this command).
+                                            RemotePlayCommand.parse(message.data?.arguments)?.let { target ->
+                                                activity.lifecycleScope.launchIO {
+                                                    withContext(WholphinDispatchers.Main) {
+                                                        navigationManager.navigateTo(
+                                                            Destination.Playback(
+                                                                itemId = target.itemId,
+                                                                positionMs = target.positionMs,
+                                                            ),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
                                         GeneralCommandType.DISPLAY_MESSAGE,
                                         GeneralCommandType.SEND_STRING,
                                         -> {
