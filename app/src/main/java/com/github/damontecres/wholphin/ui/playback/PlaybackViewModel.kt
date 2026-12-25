@@ -70,6 +70,7 @@ import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.SleepTimerPlan
 import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.StreamResult
+import com.github.damontecres.wholphin.services.getPreferredLanguage
 import com.github.damontecres.wholphin.services.UNLIMITED_BITRATE
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.formatBitrate
@@ -306,6 +307,13 @@ class PlaybackViewModel
                     )
         private var activityListener: TrackActivityPlaybackListener? = null
         private var trackChangeListener: TracksChangedListener? = null
+
+        /** Player listener for a live provider stream's own text tracks (Jellysports captions). */
+        private var liveCaptionListener: Player.Listener? = null
+        private var liveCaptionTracks: List<LiveCaptionTrack> = emptyList()
+
+        /** True once the viewer chose or turned off captions on this channel tune. */
+        private var liveCaptionsChosenByViewer: Boolean = false
         private val jobs = mutableListOf<Job>()
         private var subscribeJob: Job? = null
 
@@ -465,6 +473,7 @@ class PlaybackViewModel
                 this@PlaybackViewModel.trackChangeListener?.let {
                     player.removeListener(it)
                 }
+                detachLiveCaptionListener()
                 player.release()
                 mediaSession?.release()
             }
@@ -1333,6 +1342,8 @@ class PlaybackViewModel
                 val chapters = Chapter.fromDto(base)
                 liveDirectUrl = null
                 liveStreamRetries = 0
+                detachLiveCaptionListener()
+                liveCaptionsChosenByViewer = false
                 _state.update {
                     it.copy(
                         currentItemPlayback = itemPlayback,
@@ -1415,6 +1426,12 @@ class PlaybackViewModel
 
                 trackChangeListener?.let { onMain { player.removeListener(it) } }
                 trackChangeListener = null
+                detachLiveCaptionListener()
+                // A synthetic live-caption index is not a Jellyfin subtitle stream; the server
+                // path starts with captions off so the server is not asked for a stream it does
+                // not know.
+                val serverSubtitleIndex =
+                    if (LiveCaptionTracks.isLiveCaptionIndex(subtitleIndex)) TrackIndex.DISABLED else subtitleIndex
 
                 state.value.currentPlayback?.let { currentPlayback ->
                     if (!forceServer &&
@@ -1427,7 +1444,7 @@ class PlaybackViewModel
                             changeStreamsDirectPlay(
                                 currentPlayback = currentPlayback,
                                 audioIndex = audioIndex,
-                                subtitleIndex = subtitleIndex,
+                                subtitleIndex = serverSubtitleIndex,
                             )
                         if (wasSuccessful) return@withContext
                     }
@@ -1437,7 +1454,7 @@ class PlaybackViewModel
                     "changeStreams (%s): audioIndex=%s, subtitleIndex=%s, enableDirectPlay=%s, enableDirectStream=%s, positionMs=%s, maxBitrate=%s",
                     itemId,
                     audioIndex,
-                    subtitleIndex,
+                    serverSubtitleIndex,
                     enableDirectPlay,
                     enableDirectStream,
                     positionMs,
@@ -1459,7 +1476,7 @@ class PlaybackViewModel
                         item = item,
                         itemId = itemId,
                         audioIndex = audioIndex,
-                        subtitleIndex = subtitleIndex,
+                        subtitleIndex = serverSubtitleIndex,
                         sourceId = sourceId,
                         positionMs = positionMs,
                         enableDirectPlay = enableDirectPlay,
@@ -1501,7 +1518,7 @@ class PlaybackViewModel
                                         },
                                     maxAudioChannels = null,
                                     audioStreamIndex = audioIndex,
-                                    subtitleStreamIndex = subtitleIndex,
+                                    subtitleStreamIndex = serverSubtitleIndex,
                                     mediaSourceId = sourceId,
                                     alwaysBurnInSubtitleWhenTranscoding = false,
                                     maxStreamingBitrate =
@@ -1605,8 +1622,8 @@ class PlaybackViewModel
                     val externalSubtitleCount = source.externalSubtitlesCount
 
                     val externalSubtitle =
-                        source.findExternalSubtitle(subtitleIndex)?.let {
-                            Timber.v("Using externally delivered subtitle tracks %s", subtitleIndex)
+                        source.findExternalSubtitle(serverSubtitleIndex)?.let {
+                            Timber.v("Using externally delivered subtitle tracks %s", serverSubtitleIndex)
                             it.deliveryUrl?.let { deliveryUrl ->
                                 var flags = 0
                                 if (it.isForced) flags = flags.or(C.SELECTION_FLAG_FORCED)
@@ -1624,7 +1641,7 @@ class PlaybackViewModel
                         }
 
                     Timber.v(
-                        "subtitleIndex=$subtitleIndex, externalSubtitleCount=$externalSubtitleCount, externalSubtitle=$externalSubtitle",
+                        "subtitleIndex=$serverSubtitleIndex, externalSubtitleCount=$externalSubtitleCount, externalSubtitle=$externalSubtitle",
                     )
 
                     val mediaItem =
@@ -1658,7 +1675,7 @@ class PlaybackViewModel
                             liveStreamId = source.liveStreamId,
                             mediaSourceInfo = source,
                             audioIndex = audioIndex ?: TrackIndex.DISABLED,
-                            subtitleIndex = subtitleIndex ?: TrackIndex.DISABLED,
+                            subtitleIndex = serverSubtitleIndex ?: TrackIndex.DISABLED,
                         )
 
                     requestDisplayMode(source)
@@ -1708,11 +1725,11 @@ class PlaybackViewModel
                             }
                         }
                         val onTracksChangedListener =
-                            if (transcodeType == PlayMethod.DIRECT_PLAY && (audioIndex != null || subtitleIndex != null)) {
+                            if (transcodeType == PlayMethod.DIRECT_PLAY && (audioIndex != null || serverSubtitleIndex != null)) {
                                 TracksChangedListener(
                                     player = player,
                                     audioIndex = audioIndex,
-                                    subtitleIndex = subtitleIndex,
+                                    subtitleIndex = serverSubtitleIndex,
                                     source = source,
                                     onFailure = onFailure,
                                 )
@@ -1720,7 +1737,7 @@ class PlaybackViewModel
                                 TracksChangedListener(
                                     player = player,
                                     audioIndex = null, // Do not manually activate audio
-                                    subtitleIndex = subtitleIndex,
+                                    subtitleIndex = serverSubtitleIndex,
                                     source = source,
                                     onFailure = onFailure,
                                 )
@@ -1732,7 +1749,7 @@ class PlaybackViewModel
                             this@PlaybackViewModel.trackChangeListener = it
                         }
 
-                        if (subtitleIndex != null) {
+                        if (serverSubtitleIndex != null) {
                             viewModelScope.launchIO { loadSubtitleDelay() }
                         }
                     }
@@ -1871,6 +1888,7 @@ class PlaybackViewModel
                     )
                 }
                 player.setMediaItem(mediaItem, positionMs)
+                attachLiveCaptionListener()
             }
             return true
         }
@@ -1902,6 +1920,79 @@ class PlaybackViewModel
                         )
                     }.onFailure { Timber.w(it, "Could not change the display mode") }
                 }
+        }
+
+        /** Remove the live caption listener and forget the tracks it reported. */
+        private fun detachLiveCaptionListener() {
+            liveCaptionListener?.let { listener ->
+                if (this::player.isInitialized) {
+                    runCatching { player.removeListener(listener) }
+                }
+            }
+            liveCaptionListener = null
+            liveCaptionTracks = emptyList()
+        }
+
+        /**
+         * Follow text tracks of a live provider stream (Jellysports' WebVTT captions).
+         *
+         * Jellyfin reports only video and audio for an M3U tuner channel, so the captions menu
+         * would be empty even though ExoPlayer sees the HLS subtitle rendition. The found tracks
+         * are published into the menu and a matching track is switched on automatically until
+         * the viewer chooses otherwise.
+         */
+        private fun attachLiveCaptionListener() {
+            detachLiveCaptionListener()
+            if (!state.value.isLiveTv || currentPlayer.value?.backend != PlayerBackend.EXO_PLAYER) return
+            val listener =
+                object : Player.Listener {
+                    override fun onTracksChanged(tracks: Tracks) {
+                        handleLiveCaptionTracks(tracks)
+                    }
+                }
+            liveCaptionListener = listener
+            player.addListener(listener)
+            handleLiveCaptionTracks(player.currentTracks)
+        }
+
+        private fun handleLiveCaptionTracks(tracks: Tracks) {
+            if (!state.value.isLiveTv || !state.value.liveDirectSource) return
+            val found = LiveCaptionTracks.fromTracks(tracks)
+            if (found.isEmpty() || found == liveCaptionTracks) return
+            liveCaptionTracks = found
+            val streams = LiveCaptionTracks.toSimpleStreams(found)
+            _state.update {
+                it.copy(currentMediaInfo = it.currentMediaInfo.copy(subtitleStreams = streams))
+            }
+            val currentIndex = state.value.currentPlayback?.subtitleIndex
+            val chosen = found.firstOrNull { it.index == currentIndex }
+            if (chosen != null) {
+                applyLiveCaptionTrack(tracks, chosen)
+            } else if (!liveCaptionsChosenByViewer) {
+                val preferred =
+                    getPreferredLanguage(
+                        MediaStreamType.SUBTITLE,
+                        preferences,
+                        serverRepository.currentUserDto?.configuration,
+                    )
+                LiveCaptionTracks.pickDefault(found, preferred)?.let { pick ->
+                    applyLiveCaptionTrack(tracks, pick)
+                }
+            }
+        }
+
+        private fun applyLiveCaptionTrack(
+            tracks: Tracks,
+            track: LiveCaptionTrack?,
+        ) {
+            player.trackSelectionParameters =
+                LiveCaptionTracks.applySelection(player.trackSelectionParameters, tracks, track)
+            if (track != null) {
+                Timber.i("Live captions: selected %s (%s)", track.displayTitle, track.language)
+                _state.update {
+                    it.copy(currentPlayback = it.currentPlayback?.copy(subtitleIndex = track.index))
+                }
+            }
         }
 
         /**
@@ -2008,6 +2099,30 @@ class PlaybackViewModel
                 if (isStreamingSource()) return@launchIO
                 val currentPlayback = state.value.currentPlayback
                 if (currentPlayback != null) {
+                    // Captions discovered in a live provider's own playlist are selected in the
+                    // player directly: Jellyfin has no subtitle stream index for them.
+                    if (state.value.isLiveTv && state.value.liveDirectSource) {
+                        val liveTrack = liveCaptionTracks.firstOrNull { it.index == index }
+                        if (liveTrack != null) {
+                            liveCaptionsChosenByViewer = true
+                            withContext(WholphinDispatchers.Main) {
+                                applyLiveCaptionTrack(onMain { player.currentTracks }, liveTrack)
+                            }
+                            return@launchIO
+                        }
+                        if (index == TrackIndex.DISABLED || index == TrackIndex.ONLY_FORCED) {
+                            liveCaptionsChosenByViewer = true
+                            withContext(WholphinDispatchers.Main) {
+                                applyLiveCaptionTrack(onMain { player.currentTracks }, null)
+                            }
+                            _state.update {
+                                it.copy(
+                                    currentPlayback = it.currentPlayback?.copy(subtitleIndex = index),
+                                )
+                            }
+                            return@launchIO
+                        }
+                    }
                     Timber.d("Changing subtitle track to %s", index)
                     saveTrackSelection(index, MediaStreamType.SUBTITLE)
                     _state.update {
@@ -2129,10 +2244,17 @@ class PlaybackViewModel
                     }.build()
             // Mark the session before preparing: an error can arrive while the player is still
             // opening the URL, and the fallback has to know it was the direct stream that failed.
+            detachLiveCaptionListener()
+            liveCaptionsChosenByViewer = false
             _state.update {
                 it.copy(
                     liveDirectSource = true,
-                    currentPlayback = currentPlayback.copy(playMethod = PlayMethod.DIRECT_PLAY),
+                    currentPlayback =
+                        currentPlayback.copy(
+                            playMethod = PlayMethod.DIRECT_PLAY,
+                            subtitleIndex = TrackIndex.DISABLED,
+                        ),
+                    currentMediaInfo = it.currentMediaInfo.copy(subtitleStreams = emptyList()),
                 )
             }
             withContext(WholphinDispatchers.Main) {
@@ -2140,6 +2262,7 @@ class PlaybackViewModel
                 trackChangeListener?.let { player.removeListener(it) }
                 trackChangeListener = null
                 player.setMediaItem(mediaItem)
+                attachLiveCaptionListener()
                 player.prepare()
                 player.play()
             }
