@@ -151,7 +151,9 @@ fun AddSeerrServerApiKey(
         TextButton(
             stringRes = R.string.submit,
             onClick = { onSubmit.invoke(url, apiKey) },
-            enabled = error.isNullOrBlank() && url.isNotNullOrBlank() && apiKey.isNotNullOrBlank(),
+            enabled =
+                error.isNullOrBlank() && url.isNotNullOrBlank() && apiKey.isNotNullOrBlank() &&
+                    status != LoadingState.Loading,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
     }
@@ -175,7 +177,10 @@ fun AddSeerrServerUsername(
                 .wrapContentSize(),
     ) {
         var url by remember { mutableStateOf(initialUrl) }
-        var username by remember { mutableStateOf(username) }
+        var usernameInput by remember { mutableStateOf(username) }
+        LaunchedEffect(username) {
+            if (usernameInput.isBlank()) usernameInput = username
+        }
         var password by remember { mutableStateOf("") }
 
         val focusRequester = remember { FocusRequester() }
@@ -184,7 +189,7 @@ fun AddSeerrServerUsername(
         LaunchedEffect(Unit) {
             val focusRequesterToUse =
                 when {
-                    url.isNotNullOrBlank() && username.isNotNullOrBlank() -> passwordFocusRequester
+                    url.isNotNullOrBlank() && usernameInput.isNotNullOrBlank() -> passwordFocusRequester
                     url.isNotNullOrBlank() -> usernameFocusRequester
                     else -> focusRequester
                 }
@@ -246,10 +251,10 @@ fun AddSeerrServerUsername(
                         .padding(end = 8.dp),
             )
             EditTextBox(
-                value = username,
+                value = usernameInput,
                 onValueChange = {
                     error = null
-                    username = it
+                    usernameInput = it
                 },
                 keyboardOptions =
                     KeyboardOptions(
@@ -295,7 +300,7 @@ fun AddSeerrServerUsername(
                     ),
                 keyboardActions =
                     KeyboardActions(
-                        onGo = { onSubmit.invoke(url, username, password) },
+                        onGo = { onSubmit.invoke(url, usernameInput, password) },
                     ),
                 isInputValid = { true },
                 modifier = Modifier.focusRequester(passwordFocusRequester),
@@ -309,9 +314,9 @@ fun AddSeerrServerUsername(
             )
         }
         Button(
-            onClick = { onSubmit.invoke(url, username, password) },
+            onClick = { onSubmit.invoke(url, usernameInput, password) },
             enabled =
-                error.isNullOrBlank() && url.isNotNullOrBlank() && username.isNotNullOrBlank() &&
+                error.isNullOrBlank() && url.isNotNullOrBlank() && usernameInput.isNotNullOrBlank() &&
                     status != LoadingState.Loading,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         ) {

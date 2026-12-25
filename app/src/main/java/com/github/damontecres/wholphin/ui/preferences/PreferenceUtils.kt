@@ -2,7 +2,6 @@ package com.github.damontecres.wholphin.ui.preferences
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.SeerrAuthMethod
@@ -99,5 +98,5 @@ fun rememberSeerrDialogBody(
                 ""
             }
 
-    return remember { body }
+    return body
 }

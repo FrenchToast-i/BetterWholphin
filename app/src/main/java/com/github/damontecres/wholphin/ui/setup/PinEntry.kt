@@ -142,12 +142,17 @@ fun PinEntryCreate(
     var input by remember { mutableStateOf("") }
     val glass = LocalLiquidGlass.current
     val ink = if (glass) Color.White else MaterialTheme.colorScheme.onSurface
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        focusRequester.tryRequestFocus()
+    }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
             modifier
+                .focusRequester(focusRequester)
                 .onKeyEvent {
-                    if (isEnterKey(it)) {
+                    if (it.type == KeyEventType.KeyDown && isEnterKey(it)) {
                         onConfirm?.invoke(input)
                         return@onKeyEvent true
                     }

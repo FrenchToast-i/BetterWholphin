@@ -87,18 +87,21 @@ fun StringInputDialog(
         }
     }
     var showConfirm by remember { mutableStateOf(false) }
+    val requestDismiss = {
+        if (input.confirmDiscard &&
+            (if (input.maxLines > 1) mutableValue.text.toString() else mutableText) != (input.value ?: "")
+        ) {
+            showConfirm = true
+        } else {
+            onDismissRequest.invoke()
+        }
+    }
     Dialog(
         properties =
             DialogProperties(
                 usePlatformDefaultWidth = false,
             ),
-        onDismissRequest = {
-            if (input.confirmDiscard && mutableValue.text.toString() != input.value) {
-                showConfirm = true
-            } else {
-                onDismissRequest.invoke()
-            }
-        },
+        onDismissRequest = requestDismiss,
     ) {
         val glass = LocalLiquidGlass.current
         val expressive = LocalMaterialExpressive.current
@@ -186,7 +189,7 @@ fun StringInputDialog(
                 ) {
                     TextButton(
                         stringRes = R.string.cancel,
-                        onClick = onDismissRequest,
+                        onClick = requestDismiss,
                         glassFilled = glass,
                         modifier = Modifier,
                     )

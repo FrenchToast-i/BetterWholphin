@@ -815,7 +815,7 @@ fun PreferencesContent(
                                         } ?: 0
                                     ChoicePreference(
                                         title = stringResource(pref.title),
-                                        summary = players[selectedIndex].name,
+                                        summary = players.getOrNull(selectedIndex)?.name ?: value,
                                         interactionSource = interactionSource,
                                         possibleValues = players,
                                         selectedIndex = selectedIndex,

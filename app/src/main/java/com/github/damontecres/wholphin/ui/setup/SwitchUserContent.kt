@@ -263,10 +263,13 @@ fun SwitchUserContent(
     }
 
     if (showAddUser) {
-        var useQuickConnect by remember { mutableStateOf(state.quickConnectEnabled) }
+        var useQuickConnectOverride by remember { mutableStateOf<Boolean?>(null) }
+        val useQuickConnect = useQuickConnectOverride ?: state.quickConnectEnabled
         LaunchedEffect(Unit) {
             viewModel.clearSwitchUserState()
             viewModel.resetAttempts()
+        }
+        LaunchedEffect(useQuickConnect) {
             if (useQuickConnect) {
                 viewModel.initiateQuickConnect(server, addUser)
             }
@@ -334,7 +337,7 @@ fun SwitchUserContent(
                         onClick = {
                             viewModel.cancelQuickConnect()
                             viewModel.clearSwitchUserState()
-                            useQuickConnect = false
+                            useQuickConnectOverride = false
                         },
                         modifier =
                             Modifier
@@ -473,6 +476,7 @@ fun SwitchUserContent(
             },
             onTextChange = {
                 if (it == user.pin) {
+                    switchUserWithPin = null
                     trySwitchUser(user)
                 }
             },

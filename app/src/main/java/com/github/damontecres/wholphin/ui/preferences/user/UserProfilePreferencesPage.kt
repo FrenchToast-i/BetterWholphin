@@ -332,7 +332,7 @@ fun UserProfilePreferencesContent(
 
                                                 PreferenceValidation.Valid -> {
                                                     viewModel.updatePreferences {
-                                                        pref.setter(preferences, newValue)
+                                                        pref.setter(it, newValue)
                                                     }
                                                 }
                                             }

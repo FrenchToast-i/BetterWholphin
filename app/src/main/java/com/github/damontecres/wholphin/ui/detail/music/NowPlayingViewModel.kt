@@ -657,7 +657,9 @@ class NowPlayingViewModel
                         current.currentMediaItem.radioBaseUrl ?: StarRadioConfig.DEFAULT_BASE_URL,
                     )
                 } else {
-                    if (player.isPlaying) player.pause() else player.play()
+                    onMain {
+                        if (player.isPlaying) player.pause() else player.play()
+                    }
                 }
                 controllerViewState.pulseControls()
             }
@@ -666,7 +668,12 @@ class NowPlayingViewModel
             navigationManager.goBack()
         }
 
-        fun playNext(index: Int) = viewModelScope.launchDefault { musicService.moveQueue(index, 1) }
+        fun playNext(index: Int) =
+            viewModelScope.launchDefault {
+                val current = state.value.musicServiceState.currentIndex
+                val target = playNextTargetIndex(index, current) ?: return@launchDefault
+                musicService.moveQueue(index, target)
+            }
 
         fun removeFromQueue(index: Int) = viewModelScope.launchDefault { musicService.removeFromQueue(index) }
 
@@ -754,4 +761,18 @@ class NowPlayingViewModel
                 initVisualizer()
             }
         }
+    }
+
+/**
+ * The queue index an item at [index] must move to so it plays immediately after the current
+ * item, or null when it is already current or next.
+ */
+internal fun playNextTargetIndex(
+    index: Int,
+    currentIndex: Int,
+): Int? =
+    when {
+        index == currentIndex || index == currentIndex + 1 -> null
+        index > currentIndex -> currentIndex + 1
+        else -> currentIndex
     }
