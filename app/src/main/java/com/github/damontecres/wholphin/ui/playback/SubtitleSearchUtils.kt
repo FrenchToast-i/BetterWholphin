@@ -149,6 +149,9 @@ fun PlaybackViewModel.downloadAndSwitchSubtitles(
                                 "Item is no longer playable...",
                                 Toast.LENGTH_SHORT,
                             )
+                            subtitleSearchState.update {
+                                it.copy(status = SubtitleSearchStatus.Inactive)
+                            }
                             return@launchIO
                         }
 
@@ -158,7 +161,7 @@ fun PlaybackViewModel.downloadAndSwitchSubtitles(
                                 .orEmpty()
                         newCount = subtitleStreams.size
                     }
-                    if (maxAttempts == 0) {
+                    if (newCount == subtitleCount) {
                         showToast(
                             context,
                             context.getString(R.string.subtitle_download_too_long),
@@ -217,6 +220,10 @@ fun PlaybackViewModel.downloadAndSwitchSubtitles(
                         if (wasPlaying) {
                             player.play()
                         }
+                    }
+                } ?: run {
+                    subtitleSearchState.update {
+                        it.copy(status = SubtitleSearchStatus.Inactive)
                     }
                 }
             } catch (ex: Exception) {

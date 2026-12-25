@@ -437,6 +437,25 @@ class PlaybackViewModelTests {
         }
 
     @Test
+    fun `Retry with transcoding keeps the current position`() =
+        runTest(testDispatcher) {
+            setupPreferences { cinemaMode = false }
+            coEvery { mockUserLibraryApi.getItem(movie.id) } returns successResponse(movie)
+
+            val viewModel = createViewModel(Destination.Playback(movie.id, 0L))
+            every { mockPlayer.currentPosition } returns 120_000L
+
+            viewModel.retryWithTranscoding()
+            testScheduler.advanceUntilIdle()
+
+            val startPositions = mutableListOf<Long>()
+            verify(exactly = 2) {
+                mockPlayer.setMediaItem(any<MediaItem>(), capture(startPositions))
+            }
+            Assert.assertEquals(120_000L, startPositions[1])
+        }
+
+    @Test
     fun `Play intro first`() =
         runTest(testDispatcher) {
             setupPreferences {

@@ -56,7 +56,8 @@ fun LiveChannelGuideDialog(
     onDismissRequest: () -> Unit,
 ) {
     val currentIndex = remember(channels, currentChannelId) { channels.indexOfFirst { it.id == currentChannelId } }
-    val listState = rememberLazyListState((currentIndex - 2).coerceAtLeast(0))
+    val focusIndex = if (currentIndex >= 0) currentIndex else 0
+    val listState = rememberLazyListState((focusIndex - 2).coerceAtLeast(0))
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(channels, currentIndex) {
         if (channels.isNotEmpty()) focusRequester.tryRequestFocus()
@@ -120,7 +121,7 @@ fun LiveChannelGuideDialog(
                                     Modifier
                                         .expressiveAnimateItem(this)
                                         .then(
-                                            if (index == currentIndex) {
+                                            if (index == focusIndex) {
                                                 Modifier.focusRequester(focusRequester)
                                             } else {
                                                 Modifier
