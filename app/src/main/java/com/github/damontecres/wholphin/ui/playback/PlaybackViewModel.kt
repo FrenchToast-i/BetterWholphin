@@ -2327,7 +2327,10 @@ class PlaybackViewModel
 
                         is PlaylistItem.Media -> {
                             val prefs = preferences.appPreferences.playbackPreferences
-                            val hasPicks = state.value.endPicks.isNotEmpty() && !state.value.isLiveTv
+                            val hasPicks =
+                                state.value.endPicks.isNotEmpty() &&
+                                    !state.value.isLiveTv &&
+                                    !state.value.endPicksDismissed
                             when {
                                 currentItem is PlaylistItem.Intro -> {
                                     Timber.v("Current item is intro, so playing next up immediately")
@@ -2356,7 +2359,10 @@ class PlaybackViewModel
                         }
 
                         null -> {
-                            val hasPicks = state.value.endPicks.isNotEmpty() && !state.value.isLiveTv
+                            val hasPicks =
+                                state.value.endPicks.isNotEmpty() &&
+                                    !state.value.isLiveTv &&
+                                    !state.value.endPicksDismissed
                             if (hasPicks) {
                                 Timber.v("No next up; showing end picks")
                                 _state.update { it.copy(nextUp = null, endScreen = true) }

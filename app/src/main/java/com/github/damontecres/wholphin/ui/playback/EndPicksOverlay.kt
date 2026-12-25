@@ -23,18 +23,25 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.tv.material3.surfaceColorAtElevation
 import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.cards.glassCardBorder
+import com.github.damontecres.wholphin.ui.cards.glassCardGlow
+import com.github.damontecres.wholphin.ui.cards.glassCardMotion
+import com.github.damontecres.wholphin.ui.cards.glassCardShape
+import com.github.damontecres.wholphin.ui.requestFocusWhenReady
+import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
-import com.github.damontecres.wholphin.ui.tryRequestFocus
 
 /** The end screen shows up during the last seconds or credits as well as at STATE_ENDED. */
 const val END_PICKS_LEAD_MS = 45_000L
@@ -57,7 +64,7 @@ fun EndPicksOverlay(
     val ink = if (glass) Color.White else MaterialTheme.colorScheme.onSurface
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(picks.map { it.item.id }) {
-        firstFocus.tryRequestFocus()
+        firstFocus.requestFocusWhenReady()
     }
     Box(
         modifier = modifier.padding(8.dp),
@@ -87,14 +94,14 @@ fun EndPicksOverlay(
             ) {
                 Text(
                     text = stringResource(R.string.end_picks_heading),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (glass) GlassType.rowTitle else MaterialTheme.typography.titleMedium,
                     color = ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = stringResource(R.string.end_picks_hint),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = if (glass) GlassType.settingsSummary else MaterialTheme.typography.bodySmall,
                     color = ink.copy(alpha = 0.68f),
                     maxLines = 1,
                 )
@@ -135,15 +142,40 @@ private fun EndPickCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val imageUrl = LocalImageUrlService.current.rememberImageUrl(pick.item)
+    val glass = LocalLiquidGlass.current
+    val shape = RoundedCornerShape(14.dp)
     Card(
-        modifier = modifier,
+        modifier =
+            modifier.then(
+                if (glass) {
+                    Modifier.glassCardMotion(interactionSource, radius = 14.dp, focusScale = 1.03f)
+                } else {
+                    Modifier
+                },
+            ),
         onClick = onClick,
         interactionSource = interactionSource,
+        shape = if (glass) glassCardShape(14.dp) else CardDefaults.shape(),
+        border = if (glass) glassCardBorder(14.dp) else CardDefaults.border(),
+        glow = if (glass) glassCardGlow() else CardDefaults.glow(),
+        scale =
+            if (glass) {
+                CardDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f)
+            } else {
+                CardDefaults.scale()
+            },
+        colors =
+            CardDefaults.colors(
+                containerColor = if (glass) Color.Transparent else MaterialTheme.colorScheme.surface,
+            ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(8.dp),
+            modifier =
+                Modifier
+                    .then(if (glass) Modifier.glassPlayerDeck(shape = shape) else Modifier)
+                    .padding(8.dp),
         ) {
             AsyncImage(
                 model = imageUrl,
@@ -161,14 +193,19 @@ private fun EndPickCard(
             ) {
                 Text(
                     text = pick.item.title ?: pick.item.name.orEmpty(),
-                    style = MaterialTheme.typography.titleSmall,
+                    style =
+                        if (glass) {
+                            GlassType.meta.copy(fontWeight = FontWeight.SemiBold)
+                        } else {
+                            MaterialTheme.typography.titleSmall
+                        },
                     color = ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = pick.reason,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = if (glass) GlassType.settingsSummary else MaterialTheme.typography.bodySmall,
                     color = ink.copy(alpha = 0.76f),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
