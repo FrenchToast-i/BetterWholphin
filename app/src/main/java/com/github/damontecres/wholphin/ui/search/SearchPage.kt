@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -540,6 +541,16 @@ fun SearchPage(
                                 (state.results[type] as? SearchResult.Success)?.items?.isNotEmpty() == true
                             }.takeIf { it >= 0 }
                             ?.let { RESULTS_START + it }
+                    // Only the rows that draw something become LazyColumn items. An empty type
+                    // used to leave a zero-height item in the list, and Compose's beyond-bounds
+                    // focus search only lays out a couple of items past the focused one: those
+                    // empty items used up the budget, so Down on the TMDB shelf stopped before
+                    // the Discover shelf below it.
+                    val resultRows =
+                        state.includedSearchableTypes.mapIndexedNotNull { index, type ->
+                            val result = state.results.getOrDefault(type, SearchResult.Searching)
+                            if (result.drawsRow()) IndexedValue(index, type) else null
+                        }
                     LazyColumn(
                         contentPadding =
                             PaddingValues(
@@ -587,7 +598,7 @@ fun SearchPage(
                                 }
                             }
                         }
-                        itemsIndexed(state.includedSearchableTypes) { index, type ->
+                        items(resultRows, key = { it.index }) { (index, type) ->
                             val rowIndex = RESULTS_START + index
                             val result = state.results.getOrDefault(type, SearchResult.Searching)
                             val focusRequester =
@@ -622,32 +633,12 @@ fun SearchPage(
                             )
                         }
 
-                        if (discoverVisible) {
-                            item {
-                                SearchRowResult(
-                                    title = R.string.discover,
-                                    result = state.seerrResults,
-                                    rowIndex = SEERR_ROW,
-                                    position = position,
-                                    focusRequester = focusRequesters[SEERR_ROW],
-                                    upFocusRequester =
-                                        if (firstResultRow == null && !allTypesEmpty) {
-                                            textFieldFocusRequester
-                                        } else {
-                                            null
-                                        },
-                                    onClickItem = onClickItem,
-                                    onLongClickItem = { _, _ -> },
-                                    onClickDiscover = onClickDiscover,
-                                    onClickPosition = { setPosition(it) },
-                                    cardContent = { _, _, _, _, _ -> },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
                         // TMDB matches sit beside the library results, not only when the
                         // library has none: an owned title does not make the other matches
                         // uninteresting. Same shelf shape, same poster size, scrollable.
+                        // It goes before the Discover shelf so Down from the last result row
+                        // walks TMDB, then Discover, and never stops on TMDB with Discover
+                        // still below it.
                         if (!allTypesEmpty) {
                             item(key = "tmdb_search_shelf") {
                                 TmdbSearchSection(
@@ -658,6 +649,23 @@ fun SearchPage(
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                                )
+                            }
+                        }
+                        if (discoverVisible) {
+                            item {
+                                SearchRowResult(
+                                    title = R.string.discover,
+                                    result = state.seerrResults,
+                                    rowIndex = SEERR_ROW,
+                                    position = position,
+                                    focusRequester = focusRequesters[SEERR_ROW],
+                                    onClickItem = onClickItem,
+                                    onLongClickItem = { _, _ -> },
+                                    onClickDiscover = onClickDiscover,
+                                    onClickPosition = { setPosition(it) },
+                                    cardContent = { _, _, _, _, _ -> },
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
@@ -785,7 +793,10 @@ fun SearchCombinedResults(
                 // Combined mode is also where a TMDB bridge lands ("Search your library"),
                 // and those titles are mostly not owned: name the query so the empty state
                 // reads as an answer instead of a broken search.
-                Column(modifier = modifier.fillMaxSize()) {
+                // Scrolled: the placeholder, the TMDB shelf and the Seerr shelf can be taller
+                // than the television, and without a scroll container Down on the TMDB shelf
+                // could not bring the shelf below it into view.
+                Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     SearchResultPlaceholder(
                         title = stringResource(R.string.results),
                         message =

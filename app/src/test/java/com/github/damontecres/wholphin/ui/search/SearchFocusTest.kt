@@ -215,5 +215,17 @@ class SearchFocusTest {
         )
     }
 
+    @Test
+    fun `Only results that draw a row get a LazyColumn item`() {
+        assertEquals(true, nonEmpty.drawsRow())
+        assertEquals(true, seerrNonEmpty.drawsRow())
+        assertEquals(false, empty.drawsRow())
+        assertEquals(false, SearchResult.SuccessSeerr(emptyList()).drawsRow())
+        assertEquals(false, SearchResult.NoQuery.drawsRow())
+        assertEquals(false, null.drawsRow())
+        assertEquals(true, SearchResult.Searching.drawsRow())
+        assertEquals(true, SearchResult.Error(RuntimeException("boom")).drawsRow())
+    }
+
     private fun nonEmptyForDiscover() = SearchResult.SuccessSeerr(listOf<DiscoverItem>(mockk()))
 }

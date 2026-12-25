@@ -133,6 +133,27 @@ internal fun searchFocusLanding(
     return SearchFocusLanding.Nothing
 }
 
+/**
+ * Whether a per-type result draws a row in the Search results list.
+ *
+ * An empty [SearchResult.Success] or [SearchResult.SuccessSeerr], and [SearchResult.NoQuery],
+ * draw nothing. The page must not give them a LazyColumn item: Compose's beyond-bounds focus
+ * search only lays out a couple of items past the focused one, so zero-height items between the
+ * TMDB shelf and the Discover shelf used up that budget and Down stopped on the TMDB shelf.
+ * [SearchResult.Searching] and [SearchResult.Error] still draw their placeholder.
+ */
+internal fun SearchResult?.drawsRow(): Boolean =
+    when (this) {
+        is SearchResult.Success -> items.isNotEmpty()
+        is SearchResult.SuccessSeerr -> items.isNotEmpty()
+        is SearchResult.Error,
+        SearchResult.Searching,
+        -> true
+        SearchResult.NoQuery,
+        null,
+        -> false
+    }
+
 private fun SearchResult?.isNonEmptySuccess(): Boolean =
     when (this) {
         is SearchResult.Success -> items.isNotEmpty()
