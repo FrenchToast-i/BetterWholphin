@@ -227,5 +227,12 @@ class SearchFocusTest {
         assertEquals(true, SearchResult.Error(RuntimeException("boom")).drawsRow())
     }
 
+    @Test
+    fun `A per-type result row maps back to its included type index`() {
+        assertEquals(0, searchTypeIndexForRow(RESULTS_START))
+        assertEquals(1, searchTypeIndexForRow(RESULTS_START + 1))
+        assertEquals(2, searchTypeIndexForRow(RESULTS_START + 2))
+    }
+
     private fun nonEmptyForDiscover() = SearchResult.SuccessSeerr(listOf<DiscoverItem>(mockk()))
 }

@@ -481,6 +481,9 @@ class SeriesViewModel
             return firstUnwatched ?: 0
         }
 
+        private var loadEpisodesJob: Job? = null
+        private var loadExtrasJob: Job? = null
+
         fun loadEpisodes(
             seasonId: UUID,
             seasonNum: Int?,
@@ -495,26 +498,32 @@ class SeriesViewModel
                     )
                 }
             }
-            viewModelScope.launchIO(ExceptionHandler(true)) {
-                val episodes =
-                    try {
-                        loadEpisodesInternal(seasonId, seasonNum, null, null)
-                    } catch (e: Exception) {
-                        Timber.e(e, "Error loading episodes for $seriesId for season $seasonId")
-                        EpisodeList.Error(e)
+            loadEpisodesJob?.cancel()
+            loadExtrasJob?.cancel()
+            loadEpisodesJob =
+                viewModelScope.launchIO(ExceptionHandler(true)) {
+                    val episodes =
+                        try {
+                            loadEpisodesInternal(seasonId, seasonNum, null, null)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Timber.e(e, "Error loading episodes for $seriesId for season $seasonId")
+                            EpisodeList.Error(e)
+                        }
+                    if (episodes is EpisodeList.Success) {
+                        // Focus the new season's next-up episode before the row composes.
+                        position.update {
+                            it.copy(episodeRowIndex = episodes.initialEpisodeIndex)
+                        }
                     }
-                if (episodes is EpisodeList.Success) {
-                    // Focus the new season's next-up episode before the row composes.
-                    position.update {
-                        it.copy(episodeRowIndex = episodes.initialEpisodeIndex)
-                    }
+                    _state.update { it.copy(episodes = episodes) }
                 }
-                _state.update { it.copy(episodes = episodes) }
-            }
-            viewModelScope.launchIO {
-                val extras = extrasService.getExtras(seasonId)
-                _state.update { it.copy(extras = extras) }
-            }
+            loadExtrasJob =
+                viewModelScope.launchIO {
+                    val extras = extrasService.getExtras(seasonId)
+                    _state.update { it.copy(extras = extras) }
+                }
         }
 
         fun setWatched(
@@ -962,7 +971,7 @@ private suspend fun searchList(
         return list
             .indexOfBlocking {
                 checkNumberOrId(targetNum, targetId, it?.indexNumber, it?.id) &&
-                    checkParent(parentId, parentIndex, item)
+                    checkParent(parentId, parentIndex, it)
             }.coerceAtLeast(0)
     }
 }

@@ -578,7 +578,7 @@ class FavoritesViewModel
                 favorite: Boolean,
             ) {
                 viewModelScope.launch(ExceptionHandler() + WholphinDispatchers.IO) {
-                    favoriteWatchManager.setWatched(itemId, favorite)
+                    favoriteWatchManager.setFavorite(itemId, favorite)
                     collectionStateFor(type)?.let { collectionState ->
                         // TODO use pager.refreshPagesAfter ??
                         fetchType(
@@ -669,6 +669,7 @@ class FavoritesViewModel
                                     enableUserData = false,
                                     limit = 0,
                                     enableTotalRecordCount = true,
+                                    nameLessThan = letter.toString(),
                                 )
                             GetArtistsHandler.execute(api, request).content.totalRecordCount
                         }
@@ -687,6 +688,7 @@ class FavoritesViewModel
                                     enableUserData = false,
                                     limit = 0,
                                     enableTotalRecordCount = true,
+                                    nameLessThan = letter.toString(),
                                 )
                             GetItemsRequestHandler.execute(api, request).content.totalRecordCount
                         }
@@ -726,7 +728,7 @@ class FavoritesViewModel
                         throw ex
                     } catch (ex: Exception) {
                         Timber.e(ex, "Error getting random")
-                        showToast(context, "Error: ${ex.localizedMessage}}")
+                        showToast(context, "Error: ${ex.localizedMessage}")
                     }
                 }
             }

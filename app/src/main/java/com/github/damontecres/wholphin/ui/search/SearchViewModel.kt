@@ -479,11 +479,12 @@ class SearchViewModel
         private suspend fun refreshItem(itemId: UUID) {
             try {
                 val position = position.value
+                val typeIndex = searchTypeIndexForRow(position.row)
                 val searchResult =
                     if (combinedMode) {
                         state.value.combinedResults
                     } else {
-                        state.value.includedSearchableTypes.getOrNull(position.row)?.let {
+                        state.value.includedSearchableTypes.getOrNull(typeIndex)?.let {
                             state.value.results[it]
                         }
                     } ?: return
@@ -511,7 +512,7 @@ class SearchViewModel
                             )
                         }
                     } else {
-                        state.value.includedSearchableTypes.getOrNull(position.row)?.let { type ->
+                        state.value.includedSearchableTypes.getOrNull(typeIndex)?.let { type ->
                             _state.update { it.copy(results = it.results + (type to newList)) }
                         }
                     }
@@ -700,6 +701,12 @@ internal fun isCurrentSearch(
     query: String?,
     currentQuery: String?,
 ): Boolean = generation == currentGeneration && query == currentQuery
+
+/**
+ * Maps a LazyColumn row in the per-type results list back to the index in
+ * [SearchState.includedSearchableTypes]. Rows after [RESULTS_START] are one per included type.
+ */
+internal fun searchTypeIndexForRow(row: Int): Int = row - RESULTS_START
 
 data class SearchState(
     val results: Map<BaseItemKind, SearchResult> = emptyMap(),
