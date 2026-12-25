@@ -1081,6 +1081,46 @@ fun PreferencesContent(
                                     }
                                 }
 
+                                AppPreference.StreamystatsUrl -> {
+                                    var showUrlDialog by remember { mutableStateOf(false) }
+                                    ClickPreference(
+                                        title = stringResource(R.string.streamystats_url),
+                                        onClick = { showUrlDialog = true },
+                                        summary = stringResource(R.string.streamystats_url_summary),
+                                        interactionSource = interactionSource,
+                                        modifier = focusModifier,
+                                    )
+                                    if (showUrlDialog) {
+                                        val save = { value: String ->
+                                            scope.launch(ExceptionHandler()) {
+                                                preferences =
+                                                    viewModel.preferenceDataStore.updateData { prefs ->
+                                                        prefs.updateInterfacePreferences {
+                                                            streamystatsUrl = value.trim().trimEnd('/')
+                                                        }
+                                                    }
+                                            }
+                                            showUrlDialog = false
+                                        }
+                                        StringInputDialog(
+                                            input =
+                                                StringInput(
+                                                    title = stringResource(R.string.streamystats_url),
+                                                    value = effectivePreferences.interfacePreferences.streamystatsUrl,
+                                                    keyboardOptions =
+                                                        KeyboardOptions(
+                                                            autoCorrectEnabled = false,
+                                                            imeAction = ImeAction.Done,
+                                                        ),
+                                                    onSubmit = save,
+                                                ),
+                                            onSave = save,
+                                            onDismissRequest = { showUrlDialog = false },
+                                            elevation = 3.dp,
+                                        )
+                                    }
+                                }
+
                                 else -> {
                                     val value = pref.getter.invoke(effectivePreferences)
                                     ComposablePreference(

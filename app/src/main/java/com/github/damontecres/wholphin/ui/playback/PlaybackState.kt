@@ -22,6 +22,14 @@ data class PlaybackState(
     val analyticsState: AnalyticsState = AnalyticsState(),
     val subtitleCues: List<Cue> = emptyList(),
     val nextUp: BaseItem? = null,
+    /** Learned picks for the end-of-video screen, loaded while the title plays. */
+    val endPicks: List<EndPickItem> = emptyList(),
+    /** True after the player reported STATE_ENDED, so the end screen stays up. */
+    val endScreen: Boolean = false,
+    /** True once the title reached its credits/outro segment. */
+    val creditsReached: Boolean = false,
+    /** True after the viewer backed out of the end screen for this title. */
+    val endPicksDismissed: Boolean = false,
     val playlistIndex: Int = 0,
     val playlist: Playlist = Playlist(emptyList()),
     val maxBitrate: Long = -1L,

@@ -20,6 +20,7 @@ import com.github.damontecres.wholphin.preferences.SkipSegmentBehavior
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.services.DatePlayedService
+import com.github.damontecres.wholphin.services.EndPicksService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LiveStreamWarmup
@@ -101,6 +102,7 @@ class PlaybackViewModelTests {
     private val mockApi = mockk<ApiClient>(relaxed = true)
     private val mockNavigationManager = mockk<NavigationManager>(relaxed = true)
     private val mockPlaylistCreator = mockk<PlaylistCreator>(relaxed = true)
+    private val mockEndPicksService = mockk<EndPicksService>(relaxed = true)
     private val mockItemPlaybackDao = mockk<ItemPlaybackDao>(relaxed = true)
     private val mockServerRepository = mockk<ServerRepository>(relaxed = true)
     private val mockItemPlaybackRepository = mockk<ItemPlaybackRepository>(relaxed = true)
@@ -141,6 +143,7 @@ class PlaybackViewModelTests {
             api = mockApi,
             navigationManager = mockNavigationManager,
             playlistCreator = mockPlaylistCreator,
+            endPicksService = mockEndPicksService,
             itemPlaybackDao = mockItemPlaybackDao,
             serverRepository = mockServerRepository,
             itemPlaybackRepository = mockItemPlaybackRepository,

@@ -1357,6 +1357,25 @@ sealed interface AppPreference<Pref, T> {
                 summary = R.string.stream_server_url_summary,
             )
 
+        /**
+         * The household Streamystats address, used read-only for learned end-of-video picks.
+         *
+         * Local configuration like the TMDB key: the address never leaves the device except as a
+         * request to that address. The summary is fixed, so the address is not echoed back.
+         */
+        val StreamystatsUrl =
+            AppStringPreference<AppPreferences>(
+                title = R.string.streamystats_url,
+                defaultValue = "",
+                getter = { it.interfacePreferences.streamystatsUrl },
+                setter = { prefs, value ->
+                    prefs.updateInterfacePreferences {
+                        streamystatsUrl = value.trim().trimEnd('/')
+                    }
+                },
+                summary = R.string.streamystats_url_summary,
+            )
+
         val QuickConnect =
             AppClickablePreference<AppPreferences>(
                 title = R.string.quick_connect,
@@ -1530,6 +1549,7 @@ val basicPreferences =
                     }
                     add(AppPreference.TmdbApiKey)
                     add(AppPreference.StreamServerUrl)
+                    add(AppPreference.StreamystatsUrl)
                 },
         ),
         PreferenceGroup(

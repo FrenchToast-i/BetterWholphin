@@ -51,6 +51,7 @@ import com.github.damontecres.wholphin.preferences.SkipSegmentBehavior
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.enabled
 import com.github.damontecres.wholphin.services.DatePlayedService
+import com.github.damontecres.wholphin.services.EndPicksService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LiveStreamWarmup
@@ -221,6 +222,7 @@ class PlaybackViewModel
         internal val api: ApiClient,
         val navigationManager: NavigationManager,
         private val playlistCreator: PlaylistCreator,
+        private val endPicksService: EndPicksService,
         private val itemPlaybackDao: ItemPlaybackDao,
         internal val serverRepository: ServerRepository,
         internal val itemPlaybackRepository: ItemPlaybackRepository,
@@ -263,6 +265,8 @@ class PlaybackViewModel
 
         /** The display-mode switch for the current stream, which must never hold up the picture. */
         private var displayModeJob: Job? = null
+
+        private var endPicksJob: Job? = null
 
         // Mutex & Job for changing playlist index
         private val playlistMutex = Mutex()
@@ -1208,7 +1212,17 @@ class PlaybackViewModel
 
                 // New item, so we can clear the media segment tracker & subtitle cues
                 resetSegmentState()
-                _state.update { it.copy(subtitleCues = emptyList()) }
+                endPicksJob?.cancel()
+                endPicksJob = null
+                _state.update {
+                    it.copy(
+                        subtitleCues = emptyList(),
+                        endPicks = emptyList(),
+                        endScreen = false,
+                        creditsReached = false,
+                        endPicksDismissed = false,
+                    )
+                }
 
                 viewModelScope.launchIO {
                     // Starting playback, so want to invalidate the last played timestamp for this item
@@ -1395,6 +1409,7 @@ class PlaybackViewModel
                 // A live channel has no media segments: the analyser only runs over files, so this
                 // was a server round trip on every tune whose answer was always empty.
                 if (!isLiveTv) listenForSegments(item.id)
+                loadEndPicks(item)
                 return@withContext true
             }
 
@@ -2435,10 +2450,19 @@ class PlaybackViewModel
 
                         is PlaylistItem.Media -> {
                             val prefs = preferences.appPreferences.playbackPreferences
+                            val hasPicks =
+                                state.value.endPicks.isNotEmpty() &&
+                                    !state.value.isLiveTv &&
+                                    !state.value.endPicksDismissed
                             when {
                                 currentItem is PlaylistItem.Intro -> {
                                     Timber.v("Current item is intro, so playing next up immediately")
                                     playNextUp()
+                                }
+
+                                !state.value.hasNext && hasPicks -> {
+                                    Timber.v("Showing end picks")
+                                    _state.update { it.copy(nextUp = null, endScreen = true) }
                                 }
 
                                 prefs.showNextUpWhen == ShowNextUpWhen.NEXT_UP_NEVER && !prefs.autoPlayNext -> {
@@ -2458,8 +2482,17 @@ class PlaybackViewModel
                         }
 
                         null -> {
-                            Timber.v("No next up")
-                            navigationManager.goBack()
+                            val hasPicks =
+                                state.value.endPicks.isNotEmpty() &&
+                                    !state.value.isLiveTv &&
+                                    !state.value.endPicksDismissed
+                            if (hasPicks) {
+                                Timber.v("No next up; showing end picks")
+                                _state.update { it.copy(nextUp = null, endScreen = true) }
+                            } else {
+                                Timber.v("No next up")
+                                navigationManager.goBack()
+                            }
                         }
                     }
                 }
@@ -2519,6 +2552,14 @@ class PlaybackViewModel
                                 val state = state.value
 
                                 if (currentSegment.type == MediaSegmentType.OUTRO &&
+                                    prefs.showNextUpWhen != ShowNextUpWhen.NEXT_UP_NEVER &&
+                                    !state.hasNext &&
+                                    state.endPicks.isNotEmpty() &&
+                                    outroShownSegments.add(currentSegment.id)
+                                ) {
+                                    Timber.v("Showing end picks during outro")
+                                    _state.update { it.copy(creditsReached = true) }
+                                } else if (currentSegment.type == MediaSegmentType.OUTRO &&
                                     prefs.showNextUpWhen == ShowNextUpWhen.DURING_CREDITS &&
                                     state.hasNext &&
                                     outroShownSegments.add(currentSegment.id)
@@ -2667,12 +2708,90 @@ class PlaybackViewModel
                                     playNextUp()
                                 }
                             }
+                    } else if (state.endPicks.isNotEmpty()) {
+                        cancelUpNextEpisode()
+                        startPickQueue(state, state.endPicks.first().item)
                     } else {
                         Timber.w("Attempting to play next, but there are no more items")
                         return@launchDefault
                     }
                 }
             }
+        }
+
+        /** Hide the end-of-video picks for this title without leaving the player. */
+        fun dismissEndPicks() {
+            _state.update { it.copy(endPicksDismissed = true) }
+        }
+
+        /** Play one of the end-of-video picks and queue the other picks after it. */
+        fun playPick(item: BaseItem) {
+            viewModelScope.launchDefault {
+                playlistMutex.withLock {
+                    startPickQueue(state.value, item)
+                }
+            }
+        }
+
+        /**
+         * The "More Like This" queue: the chosen pick plays now and the other end-of-video picks
+         * follow it, so the player keeps advancing through them like any playlist.
+         */
+        private fun startPickQueue(
+            current: PlaybackState,
+            item: BaseItem,
+        ) {
+            val ordered =
+                (listOf(item) + current.endPicks.map { it.item }.filter { it.id != item.id })
+                    .map { PlaylistItem.Media(it) }
+            val insertAt = current.playlist.items.size
+            _state.update {
+                it.copy(
+                    playlist = Playlist(current.playlist.items + ordered),
+                    playlistIndex = insertAt,
+                    nextUp = null,
+                    endScreen = false,
+                    creditsReached = false,
+                    endPicksDismissed = false,
+                )
+            }
+            playlistJob?.cancel()
+            playlistJob =
+                viewModelScope.launchDefault {
+                    val played = play(PlaylistItem.Media(item), 0)
+                    if (!played) {
+                        playNextUp()
+                    }
+                }
+        }
+
+        /** Load the learned end-of-video picks in the background while the title plays. */
+        private fun loadEndPicks(item: BaseItem) {
+            endPicksJob?.cancel()
+            endPicksJob = null
+            if (item.type != BaseItemKind.MOVIE &&
+                item.type != BaseItemKind.SERIES &&
+                item.type != BaseItemKind.EPISODE
+            ) {
+                return
+            }
+            val userId = serverRepository.currentUser?.id ?: return
+            val loadedForId = item.id
+            endPicksJob =
+                viewModelScope.launchIO {
+                    val picks =
+                        try {
+                            endPicksService.picksFor(item, userId)
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            Timber.w("Could not load end picks: %s", ex.javaClass.simpleName)
+                            emptyList()
+                        }
+                    if (state.value.currentPlayback?.item?.id == loadedForId) {
+                        _state.update { it.copy(endPicks = picks) }
+                    }
+                }
         }
 
         fun playPrevious() {
