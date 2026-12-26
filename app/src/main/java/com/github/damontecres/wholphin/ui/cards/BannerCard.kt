@@ -112,11 +112,11 @@ fun BannerCard(
     val liquidGlass = LocalLiquidGlass.current
     val source = interactionSource ?: remember { MutableInteractionSource() }
 
+    Box(modifier = modifier.phoneTouchClick(onLongClick = { currentOnLongClick() }, onClick = { currentOnClick() })) {
     Card(
         modifier =
-            modifier
+            Modifier
                 .size(cardHeight * aspectRatio, cardHeight)
-                .phoneTouchClick(onLongClick = { currentOnLongClick() }, onClick = { currentOnClick() })
                 .then(
                     when {
                         expressive ->
@@ -228,6 +228,7 @@ fun BannerCard(
                 )
             }
         }
+    }
     }
 }
 
