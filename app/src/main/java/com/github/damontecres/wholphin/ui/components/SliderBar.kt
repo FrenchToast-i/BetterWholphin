@@ -104,7 +104,7 @@ fun SliderBar(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .then(if (phoneSlider) Modifier.height(44.dp) else Modifier)
                     .then(
                         if (phoneSlider) {
                             Modifier.pointerInput(min, max, interval, enableWrapAround) {

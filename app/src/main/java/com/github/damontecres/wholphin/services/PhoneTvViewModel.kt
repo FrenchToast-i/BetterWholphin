@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.services
 
 import androidx.lifecycle.ViewModel
+import com.github.damontecres.wholphin.BuildConfig
 import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.mobile.core.GeneralAction
@@ -61,10 +62,13 @@ class PhoneTvViewModel
         val state: StateFlow<PhoneTvState> = _state.asStateFlow()
 
         init {
-            viewModelScope.launch {
-                while (isActive) {
-                    refreshNow()
-                    delay(5_000L)
+            // Session discovery is a phone feature; the TV build must not poll sessions every 5s.
+            if (BuildConfig.APPLICATION_ID.contains(".mobile")) {
+                viewModelScope.launch {
+                    while (isActive) {
+                        refreshNow()
+                        delay(5_000L)
+                    }
                 }
             }
         }

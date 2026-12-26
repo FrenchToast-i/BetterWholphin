@@ -1,7 +1,6 @@
 package com.github.damontecres.wholphin.ui.components
 
-import android.content.pm.PackageManager
-import android.content.res.Configuration
+import com.github.damontecres.wholphin.BuildConfig
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -25,20 +24,10 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * True on a hand-held screen (smallest width below 600dp) in a non-television UI; false on a
- * television. A 1080p Android TV is 540dp wide, so width alone would also catch the TV app.
+ * True only in the phone build. The TV build must never get phone layout or phone touch
+ * behaviour, regardless of the screen size it runs on (a 1080p TV is 540dp wide).
  */
-@Composable
-fun isPhoneLayout(): Boolean {
-    val configuration = LocalConfiguration.current
-    val context = LocalContext.current
-    return remember(configuration.smallestScreenWidthDp, configuration.uiMode) {
-        configuration.smallestScreenWidthDp < 600 &&
-            (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) !=
-            Configuration.UI_MODE_TYPE_TELEVISION &&
-            !context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
-    }
-}
+fun isPhoneLayout(): Boolean = BuildConfig.APPLICATION_ID.contains(".mobile")
 
 /**
  * Adds tap handling on phones to a component that only listens for D-pad input on Android TV.

@@ -223,7 +223,7 @@ fun CollectionFolderLiveTv(
                 }
             },
     ) {
-        if (LocalMaterialExpressive.current) {
+        if (LocalMaterialExpressive.current && !com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
             ExpressiveLiveTvHub(
                 preferences = preferences,
                 viewModel = viewModel,

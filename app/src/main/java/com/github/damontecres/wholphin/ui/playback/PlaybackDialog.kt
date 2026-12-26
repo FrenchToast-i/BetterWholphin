@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
@@ -624,6 +625,7 @@ fun SubtitleChoiceBottomDialog(
                         modifier =
                             Modifier
                                 .focusRequester(lastFocusRequester)
+                                .focusProperties { canFocus = hasDownloadPermission }
                                 .phoneTouchClick(enabled = hasDownloadPermission) { onSelectSearch() }
                                 .onKeyEvent {
                                     if (focused && isDown(it) && it.type == KeyEventType.KeyDown) {
@@ -651,11 +653,10 @@ fun StreamChoiceBottomDialog(
     currentChoice: Int? = null,
 ) {
     val focusRequesters = remember(choices.size) { List(choices.size) { FocusRequester() } }
-    if (currentChoice != null) {
-        LaunchedEffect(Unit) {
-            choices.indexOfFirstOrNull { it.index == currentChoice }?.let {
-                focusRequesters.getOrNull(it)?.tryRequestFocus()
-            }
+    LaunchedEffect(Unit) {
+        if (choices.isNotEmpty()) {
+            val target = choices.indexOfFirstOrNull { it.index == currentChoice } ?: 0
+            focusRequesters.getOrNull(target)?.tryRequestFocus()
         }
     }
     // TODO enforcing a width ends up ignore the gravity

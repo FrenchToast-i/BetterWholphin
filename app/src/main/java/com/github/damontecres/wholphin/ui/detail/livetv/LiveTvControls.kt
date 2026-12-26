@@ -735,7 +735,10 @@ fun ChannelNumberDialog(
                     Button(
                         onClick = { match?.let(onTune) },
                         enabled = match != null,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .focusProperties { canFocus = match != null },
                         contentPadding = PaddingValues(vertical = 10.dp),
                         contentHeight = 42.dp,
                     ) {
@@ -788,7 +791,10 @@ private fun KeypadButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.size(78.dp),
+        modifier =
+            modifier
+                .focusProperties { canFocus = enabled }
+                .size(78.dp),
         contentPadding = PaddingValues(0.dp),
         contentHeight = 78.dp,
     ) {
