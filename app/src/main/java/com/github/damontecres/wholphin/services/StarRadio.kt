@@ -33,21 +33,42 @@ object StarRadioConfig {
     const val POLL_INTERVAL_MS: Long = 12_000L
 
     /**
-     * How far the audio heard in the app is behind the station's own clock when no HLS stream
-     * clock is available.
+     * How far the audio heard through the HLS stream is behind the station's own clock when no
+     * HLS stream clock is available (the fallback path).
      *
      * The station serves 2 s HLS segments, and Media3 starts a live HLS stream three target
-     * durations (6 s) behind the playlist's live edge. The encoder/playlist pipeline and the
-     * player's audio buffer add about 0.3 s, so the heard audio lags `now-playing.json` by about
-     * 6.3 s (measured on the Music tab, December 2026). The station position used for lyrics
-     * and the transport subtracts this delay so they follow what is heard.
+     * durations (6 s) behind the playlist's live edge. The player's audio buffer adds about
+     * 0.3 s, so the heard audio lags `now-playing.json` by about 6.3 s. The station position used
+     * for lyrics and the transport subtracts this delay so they follow what is heard.
      *
-     * This constant is only the fallback. The normal path uses the player's HLS stream time
-     * (`windowStartTimeMs + currentPosition`) corrected by the measured offset between the
-     * station's `EXT-X-PROGRAM-DATE-TIME` labels and the real audio time (see
-     * [StarHlsClockTracker]), mapped with `now-playing.json`'s `serverTimeMs`.
+     * The station's `EXT-X-PROGRAM-DATE-TIME` labels now match the audio (measured at about
+     * 0.1-0.2 s in December 2026, after the server fix), so the normal path uses the player's
+     * HLS stream time (`windowStartTimeMs + currentPosition`) corrected by the measured offset
+     * from [StarHlsClockTracker], which is about zero for a correct station and still corrects
+     * a station whose PDT regresses behind the audio. This constant is only the fallback when
+     * the playlist has no PDT or no correction has been measured yet.
      */
     const val STREAM_DELAY_MS: Long = 6_300L
+
+    /**
+     * How far the direct MP3 stream heard in the app is behind the station's own clock.
+     *
+     * The direct MP3 has no `EXT-X-PROGRAM-DATE-TIME` timeline, and its real heard delay is
+     * about 1.5 s (measured at 1520 ms against the station clock, December 2026), much shorter
+     * than the HLS live-edge delay. It is kept separate from [STREAM_DELAY_MS] so the fallback
+     * after an HLS error does not overcorrect the lyrics.
+     */
+    const val DIRECT_STREAM_DELAY_MS: Long = 1_500L
+
+    /** The fallback stream delay for the stream URL currently playing (HLS or direct MP3). */
+    fun streamDelayMs(streamUrl: String?): Long {
+        val path = streamUrl?.trim()?.substringBefore('?')?.substringBefore('#').orEmpty()
+        return if (path.endsWith("/direct.mp3", ignoreCase = true)) {
+            DIRECT_STREAM_DELAY_MS
+        } else {
+            STREAM_DELAY_MS
+        }
+    }
 
     /** How often the station's HLS playlist is polled to measure its real stream clock. */
     const val HLS_CLOCK_POLL_MS: Long = 400L
@@ -257,12 +278,12 @@ object StarRadioPosition {
      *
      * [streamTimeUtcMs] is the real wall-clock time of the audio the player is rendering. The
      * HLS `EXT-X-PROGRAM-DATE-TIME` timeline (`windowStartTimeMs + currentPosition`) gives the
-     * station's printed time, which must be corrected with [pdtCorrectionMs] because the
-     * station's PDT labels run behind the audio in the segments (measured at about 7.5 s in
-     * December 2026). Both timestamps are Unix ms from the station, so their difference is
-     * exact and includes playlist lag, rebuffering, pauses and song transitions. Returns null
-     * when the station does not send [StarNowPlaying.serverTimeMs], so the caller can use the
-     * old fixed-delay estimate.
+     * station's printed time, corrected with [pdtCorrectionMs]. A correct station needs about
+     * zero correction because its PDT matches the audio; the correction stays because a
+     * station whose PDT lags behind the audio is still handled. Both timestamps are Unix ms
+     * from the station, so their difference is exact and includes playlist lag, rebuffering,
+     * pauses and song transitions. Returns null when the station does not send
+     * [StarNowPlaying.serverTimeMs], so the caller can use the fixed-delay estimate.
      *
      * The result is not clamped below zero: a value below zero means the station has moved on to
      * this item while the listener still hears the end of the previous one.
@@ -484,14 +505,17 @@ internal object StarHlsPlaylist {
  * Measures how far the station's HLS `EXT-X-PROGRAM-DATE-TIME` labels run behind the real time
  * of the audio in the segments.
  *
- * The station's ffmpeg HLS encoder prints a PDT that drifts behind wall clock (about 7.5 s in
- * December 2026), so the player's `windowStartTimeMs + currentPosition` is not the real time of
- * the heard audio. Each new segment appears in the playlist shortly after its audio has played
- * out on the station. The midpoint between the poll that did not see the segment and the poll
- * that did is compared with the segment's PDT end; the correction is the median of the recent
- * estimates. [serverEpochOffsetMs] converts the client's elapsed-realtime clock to station Unix
- * time (`serverTimeMs - fetchedAtMs` from the now-playing feed), so a client/server wall-clock
- * difference does not leak into the correction.
+ * A station whose ffmpeg HLS encoder prints a PDT that drifts behind wall clock makes the
+ * player's `windowStartTimeMs + currentPosition` later than the real time of the heard audio.
+ * Each new segment appears in the playlist shortly after its audio has played out on the
+ * station. The midpoint between the poll that did not see the segment and the poll that did is
+ * compared with the segment's PDT end; the correction is the median of the recent estimates.
+ * A station whose PDT matches its audio (the server fixed in December 2026 publishes within
+ * about 0.15 s) therefore gives about zero correction, and a station that regresses to a
+ * lagging PDT still gives a positive correction. [serverEpochOffsetMs] converts the client's
+ * elapsed-realtime clock to station Unix time (`serverTimeMs - fetchedAtMs` from the
+ * now-playing feed), so a client/server wall-clock difference does not leak into the
+ * correction.
  */
 class StarHlsClockTracker(
     private val windowSize: Int = 5,

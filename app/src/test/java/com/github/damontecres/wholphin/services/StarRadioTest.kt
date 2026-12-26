@@ -244,6 +244,44 @@ class StarRadioTest {
     }
 
     @Test
+    fun `hls clock tracker gives about zero correction for a zero-drift playlist`() {
+        val tracker = StarHlsClockTracker()
+        val epochOffset = 1_000_000L
+        val base = java.time.Instant.parse("2026-12-25T19:00:00Z").toEpochMilli()
+        var state =
+            tracker.onPlaylist(StarHlsClockTracker.State(), oneSegmentPlaylist(10, base), 10_000L, epochOffset)
+        // The segment appears in the playlist right at its printed PDT end: the station is correct.
+        state =
+            tracker.onPlaylist(
+                state,
+                oneSegmentPlaylist(11, pdtStartFor(0L, 10_000L, 10_400L, epochOffset)),
+                10_400L,
+                epochOffset,
+            )
+        assertEquals(0L, state.correctionMs)
+        // A small fixed publication latency (about 0.15 s) still counts as zero-ish correction.
+        state =
+            tracker.onPlaylist(
+                state,
+                oneSegmentPlaylist(12, pdtStartFor(150L, 10_400L, 10_800L, epochOffset)),
+                10_800L,
+                epochOffset,
+            )
+        assertEquals(75L, state.correctionMs)
+        // A station that regresses to a lagging PDT is corrected again, not hidden by the old
+        // zero estimate: the jump resets the window at once.
+        state =
+            tracker.onPlaylist(
+                state,
+                oneSegmentPlaylist(13, pdtStartFor(7_800L, 10_800L, 11_200L, epochOffset)),
+                11_200L,
+                epochOffset,
+            )
+        assertEquals(listOf(7_800L), state.estimatesMs)
+        assertEquals(7_800L, state.correctionMs)
+    }
+
+    @Test
     fun `hls clock tracker measures the PDT lag from when a new segment first appears`() {
         val tracker = StarHlsClockTracker()
         val epochOffset = 1_000_000L
@@ -449,6 +487,26 @@ class StarRadioTest {
                 }
             assertEquals(LyricOutcome.NoLyrics, LyricsLoader(noLyricsTransport, format).load(itemId))
         }
+
+    @Test
+    fun `stream delay is kept separate for the HLS stream and the direct MP3 fallback`() {
+        assertEquals(
+            StarRadioConfig.STREAM_DELAY_MS,
+            StarRadioConfig.streamDelayMs("http://192.168.1.88:8102/star1025/index.m3u8"),
+        )
+        assertEquals(
+            StarRadioConfig.DIRECT_STREAM_DELAY_MS,
+            StarRadioConfig.streamDelayMs("http://192.168.1.88:8102/star1025/direct.mp3"),
+        )
+        assertEquals(
+            StarRadioConfig.DIRECT_STREAM_DELAY_MS,
+            StarRadioConfig.streamDelayMs("http://192.168.1.88:8102/star1025/direct.mp3?token=abc"),
+        )
+        // No stream URL yet falls back to the HLS delay.
+        assertEquals(StarRadioConfig.STREAM_DELAY_MS, StarRadioConfig.streamDelayMs(null))
+        // The direct MP3 delay is the measured 1.3-1.5 s, not the HLS live-edge delay.
+        assertTrue(StarRadioConfig.DIRECT_STREAM_DELAY_MS in 1_300L..1_500L)
+    }
 
     @Test
     fun `station config builds every URL from one base`() {

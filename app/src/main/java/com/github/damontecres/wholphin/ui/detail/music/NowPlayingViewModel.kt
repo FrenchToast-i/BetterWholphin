@@ -284,10 +284,10 @@ class NowPlayingViewModel
          * The station's printed `EXT-X-PROGRAM-DATE-TIME` time (Unix ms) of the audio the player
          * is rendering right now. Media3 maps the playlist date onto the live window, so
          * `windowStartTimeMs + currentPosition` follows buffering, reconnects and the sliding
-         * live playlist. This is the station's *printed* time, not the real audio time: the
-         * station's PDT labels run behind the audio in the segments, so it must be corrected by
-         * the measured [StarRadioState.hlsCorrectionMs]. Null when the player or station has no
-         * programme-date-time.
+         * live playlist. This is the station's *printed* time; the caller adds the measured
+         * [StarRadioState.hlsCorrectionMs], which is about zero when the station's PDT matches
+         * its audio and positive when the station's PDT lags. Null when the player or station
+         * has no programme-date-time.
          */
         private suspend fun playerPrintedStreamTimeMs(): Long? =
             onMain {
@@ -303,12 +303,25 @@ class NowPlayingViewModel
         /**
          * Real wall-clock time (Unix ms) of the audio being heard, or null when the HLS stream
          * clock or its measured correction is not available yet (the caller then uses the
-         * fixed-delay fallback).
+         * fixed-delay fallback). The direct MP3 stream has no programme date time, so it always
+         * uses [currentRadioStreamDelayMs] instead of this clock.
          */
         private suspend fun playerStreamTimeMs(): Long? {
             val printed = playerPrintedStreamTimeMs() ?: return null
             val correction = starRadioService.state.value.hlsCorrectionMs ?: return null
             return printed + correction
+        }
+
+        /**
+         * The fixed-delay fallback for the stream currently playing: the HLS live-edge delay
+         * for the playlist, or the direct MP3 delay when the player fell back to direct.mp3.
+         */
+        private suspend fun currentRadioStreamDelayMs(): Long {
+            val url =
+                onMain {
+                    player.currentMediaItem?.localConfiguration?.uri?.toString()
+                }
+            return StarRadioConfig.streamDelayMs(url)
         }
 
         /** Audible song position from the player's stream time, or the fixed-delay estimate. */
@@ -320,7 +333,12 @@ class NowPlayingViewModel
             if (streamTimeMs != null) {
                 StarRadioPosition.audiblePositionAtStreamTimeMs(nowPlaying, streamTimeMs)?.let { return it }
             }
-            return StarRadioPosition.audiblePositionMs(nowPlaying, fetchedAtMs, SystemClock.elapsedRealtime())
+            return StarRadioPosition.audiblePositionMs(
+                nowPlaying,
+                fetchedAtMs,
+                SystemClock.elapsedRealtime(),
+                currentRadioStreamDelayMs(),
+            )
         }
 
         private suspend fun updateRadioTrack(
@@ -368,8 +386,9 @@ class NowPlayingViewModel
                     } else {
                         // Fallback when the station or player has no programme-date-time.
                         val now = SystemClock.elapsedRealtime()
+                        val delayMs = currentRadioStreamDelayMs()
                         val remainingHold =
-                            StarRadioPosition.switchHoldMs(next, StarRadioConfig.STREAM_DELAY_MS) -
+                            StarRadioPosition.switchHoldMs(next, delayMs) -
                                 (now - nextFetchedAt).coerceAtLeast(0L)
                         if (remainingHold <= 0L) break
                         pos =
@@ -378,7 +397,7 @@ class NowPlayingViewModel
                                 next,
                                 nextFetchedAt,
                                 now,
-                                StarRadioConfig.STREAM_DELAY_MS,
+                                delayMs,
                             )
                     }
                     val lyricIndex =
@@ -433,6 +452,7 @@ class NowPlayingViewModel
                                     current,
                                     fetchedAt,
                                     SystemClock.elapsedRealtime(),
+                                    currentRadioStreamDelayMs(),
                                 )
                         val index = LyricScroller.indexAt(lyrics.lyrics, lyrics.offsetMs + pos)
                         state.update {
@@ -462,6 +482,7 @@ class NowPlayingViewModel
                             current,
                             fetchedAt,
                             SystemClock.elapsedRealtime(),
+                            currentRadioStreamDelayMs(),
                         )
                 state.update { it.copy(radioPositionMs = pos) }
                 delay(500.milliseconds)
