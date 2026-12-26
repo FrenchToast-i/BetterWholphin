@@ -46,7 +46,8 @@
     <application
         android:allowBackup="true"
         android:banner="@mipmap/ic_banner"
-        android:icon="@drawable/ic_launcher_mobile"
+        android:icon="@mipmap/ic_launcher_mobile"
+        android:roundIcon="@mipmap/ic_launcher_mobile"
         android:label="Wholphin Mobile"
         android:supportsRtl="true"
         android:theme="@style/Theme.Wholphin"

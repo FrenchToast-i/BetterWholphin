@@ -88,7 +88,14 @@ object AppModule {
         @ApplicationContext context: Context,
     ): ClientInfo =
         ClientInfo(
-            name = context.getString(R.string.app_name),
+            // The phone app reports itself separately so the TV's session discovery keeps it
+            // apart from the television. The TV build keeps the app's own name.
+            name =
+                if (BuildConfig.APPLICATION_ID.contains(".mobile")) {
+                    "Wholphin Mobile"
+                } else {
+                    context.getString(R.string.app_name)
+                },
             version = BuildConfig.VERSION_NAME,
         )
 

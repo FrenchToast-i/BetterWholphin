@@ -29,6 +29,18 @@ val gitDescribe =
         .standardOutput.asText
         .getOrElse("v0.0.0")
 
+// The phone app tracks the newest release tag of the main app, even when that tag is on a
+// branch this feature branch has not merged yet (v1.25.3 while the branch is still on 1.25.2).
+val latestAppTag =
+    providers
+        .exec { commandLine("git", "tag", "--list", "v*", "--sort=-v:refname") }
+        .standardOutput.asText
+        .getOrElse("")
+        .lineSequence()
+        .map { it.trim() }
+        .firstOrNull { it.startsWith("v") && it.drop(1).firstOrNull()?.isDigit() == true }
+        ?: gitDescribe.trim()
+
 val mpvModuleExists =
     providers.provider { project.file("libs/wholphin-mpv-release.aar").exists() }
 
@@ -44,9 +56,9 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = gitCommitCount
-        versionName = gitDescribe.trim().removePrefix("v").ifBlank { "0.1.0-mobile" }
+        versionName = latestAppTag.trim().removePrefix("v").ifBlank { "0.1.0-mobile" }
         buildConfigField("long", "BUILD_TIME", System.currentTimeMillis().toString())
-        buildConfigField("String", "RELEASE_TAG", "\"${gitDescribe.trim().ifBlank { "v0.0.0" }}\"")
+        buildConfigField("String", "RELEASE_TAG", "\"${latestAppTag.trim().ifBlank { "v0.0.0" }}\"")
         buildConfigField("boolean", "UPDATING_ENABLED", "false")
         buildConfigField("boolean", "DISCOVER_ENABLED", "true")
         buildConfigField("String", "FLAVOR", "\"mobile\"")

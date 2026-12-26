@@ -235,6 +235,9 @@ fun PlaybackControls(
         }
     }
     val glass = LocalLiquidGlass.current
+    val phoneDeck =
+        com.github.damontecres.wholphin.ui.components.isPhoneLayout() &&
+            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 500
     Column(
         modifier =
             modifier
@@ -243,9 +246,9 @@ fun PlaybackControls(
                         // The deck floats clear of the screen edges so the picture keeps its frame,
                         // and the transport sits on the material instead of on the scrim alone.
                         Modifier
-                            .padding(horizontal = 24.dp, vertical = 4.dp)
+                            .padding(horizontal = if (phoneDeck) 8.dp else 24.dp, vertical = 4.dp)
                             .glassPlayerDeck()
-                            .padding(horizontal = 18.dp, vertical = 12.dp)
+                            .padding(horizontal = if (phoneDeck) 10.dp else 18.dp, vertical = 12.dp)
                     } else {
                         Modifier
                     },
@@ -271,19 +274,7 @@ fun PlaybackControls(
             )
         }
         val downFocus = downFocusRequester
-        Box(
-            modifier =
-                Modifier
-                    .padding(horizontal = 8.dp)
-                    .fillMaxWidth()
-                    .then(
-                        if (downFocus != null) {
-                            Modifier.focusProperties { down = downFocus }
-                        } else {
-                            Modifier
-                        },
-                    ),
-        ) {
+        val leftButtons: @Composable (Modifier) -> Unit = { mod ->
             LeftPlaybackButtons(
                 onControllerInteraction = onControllerInteraction,
                 onClickPlaybackDialogType = onClickPlaybackDialogType,
@@ -310,48 +301,118 @@ fun PlaybackControls(
                     player.seekToDefaultPosition()
                     player.play()
                 },
-                modifier = Modifier.align(Alignment.CenterStart),
+                modifier = mod,
             )
-
-            PlaybackButtons(
-                player = player,
-                initialFocusRequester = initialFocusRequester,
+        }
+        val rightButtons: @Composable (Modifier) -> Unit = { mod ->
+            RightPlaybackButtons(
                 onControllerInteraction = onControllerInteraction,
-                onPlaybackActionClick = onPlaybackActionClick,
-                showPlay = showPlay,
-                previousEnabled = previousEnabled,
-                nextEnabled = nextEnabled,
-                seekBack = seekBack,
-                seekForward = seekForward,
-                skipBackOnResume = skipBackOnResume,
-                modifier = Modifier.align(Alignment.Center),
+                onClickPlaybackDialogType = onClickPlaybackDialogType,
+                sleepTimerActive = sleepTimerRemainingSeconds != null,
+                onSleepTimerClick = {
+                    onControllerInteraction()
+                    onSleepTimerClick()
+                },
+                modifier = mod,
             )
-
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
+        }
+        if (phoneDeck) {
+            // A 360dp phone cannot hold the TV deck's three clusters on one line: the centre
+            // transport used to overlap the captions/audio keys, so a tap on Pause opened
+            // Captions. On phones the transport gets its own row and the secondary keys sit
+            // together on a second row beneath it.
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (downFocus != null) {
+                                Modifier.focusProperties { down = downFocus }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                currentSegment?.let { segment ->
-                    TextButton(
-                        stringRes = segment.type.skipStringRes,
-                        onClick = {
-                            player.seekTo(segment.endTicks.ticks.inWholeMilliseconds)
-                        },
-                        modifier =
-                            Modifier
-                                .align(Alignment.CenterVertically)
-                                .padding(end = 32.dp),
-                    )
-                }
-                RightPlaybackButtons(
+                PlaybackButtons(
+                    player = player,
+                    initialFocusRequester = initialFocusRequester,
                     onControllerInteraction = onControllerInteraction,
-                    onClickPlaybackDialogType = onClickPlaybackDialogType,
-                    sleepTimerActive = sleepTimerRemainingSeconds != null,
-                    onSleepTimerClick = {
-                        onControllerInteraction()
-                        onSleepTimerClick()
-                    },
+                    onPlaybackActionClick = onPlaybackActionClick,
+                    showPlay = showPlay,
+                    previousEnabled = previousEnabled,
+                    nextEnabled = nextEnabled,
+                    seekBack = seekBack,
+                    seekForward = seekForward,
+                    skipBackOnResume = skipBackOnResume,
                     modifier = Modifier,
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    currentSegment?.let { segment ->
+                        TextButton(
+                            stringRes = segment.type.skipStringRes,
+                            onClick = {
+                                player.seekTo(segment.endTicks.ticks.inWholeMilliseconds)
+                            },
+                            modifier = Modifier,
+                        )
+                    }
+                    leftButtons(Modifier)
+                    rightButtons(Modifier)
+                }
+            }
+        } else {
+            Box(
+                modifier =
+                    Modifier
+                        .padding(horizontal = 8.dp)
+                        .fillMaxWidth()
+                        .then(
+                            if (downFocus != null) {
+                                Modifier.focusProperties { down = downFocus }
+                            } else {
+                                Modifier
+                            },
+                        ),
+            ) {
+                leftButtons(Modifier.align(Alignment.CenterStart))
+
+                PlaybackButtons(
+                    player = player,
+                    initialFocusRequester = initialFocusRequester,
+                    onControllerInteraction = onControllerInteraction,
+                    onPlaybackActionClick = onPlaybackActionClick,
+                    showPlay = showPlay,
+                    previousEnabled = previousEnabled,
+                    nextEnabled = nextEnabled,
+                    seekBack = seekBack,
+                    seekForward = seekForward,
+                    skipBackOnResume = skipBackOnResume,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                ) {
+                    currentSegment?.let { segment ->
+                        TextButton(
+                            stringRes = segment.type.skipStringRes,
+                            onClick = {
+                                player.seekTo(segment.endTicks.ticks.inWholeMilliseconds)
+                            },
+                            modifier =
+                                Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .padding(end = 32.dp),
+                        )
+                    }
+                    rightButtons(Modifier)
+                }
             }
         }
     }

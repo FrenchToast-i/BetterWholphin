@@ -406,6 +406,8 @@ fun PreferencesContent(
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding =
                     when {
+                        glass && phoneLayout ->
+                            PaddingValues(start = 4.dp, end = 22.dp, top = 4.dp, bottom = 92.dp)
                         glass -> PaddingValues(start = 4.dp, end = 22.dp, top = 4.dp, bottom = 24.dp)
                         expressive -> PaddingValues(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 24.dp)
                         else -> PaddingValues(16.dp)

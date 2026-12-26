@@ -30,6 +30,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
@@ -245,7 +247,7 @@ private fun RecentSearchChip(
                         } else {
                             Modifier
                         },
-                    ),
+                    ).phoneTouchClick(onClick = onClick),
         ) {
             // A tv Material surface measures its slot at natural size and pins it top-left, so
             // the label centres itself inside the capsule.

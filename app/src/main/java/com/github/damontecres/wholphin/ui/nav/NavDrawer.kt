@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -1028,6 +1032,12 @@ private fun GlassTopBarScaffold(
     val kidsPage = destination is Destination.Kids || destination is Destination.PbsShowPage
     val fullBleed = liveTvGuide || kidsPage || destination is Destination.Home
     val phone = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+    val phoneStatusTop =
+        if (phone) {
+            androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        } else {
+            0.dp
+        }
     val glass = LocalLiquidGlass.current
     // Glass hangs the Christmas light string in the top 20dp, so the mini bar starts below it
     // instead of under the bulbs (which hid part of its label). Classic keeps its tight top.
@@ -1095,7 +1105,7 @@ private fun GlassTopBarScaffold(
                                         liveTvGuide -> compactTop
                                         destination is Destination.Home -> 0.dp
                                         kidsPage -> 0.dp
-                                        phone -> 56.dp
+                                        phone -> phoneStatusTop + 56.dp
                                         else -> GlassTokens.contentTop
                                     },
                             ),
@@ -1168,6 +1178,7 @@ private fun GlassTopBarScaffold(
                 modifier =
                     Modifier
                         .align(Alignment.TopCenter)
+                        .then(if (phone) Modifier.statusBarsPadding() else Modifier)
                         .padding(
                             horizontal = if (phone) 12.dp else GlassTokens.screenInset,
                             vertical = if (phone) 8.dp else if (liveTvGuide) miniBarTop else GlassTokens.barTopInset,
@@ -1179,7 +1190,8 @@ private fun GlassTopBarScaffold(
                 modifier =
                     Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 12.dp, bottom = 20.dp),
+                        .navigationBarsPadding()
+                        .padding(end = 12.dp, bottom = 12.dp),
             )
         }
     }

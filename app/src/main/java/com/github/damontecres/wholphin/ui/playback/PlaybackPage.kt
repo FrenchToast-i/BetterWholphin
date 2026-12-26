@@ -454,21 +454,7 @@ fun PlaybackPageContent(
                 Modifier
                     .fillMaxSize(playerSize)
                     .align(Alignment.TopCenter)
-                    .then(
-                        if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
-                            Modifier.pointerInput(Unit) {
-                                detectTapGestures {
-                                    if (controllerViewState.controlsVisible) {
-                                        controllerViewState.hideControls()
-                                    } else {
-                                        controllerViewState.showControls()
-                                    }
-                                }
-                            }
-                        } else {
-                            Modifier
-                        },
-                    ).onKeyEvent(keyHandler::onKeyEvent)
+                    .onKeyEvent(keyHandler::onKeyEvent)
                     .focusRequester(focusRequester)
                     .focusable(),
         ) {
@@ -614,86 +600,6 @@ fun PlaybackPageContent(
                 )
             }
 
-            // The playback controls
-
-            PlaybackOverlay(
-                modifier =
-                    Modifier
-                        .padding(WindowInsets.systemBars.asPaddingValues())
-                        .fillMaxSize()
-                        .background(Color.Transparent),
-                item = state.currentPlayback?.item,
-                player = player,
-                controllerViewState = controllerViewState,
-                showPlay = playPauseState.showPlay,
-                previousEnabled = true,
-                nextEnabled = state.hasNext,
-                seekEnabled = true,
-                seekForward = preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds,
-                seekBack = preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds,
-                skipBackOnResume = preferences.appPreferences.playbackPreferences.skipBackOnResume,
-                onPlaybackActionClick = onPlaybackActionClick,
-                onClickPlaybackDialogType = { playbackDialog = it },
-                onSeekBarChange = seekBarState::onValueChange,
-                showDebugInfo = showDebugInfo,
-                currentPlayback = state.currentPlayback,
-                chapters = state.currentMediaInfo.chapters,
-                trickplayInfo = state.currentMediaInfo.trickPlayInfo,
-                trickplayUrlFor = viewModel::getTrickplayUrl,
-                queue = remember(state.playlistIndex, state.playlist) { state.upcomingItems },
-                onClickPlaylist = viewModel::playItemInPlaylist,
-                currentSegment = state.currentSegment?.segment,
-                showClock = preferences.appPreferences.interfacePreferences.showClock,
-                analyticsState = state.analyticsState,
-                sleepTimerRemainingSeconds = sleepTimer?.remainingSeconds,
-                onSleepTimerClick = { sleepTimerDialog = true },
-                watchParty = watchParty,
-                onWatchPartyClick = { watchPartyDialog = true },
-                isLive = state.isLiveTv,
-                games = liveGames,
-                currentChannelId = state.currentPlayback?.item?.id,
-                gamesOpen = gamesDeck,
-                onGamesOpenChange = { gamesDeck = it },
-                onSelectGame = { viewModel.switchToChannel(it.channelId) },
-                showRecord = state.isLiveTv,
-                onRecord = viewModel::recordCurrentProgram,
-                onShowChannelGuide = { channelGuide = true },
-            )
-
-            if (channelGuide) {
-                LiveChannelGuideDialog(
-                    channels = liveChannels,
-                    currentChannelId = state.currentPlayback?.item?.id,
-                    onSelect = { channel ->
-                        channelGuide = false
-                        viewModel.switchToChannel(channel.id)
-                    },
-                    onDismissRequest = { channelGuide = false },
-                )
-            }
-
-            if (watchPartyDialog) {
-                WatchPartyDialog(
-                    title = state.currentPlayback?.item?.title,
-                    onDismissRequest = { watchPartyDialog = false },
-                    onStartParty = {
-                        watchPartyDialog = false
-                        viewModel.startWatchPartyNow()
-                    },
-                    onJoined = { target ->
-                        watchPartyDialog = false
-                        if (watchPartyItemId != null && target.itemId != watchPartyItemId) {
-                            viewModel.navigationManager.goBack()
-                            viewModel.navigationManager.navigateTo(
-                                Destination.Playback(target.itemId, target.positionMs),
-                            )
-                        } else {
-                            viewModel.applyWatchPartyJoin(target)
-                        }
-                    },
-                )
-            }
-
             var subtitleStyleAppliedForHdr by remember { mutableStateOf(state.currentMediaInfo.videoStream?.hdr == true) }
             val subtitleSettings =
                 remember(state.currentMediaInfo) {
@@ -712,7 +618,7 @@ fun PlaybackPageContent(
             // Subtitles
             val subtitleMaxSize by
                 animateFloatAsState(
-                    targetValue = if (controllerViewState.controlsVisible) .7f else 1f,
+                    targetValue = if (controllerViewState.controlsVisible) .5f else 1f,
                     animationSpec =
                         if (LocalMaterialExpressive.current) {
                             expressiveSpatialSpec<Float>()
@@ -803,6 +709,106 @@ fun PlaybackPageContent(
                                 }
                         },
             )
+            // Touch background for showing/hiding controls on phones. It sits above the video
+            // and subtitles but below the controls, so a tap on a control never also toggles the
+            // overlay (which used to dismiss the Remote dialog the moment it opened).
+            if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures {
+                                    if (controllerViewState.controlsVisible) {
+                                        controllerViewState.hideControls()
+                                    } else {
+                                        controllerViewState.showControls()
+                                    }
+                                }
+                            },
+                )
+            }
+
+            // The playback controls
+
+            PlaybackOverlay(
+                modifier =
+                    Modifier
+                        .padding(WindowInsets.systemBars.asPaddingValues())
+                        .fillMaxSize()
+                        .background(Color.Transparent),
+                item = state.currentPlayback?.item,
+                player = player,
+                controllerViewState = controllerViewState,
+                showPlay = playPauseState.showPlay,
+                previousEnabled = true,
+                nextEnabled = state.hasNext,
+                seekEnabled = true,
+                seekForward = preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds,
+                seekBack = preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds,
+                skipBackOnResume = preferences.appPreferences.playbackPreferences.skipBackOnResume,
+                onPlaybackActionClick = onPlaybackActionClick,
+                onClickPlaybackDialogType = { playbackDialog = it },
+                onSeekBarChange = seekBarState::onValueChange,
+                showDebugInfo = showDebugInfo,
+                currentPlayback = state.currentPlayback,
+                chapters = state.currentMediaInfo.chapters,
+                trickplayInfo = state.currentMediaInfo.trickPlayInfo,
+                trickplayUrlFor = viewModel::getTrickplayUrl,
+                queue = remember(state.playlistIndex, state.playlist) { state.upcomingItems },
+                onClickPlaylist = viewModel::playItemInPlaylist,
+                currentSegment = state.currentSegment?.segment,
+                showClock = preferences.appPreferences.interfacePreferences.showClock,
+                analyticsState = state.analyticsState,
+                sleepTimerRemainingSeconds = sleepTimer?.remainingSeconds,
+                onSleepTimerClick = { sleepTimerDialog = true },
+                watchParty = watchParty,
+                onWatchPartyClick = { watchPartyDialog = true },
+                isLive = state.isLiveTv,
+                games = liveGames,
+                currentChannelId = state.currentPlayback?.item?.id,
+                gamesOpen = gamesDeck,
+                onGamesOpenChange = { gamesDeck = it },
+                onSelectGame = { viewModel.switchToChannel(it.channelId) },
+                showRecord = state.isLiveTv,
+                onRecord = viewModel::recordCurrentProgram,
+                onShowChannelGuide = { channelGuide = true },
+            )
+
+            if (channelGuide) {
+                LiveChannelGuideDialog(
+                    channels = liveChannels,
+                    currentChannelId = state.currentPlayback?.item?.id,
+                    onSelect = { channel ->
+                        channelGuide = false
+                        viewModel.switchToChannel(channel.id)
+                    },
+                    onDismissRequest = { channelGuide = false },
+                )
+            }
+
+            if (watchPartyDialog) {
+                WatchPartyDialog(
+                    title = state.currentPlayback?.item?.title,
+                    onDismissRequest = { watchPartyDialog = false },
+                    onStartParty = {
+                        watchPartyDialog = false
+                        viewModel.startWatchPartyNow()
+                    },
+                    onJoined = { target ->
+                        watchPartyDialog = false
+                        if (watchPartyItemId != null && target.itemId != watchPartyItemId) {
+                            viewModel.navigationManager.goBack()
+                            viewModel.navigationManager.navigateTo(
+                                Destination.Playback(target.itemId, target.positionMs),
+                            )
+                        } else {
+                            viewModel.applyWatchPartyJoin(target)
+                        }
+                    },
+                )
+            }
+
         }
 
         // Ask to skip intros, etc button

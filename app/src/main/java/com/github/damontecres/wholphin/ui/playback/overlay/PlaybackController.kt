@@ -331,8 +331,11 @@ fun Controller(
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
+                            com.github.damontecres.wholphin.ui.phone.PhoneRemoteLauncher(compact = true)
+                        }
                         com.github.damontecres.wholphin.ui.phone.PhonePlayOnTvAction(
                             itemId = itemId,
                             positionMs = player.currentPosition,

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Derived from the TV launcher: the same cube on the same dark field, with a small phone
+     badge at the lower right so the two apps are easy to tell apart in a launcher. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@mipmap/ic_launcher_foreground" />
+    <item
+        android:width="34dp"
+        android:height="34dp"
+        android:drawable="@drawable/ic_launcher_mobile_badge"
+        android:gravity="bottom|end"
+        android:right="22dp"
+        android:bottom="20dp" />
+</layer-list>

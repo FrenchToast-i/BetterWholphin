@@ -41,16 +41,22 @@ val LocalPhoneTv = staticCompositionLocalOf<PhoneTvViewModel?> { null }
 @Composable
 fun PhoneRemoteLauncher(
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     var showRemote by rememberSaveable { mutableStateOf(false) }
     Button(
         onClick = { showRemote = true },
         modifier = modifier,
-        glassFilled = true,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-        contentHeight = 40.dp,
+        glassFilled = !compact,
+        glass = compact,
+        contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 16.dp, vertical = 0.dp),
+        contentHeight = if (compact) 32.dp else 40.dp,
     ) {
-        Text(text = "Remote", style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = "Remote",
+            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+        )
     }
     if (showRemote) {
         PhoneRemoteDialog(onDismiss = { showRemote = false })
