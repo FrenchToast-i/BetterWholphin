@@ -2316,6 +2316,10 @@ class PlaybackViewModel
                     player.prepare()
                     player.play()
                 }
+                // The first attempt failed before currentPlayback existed, so its picks job
+                // finished with no item to attach to. Load the end picks again for the retried
+                // playback, which now has its own currentPlayback.
+                loadEndPicks(currentItem.item)
             }
         }
 

@@ -456,6 +456,9 @@ class PlaybackViewModelTests {
                 mockPlayer.setMediaItem(any<MediaItem>(), capture(startPositions))
             }
             Assert.assertEquals(120_000L, startPositions[1])
+            // The failed direct attempt loaded picks with no currentPlayback; the retry loads
+            // them again for the transcoded playback.
+            coVerify(exactly = 2) { mockEndPicksService.picksFor(any(), any()) }
         }
 
     @Test
