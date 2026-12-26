@@ -7,15 +7,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -143,6 +147,42 @@ fun SwitchUserContent(
 
         LoadingState.Success -> {
             val expressive = LocalMaterialExpressive.current
+            val resources = LocalResources.current
+            val message =
+                remember(resources, state.serverVersionSupported) {
+                    resources.serverSupportedMessage(
+                        state.serverVersionSupported,
+                        state.serverVersion,
+                    )
+                }
+            val phone = isPhoneLayout()
+            val userListContent: @Composable (Modifier) -> Unit = { listModifier ->
+                UserList(
+                    users = state.users,
+                    currentUser = currentUser,
+                    onSwitchUser = { user ->
+                        if (user.accessToken == null || user.requireLogin) {
+                            showAddUserDialog(user)
+                        } else if (user.hasPin) {
+                            switchUserWithPin = user
+                        } else {
+                            trySwitchUser(user)
+                        }
+                    },
+                    onAddUser = {
+                        showAddUserDialog(null)
+                    },
+                    onRemoveUser = { user ->
+                        viewModel.removeUser(user)
+                    },
+                    onSwitchServer = {
+                        viewModel.setupNavigationManager.navigateTo(
+                            SetupDestination.ServerList,
+                        )
+                    },
+                    modifier = listModifier,
+                )
+            }
             Box(
                 modifier = modifier.dimBehindDialog(showAddUser || switchUserWithPin != null),
             ) {
@@ -153,118 +193,49 @@ fun SwitchUserContent(
                 // previous design is a bug even when the design that lands is right. The left
                 // column is the question, the right pane is the answer — profiles as rows, not a
                 // horizontal strip the household has to scroll through.
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier =
-                            Modifier
-                                .then(
-                                    if (expressive) {
-                                        Modifier.expressiveEnter(fromScale = 0.96f)
-                                    } else {
-                                        Modifier
-                                    },
-                                ).align(Alignment.CenterStart)
-                                .then(
-                                    if (isPhoneLayout()) {
-                                        Modifier.fillMaxWidth().padding(horizontal = 20.dp)
-                                    } else {
-                                        Modifier.padding(start = 72.dp).width(470.dp)
-                                    },
-                                ),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.who_is_watching),
-                            style = if (expressive) MaterialTheme.typography.displaySmall else GlassType.hero,
-                            color = if (expressive) MaterialTheme.colorScheme.onBackground else Color.White,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(if (expressive) 8.dp else 6.dp)
-                                        .background(
-                                            if (expressive) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                Color.White.copy(alpha = 0.55f)
-                                            },
-                                            CircleShape,
-                                        ),
-                            )
-                            Text(
-                                text = server.name ?: server.url,
-                                style = if (expressive) MaterialTheme.typography.titleMedium else GlassType.heroSub,
-                                color =
-                                    if (expressive) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    } else {
-                                        Color.White.copy(alpha = 0.66f)
-                                    },
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.profile_switch_hint),
-                            style =
-                                if (expressive) {
-                                    MaterialTheme.typography.bodyMedium
-                                } else {
-                                    GlassType.settingsSummary.copy(lineHeight = 20.sp)
-                                },
-                            color =
-                                if (expressive) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    Color.White.copy(alpha = 0.46f)
-                                },
-                            modifier = Modifier.padding(top = 8.dp).then(if (isPhoneLayout()) Modifier.fillMaxWidth() else Modifier.width(390.dp)),
-                        )
-                    }
-                    UserList(
-                        users = state.users,
-                        currentUser = currentUser,
-                        onSwitchUser = { user ->
-                            if (user.accessToken == null || user.requireLogin) {
-                                showAddUserDialog(user)
-                            } else if (user.hasPin) {
-                                switchUserWithPin = user
-                            } else {
-                                trySwitchUser(user)
+                if (phone) {
+                    // On a phone the two blocks cannot sit side by side and overlap each other,
+                    // so they stack (portrait) or share the width (landscape).
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val landscape = maxWidth > maxHeight
+                        if (landscape) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                SwitchUserHeader(server, Modifier.weight(1f))
+                                userListContent(Modifier.weight(1f))
                             }
-                        },
-                        onAddUser = {
-                            showAddUserDialog(null)
-                        },
-                        onRemoveUser = { user ->
-                            viewModel.removeUser(user)
-                        },
-                        onSwitchServer = {
-                            viewModel.setupNavigationManager.navigateTo(
-                                SetupDestination.ServerList,
-                            )
-                        },
-                        modifier =
-                            Modifier
-                                .then(
-                                    if (expressive) {
-                                        Modifier.expressiveEnter(fromScale = 0.94f, delayMillis = 60)
-                                    } else {
-                                        Modifier
-                                    },
-                                ).align(Alignment.TopEnd)
-                                .padding(top = if (isPhoneLayout()) 20.dp else 84.dp, end = if (isPhoneLayout()) 12.dp else 60.dp),
-                )
-                val resources = LocalResources.current
-                val message =
-                    remember(resources, state.serverVersionSupported) {
-                        resources.serverSupportedMessage(
-                            state.serverVersionSupported,
-                            state.serverVersion,
-                        )
+                        } else {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp),
+                            ) {
+                                SwitchUserHeader(server, Modifier.fillMaxWidth())
+                                userListContent(Modifier.fillMaxWidth().weight(1f, fill = false))
+                            }
+                        }
+                        SwitchErrorMessage(message)
                     }
-                SwitchErrorMessage(message)
+                } else {
+                    SwitchUserHeader(
+                        server,
+                        Modifier.align(Alignment.CenterStart).padding(start = 72.dp).width(470.dp),
+                    )
+                    userListContent(
+                        Modifier
+                            .then(
+                                if (expressive) {
+                                    Modifier.expressiveEnter(fromScale = 0.94f, delayMillis = 60)
+                                } else {
+                                    Modifier
+                                },
+                            ).align(Alignment.TopEnd)
+                            .padding(top = 84.dp, end = 60.dp),
+                    )
+                    SwitchErrorMessage(message)
+                }
             }
         }
     }
@@ -294,7 +265,8 @@ fun SwitchUserContent(
                     Modifier
                         .focusGroup()
                         .padding(16.dp)
-                        .fillMaxWidth(if (isPhoneLayout()) 0.94f else .4f),
+                        .fillMaxWidth(if (isPhoneLayout()) 0.94f else .4f)
+                        .then(if (isPhoneLayout()) Modifier.verticalScroll(rememberScrollState()) else Modifier),
             ) {
                 if (useQuickConnect) {
                     val quickConnectButtonFocus = remember { FocusRequester() }
@@ -390,7 +362,10 @@ fun SwitchUserContent(
                     UserStateError(state.switchUserState)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .then(if (isPhoneLayout()) Modifier.fillMaxWidth() else Modifier),
                     ) {
                         Text(
                             text = stringResource(R.string.username),
@@ -416,12 +391,18 @@ fun SwitchUserContent(
 //                                    passwordFocusRequester.tryRequestFocus()
 //                                },
                             isInputValid = { state.switchUserState !is LoadingState.Error },
-                            modifier = Modifier.focusRequester(focusRequester),
+                            modifier =
+                                Modifier
+                                    .focusRequester(focusRequester)
+                                    .then(if (isPhoneLayout()) Modifier.weight(1f) else Modifier),
                         )
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .then(if (isPhoneLayout()) Modifier.fillMaxWidth() else Modifier),
                     ) {
                         Text(
                             text = stringResource(R.string.password),
@@ -445,7 +426,10 @@ fun SwitchUserContent(
                                     onGo = { onSubmit.invoke() },
                                 ),
                             isInputValid = { state.switchUserState !is LoadingState.Error },
-                            modifier = Modifier.focusRequester(passwordFocusRequester),
+                            modifier =
+                                Modifier
+                                    .focusRequester(passwordFocusRequester)
+                                    .then(if (isPhoneLayout()) Modifier.weight(1f) else Modifier),
                         )
                     }
                     TextButton(
@@ -483,6 +467,78 @@ fun SwitchUserContent(
                     trySwitchUser(user)
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun SwitchUserHeader(
+    server: JellyfinServer,
+    modifier: Modifier = Modifier,
+) {
+    val expressive = LocalMaterialExpressive.current
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier =
+            modifier.then(
+                if (expressive) {
+                    Modifier.expressiveEnter(fromScale = 0.96f)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Text(
+            text = stringResource(R.string.who_is_watching),
+            style = if (expressive) MaterialTheme.typography.displaySmall else GlassType.hero,
+            color = if (expressive) MaterialTheme.colorScheme.onBackground else Color.White,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(if (expressive) 8.dp else 6.dp)
+                        .background(
+                            if (expressive) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                Color.White.copy(alpha = 0.55f)
+                            },
+                            CircleShape,
+                        ),
+            )
+            Text(
+                text = server.name ?: server.url,
+                style = if (expressive) MaterialTheme.typography.titleMedium else GlassType.heroSub,
+                color =
+                    if (expressive) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        Color.White.copy(alpha = 0.66f)
+                    },
+            )
+        }
+        Text(
+            text = stringResource(R.string.profile_switch_hint),
+            style =
+                if (expressive) {
+                    MaterialTheme.typography.bodyMedium
+                } else {
+                    GlassType.settingsSummary.copy(lineHeight = 20.sp)
+                },
+            color =
+                if (expressive) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    Color.White.copy(alpha = 0.46f)
+                },
+            modifier =
+                Modifier
+                    .padding(top = 8.dp)
+                    .then(if (isPhoneLayout()) Modifier.fillMaxWidth() else Modifier.width(390.dp)),
         )
     }
 }

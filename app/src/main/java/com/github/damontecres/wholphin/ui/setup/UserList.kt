@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -59,6 +60,7 @@ import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogPopup
@@ -161,10 +163,11 @@ private fun GlassUserList(
         if (users.isNotEmpty()) firstFocusRequester.tryRequestFocus()
     }
 
-    Column(
+    val phone = isPhoneLayout()
+    BoxWithConstraints(
         modifier =
             modifier
-                .width(392.dp)
+                .then(if (phone) Modifier.fillMaxWidth() else Modifier.width(392.dp))
                 .glassSurface(
                     shape = GlassTokens.panelShape,
                     // The profile sheet is the glass layout in every look. Non-glass themes get
@@ -175,52 +178,62 @@ private fun GlassUserList(
                     elevation = GlassTokens.dialogElevation,
                 ).padding(vertical = 12.dp),
     ) {
-        Text(
-            text = stringResource(R.string.profiles).uppercase(),
-            style = GlassType.sectionLabel,
-            color = Color.White.copy(alpha = 0.52f),
-            modifier = Modifier.padding(start = 24.dp, top = 4.dp, bottom = 8.dp),
-        )
-        LazyColumn(
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    // Four profiles and the Add row (306dp of content) fit a 540dp television
-                    // with air at the foot; a fifth scrolls instead of pushing the server row
-                    // off the sheet. Do not lower this to the exact content height: the list
-                    // then clips the Add row by the few dp that `heightIn` rounds off.
-                    .heightIn(max = 320.dp)
-                    .focusRestorer(firstFocusRequester)
-                    .focusRequester(focusRequester),
-        ) {
-            itemsIndexed(users, key = { _, user -> user.user.id }) { index, user ->
-                GlassProfileRow(
-                    user = user,
-                    isCurrentUser = user.user.id == currentUser?.id,
-                    onClick = { onSwitchUser.invoke(user.user) },
-                    onLongClick = { onLongClickUser.invoke(user) },
-                    modifier = if (index == 0) Modifier.focusRequester(firstFocusRequester) else Modifier,
-                )
+        // On a phone the sheet has to fit inside the window height (411dp in landscape), so
+        // the list gives up height before the server row below it is pushed off the pane.
+        val listMaxHeight =
+            if (phone) {
+                (maxHeight - 130.dp).coerceIn(80.dp, 320.dp)
+            } else {
+                320.dp
             }
-            item(key = "add_profile") {
-                GlassAddProfileRow(onClick = onAddUser)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(R.string.profiles).uppercase(),
+                style = GlassType.sectionLabel,
+                color = Color.White.copy(alpha = 0.52f),
+                modifier = Modifier.padding(start = 24.dp, top = 4.dp, bottom = 8.dp),
+            )
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        // Four profiles and the Add row (306dp of content) fit a 540dp television
+                        // with air at the foot; a fifth scrolls instead of pushing the server row
+                        // off the sheet. Do not lower this to the exact content height: the list
+                        // then clips the Add row by the few dp that `heightIn` rounds off.
+                        .heightIn(max = listMaxHeight)
+                        .focusRestorer(firstFocusRequester)
+                        .focusRequester(focusRequester),
+            ) {
+                itemsIndexed(users, key = { _, user -> user.user.id }) { index, user ->
+                    GlassProfileRow(
+                        user = user,
+                        isCurrentUser = user.user.id == currentUser?.id,
+                        onClick = { onSwitchUser.invoke(user.user) },
+                        onLongClick = { onLongClickUser.invoke(user) },
+                        modifier = if (index == 0) Modifier.focusRequester(firstFocusRequester) else Modifier,
+                    )
+                }
+                item(key = "add_profile") {
+                    GlassAddProfileRow(onClick = onAddUser)
+                }
             }
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .padding(horizontal = 20.dp)
+                        .background(Color.White.copy(alpha = 0.10f)),
+            )
+            GlassServerRow(
+                onClick = onSwitchServer,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
-        Spacer(Modifier.height(10.dp))
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .padding(horizontal = 20.dp)
-                    .background(Color.White.copy(alpha = 0.10f)),
-        )
-        GlassServerRow(
-            onClick = onSwitchServer,
-            modifier = Modifier.padding(top = 8.dp),
-        )
     }
 }
 

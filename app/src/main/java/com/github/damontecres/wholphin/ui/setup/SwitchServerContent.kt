@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -65,7 +67,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
@@ -76,8 +77,10 @@ import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogPopup
 import com.github.damontecres.wholphin.ui.components.EditTextBox
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
+import com.github.damontecres.wholphin.ui.components.ListItemWrapper
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.TextButton
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.ui.dimBehindDialog
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
@@ -129,6 +132,7 @@ private fun SwitchServerContentInternal(
     var focusedIndex by rememberInt(0)
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
+    val phone = isPhoneLayout()
     Box(
         modifier = modifier.dimBehindDialog(showAddServer || showDeleteDialog != null),
     ) {
@@ -146,7 +150,7 @@ private fun SwitchServerContentInternal(
                 when {
                     glass -> {
                         Modifier
-                            .fillMaxWidth(0.58f)
+                            .fillMaxWidth(if (phone) 0.94f else 0.58f)
                             .align(Alignment.Center)
                             .glassSurface(
                                 shape = GlassTokens.panelShape,
@@ -158,7 +162,7 @@ private fun SwitchServerContentInternal(
 
                     expressive -> {
                         Modifier
-                            .fillMaxWidth(0.62f)
+                            .then(if (phone) Modifier.fillMaxWidth(0.96f) else Modifier.fillMaxWidth(0.62f))
                             .align(Alignment.Center)
                             .expressiveEnter(fromScale = 0.94f)
                             .clip(ExpressiveTokens.panelShape)
@@ -422,7 +426,8 @@ private fun AddServerDialog(
             modifier =
                 Modifier
                     .padding(16.dp)
-                    .fillMaxWidth(.4f),
+                    .then(if (isPhoneLayout()) Modifier.fillMaxWidth(.94f) else Modifier.fillMaxWidth(.4f))
+                    .then(if (isPhoneLayout()) Modifier.verticalScroll(rememberScrollState()) else Modifier),
         ) {
             if (!showEnterAddress) {
                 // Show discovered servers first
@@ -455,7 +460,8 @@ private fun AddServerDialog(
                             val expressive = LocalMaterialExpressive.current
                             LaunchedEffect(Unit) { if (index == 0) focusRequester.tryRequestFocus() }
 
-                            ListItem(
+                            ListItemWrapper(
+                                dense = false,
                                 enabled = true,
                                 selected = false,
                                 headlineContent = {
@@ -562,7 +568,7 @@ private fun AddServerDialog(
                 }
                 TextButton(
                     onClick = { submit.invoke() },
-                    enabled = url.isNotNullOrBlank() && addServerState == LoadingState.Pending,
+                    enabled = url.isNotNullOrBlank() && addServerState != LoadingState.Loading,
                     modifier = Modifier,
                 ) {
                     if (addServerState == LoadingState.Loading) {

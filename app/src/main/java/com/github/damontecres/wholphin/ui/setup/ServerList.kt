@@ -134,7 +134,11 @@ fun ServerIconCard(
         }
 
     Column(
-        modifier = modifier,
+        modifier =
+            modifier.phoneTouchClick(
+                onClick = onClick,
+                onLongClick = if (allowDelete) onLongClick else null,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (glass) GlassTokens.profileLabelGap else 24.dp),
     ) {

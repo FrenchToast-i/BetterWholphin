@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,7 +76,7 @@ fun PinEntry(
     }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier,
+        modifier = modifier.then(if (isPhoneLayout()) Modifier.verticalScroll(rememberScrollState()) else Modifier),
     ) {
         Text(
             text = stringResource(R.string.enter_pin),
@@ -162,6 +164,7 @@ fun PinEntryCreate(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier =
             modifier
+                .then(if (isPhoneLayout()) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .onKeyEvent {
                     if (isEnterKey(it)) {
                         onConfirm?.invoke(input)
