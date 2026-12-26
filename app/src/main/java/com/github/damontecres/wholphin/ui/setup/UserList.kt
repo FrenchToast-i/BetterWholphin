@@ -59,6 +59,7 @@ import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogPopup
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
@@ -265,7 +266,11 @@ private fun GlassProfileRow(
             ),
         // The sheet keeps its silhouette; focus is a wash and a rim, not a growing card.
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 0.985f),
-        modifier = modifier.fillMaxWidth().height(60.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .phoneTouchClick(onLongClick = onLongClick, onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -344,7 +349,7 @@ private fun GlassAddProfileRow(
                 focusedContentColor = Color.Black,
             ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 0.985f),
-        modifier = modifier.fillMaxWidth().height(56.dp),
+        modifier = modifier.fillMaxWidth().height(56.dp).phoneTouchClick(onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -392,7 +397,7 @@ private fun GlassServerRow(
                 focusedContentColor = Color.White,
             ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 0.985f),
-        modifier = modifier.fillMaxWidth().height(50.dp).padding(horizontal = 8.dp),
+        modifier = modifier.fillMaxWidth().height(50.dp).padding(horizontal = 8.dp).phoneTouchClick(onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

@@ -55,7 +55,9 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.ui.AppColors
+import androidx.compose.foundation.layout.navigationBarsPadding
 import com.github.damontecres.wholphin.ui.components.SelectedLeadingContent
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.ui.formatMaxBitrate
 import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
 import com.github.damontecres.wholphin.ui.playback.overlay.BottomDialog
@@ -475,13 +477,14 @@ fun SubtitleChoiceBottomDialog(
         focusRequester.tryRequestFocus()
     }
     // TODO enforcing a width ends up ignore the gravity
+    val phoneDialog = isPhoneLayout()
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = true),
+        properties = DialogProperties(usePlatformDefaultWidth = !phoneDialog),
     ) {
         val dialogWindowProvider = LocalView.current.parent as? DialogWindowProvider
         dialogWindowProvider?.window?.let { window ->
-            window.setGravity(Gravity.BOTTOM or gravity) // Move down, by default dialogs are in the centre
+            window.setGravity(if (phoneDialog) Gravity.BOTTOM else (Gravity.BOTTOM or gravity)) // Move down, by default dialogs are in the centre
             window.setDimAmount(0f) // Remove dimmed background of ongoing playback
         }
 
@@ -490,17 +493,26 @@ fun SubtitleChoiceBottomDialog(
                 Modifier
                     .backdropOverlayGuard()
                     .selectKeyPressGuard()
-                    .wrapContentSize()
-                    .padding(8.dp)
+                    .then(if (phoneDialog) Modifier.fillMaxWidth() else Modifier.wrapContentSize())
+                    .then(
+                        if (phoneDialog) {
+                            Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+                        } else {
+                            Modifier.padding(8.dp)
+                        },
+                    )
                     .playbackPopupSurface(),
         ) {
             LazyColumn(
                 state = listState,
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-//                        .widthIn(max = 240.dp)
-                        .wrapContentWidth(),
+                    if (phoneDialog) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .wrapContentWidth()
+                    },
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -640,13 +652,14 @@ fun StreamChoiceBottomDialog(
         }
     }
     // TODO enforcing a width ends up ignore the gravity
+    val phoneDialog = isPhoneLayout()
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = true),
+        properties = DialogProperties(usePlatformDefaultWidth = !phoneDialog),
     ) {
         val dialogWindowProvider = LocalView.current.parent as? DialogWindowProvider
         dialogWindowProvider?.window?.let { window ->
-            window.setGravity(Gravity.BOTTOM or gravity) // Move down, by default dialogs are in the centre
+            window.setGravity(if (phoneDialog) Gravity.BOTTOM else (Gravity.BOTTOM or gravity)) // Move down, by default dialogs are in the centre
             window.setDimAmount(0f) // Remove dimmed background of ongoing playback
         }
 
@@ -655,16 +668,25 @@ fun StreamChoiceBottomDialog(
                 Modifier
                     .backdropOverlayGuard()
                     .selectKeyPressGuard()
-                    .wrapContentSize()
-                    .padding(8.dp)
+                    .then(if (phoneDialog) Modifier.fillMaxWidth() else Modifier.wrapContentSize())
+                    .then(
+                        if (phoneDialog) {
+                            Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+                        } else {
+                            Modifier.padding(8.dp)
+                        },
+                    )
                     .playbackPopupSurface(),
         ) {
             LazyColumn(
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-//                        .widthIn(max = 240.dp)
-                        .wrapContentWidth(),
+                    if (phoneDialog) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .wrapContentWidth()
+                    },
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

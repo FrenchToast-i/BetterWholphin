@@ -1,5 +1,10 @@
 package com.github.damontecres.wholphin.ui.components
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import android.view.KeyEvent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -18,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -89,10 +95,46 @@ fun SliderBar(
             },
         )
 
+    val phoneSlider = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .then(
+                        if (phoneSlider) {
+                            Modifier.pointerInput(min, max, interval, enableWrapAround) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val w = size.width.toFloat().coerceAtLeast(1f)
+                                    fun emit(x: Float) {
+                                        val fraction = (x / w).coerceIn(0f, 1f)
+                                        val raw = min + fraction * (max - min)
+                                        val step = interval.coerceAtLeast(1)
+                                        val snapped =
+                                            (min + Math.round((raw - min) / step) * step)
+                                                .coerceIn(min, max)
+                                        currentValue = snapped
+                                        onChange(snapped)
+                                    }
+                                    emit(down.position.x)
+                                    down.consume()
+                                    drag(down.id) { change ->
+                                        emit(change.position.x)
+                                        change.consume()
+                                    }
+                                }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+            contentAlignment = Alignment.Center,
+        ) {
         Canvas(
             modifier =
                 Modifier
@@ -138,6 +180,7 @@ fun SliderBar(
                 )
             },
         )
+        }
     }
 }
 

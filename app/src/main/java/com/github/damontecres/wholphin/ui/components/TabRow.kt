@@ -657,6 +657,7 @@ private fun GlassTab(
                 // uses, so both pieces of chrome seat their controls identically.
                 .height(GlassTokens.pillHeight - 8.dp)
                 .bringIntoViewRequester(bringIntoViewRequester)
+                .phoneTouchClick(onClick = onClick)
                 // Keep the tab under the D-pad on screen when the strip is wider than the page
                 // (a series with a dozen seasons). The scroll container answers the request.
                 .onFocusChanged {

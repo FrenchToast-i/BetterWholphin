@@ -67,6 +67,8 @@ import com.github.damontecres.wholphin.ui.nav.LocalUserPreferences
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import com.github.damontecres.wholphin.ui.theme.LivePulseDot
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
@@ -240,7 +242,7 @@ internal fun HomeHeroCarousel(
             }
             Spacer(Modifier.height(4.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isPhoneLayout()) 6.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(modifier = Modifier.onFocusChanged { if (it.isFocused) interactionTick++ }) {
@@ -280,7 +282,11 @@ internal fun HomeHeroCarousel(
             }
             if (slides.size > 1) {
                 Spacer(Modifier.height(2.dp))
-                HomeCarouselDots(count = slides.size, activeIndex = safeIndex)
+                HomeCarouselDots(
+                    count = slides.size,
+                    activeIndex = safeIndex,
+                    onSelect = { select(it) },
+                )
             }
         }
     }
@@ -484,11 +490,14 @@ private fun HomeCarouselArrow(
     val interactionSource = remember { MutableInteractionSource() }
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
+    val phoneArrow = isPhoneLayout()
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier =
-            modifier.then(
+            modifier
+                .phoneTouchClick(onClick = onClick)
+                .then(
                 when {
                     expressive ->
                         Modifier.expressiveScale(
@@ -530,7 +539,7 @@ private fun HomeCarouselArrow(
             ),
         border = ClickableSurfaceDefaults.border(),
     ) {
-        Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(if (phoneArrow) 40.dp else 46.dp), contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
@@ -546,11 +555,12 @@ internal fun HomeCarouselDots(
     count: Int,
     activeIndex: Int,
     modifier: Modifier = Modifier,
+    onSelect: ((Int) -> Unit)? = null,
 ) {
     val reduced = LocalReduceMotion.current
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (onSelect != null) 0.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(count) { index ->
@@ -561,13 +571,32 @@ internal fun HomeCarouselDots(
                     animationSpec = if (reduced) snap() else tween(durationMillis = 260),
                     label = "heroDotWidth",
                 )
-            Box(
-                Modifier
-                    .width(width)
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = if (selected) 0.96f else 0.38f)),
-            )
+            if (onSelect != null) {
+                Box(
+                    modifier =
+                        Modifier
+                            .height(32.dp)
+                            .width(if (selected) 30.dp else 18.dp)
+                            .phoneTouchClick(onClick = { onSelect(index) }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .width(width)
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = if (selected) 0.96f else 0.38f)),
+                    )
+                }
+            } else {
+                Box(
+                    Modifier
+                        .width(width)
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = if (selected) 0.96f else 0.38f)),
+                )
+            }
         }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
@@ -45,16 +46,17 @@ fun EpisodeDetailsHeader(
     val dto = ep.data
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val phoneHeader = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
     ) {
-        SeriesName(dto.seriesName, Modifier.fillMaxWidth(.75f))
-        EpisodeName(dto, Modifier.fillMaxWidth(.75f))
+        SeriesName(dto.seriesName, Modifier.fillMaxWidth(if (phoneHeader) 1f else .75f))
+        EpisodeName(dto, Modifier.fillMaxWidth(if (phoneHeader) 1f else .75f))
 
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.fillMaxWidth(.60f),
+            modifier = Modifier.fillMaxWidth(if (phoneHeader) 1f else .60f),
         ) {
             val padding = 8.dp
             QuickDetails(
@@ -64,9 +66,15 @@ fun EpisodeDetailsHeader(
                 // rather than clipping the last detail (an episode's "Ends at …") at the edge.
                 // An episode's line carries the episode code, the date, the runtime and the
                 // finish time, so one line still ended at "Ends…"; wrap it onto a second line
-                // instead of losing the finish time.
-                oneLine = LocalLiquidGlass.current || LocalMaterialExpressive.current,
+                // instead of losing the finish time. On the phone the header is full width.
+                oneLine = phoneHeader || LocalLiquidGlass.current || LocalMaterialExpressive.current,
                 maxLines = 2,
+                textStyle =
+                    if (phoneHeader) {
+                        MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)
+                    } else {
+                        MaterialTheme.typography.bodyMedium
+                    },
             )
 
             VideoStreamDetails(
@@ -92,7 +100,7 @@ fun EpisodeDetailsHeader(
                 }
                 OverviewText(
                     overview = overview,
-                    maxLines = 3,
+                    maxLines = if (phoneHeader) 5 else 3,
                     onClick = overviewOnClick,
                     textBoxHeight = Dp.Unspecified,
                     interactionSource = interactionSource,

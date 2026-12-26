@@ -18,6 +18,12 @@ package com.github.damontecres.wholphin.ui.playback.overlay
  * limitations under the License.
  */
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -182,6 +188,12 @@ fun IntervalSeekBarImpl(
             hasSeeked = true
             onSeek(seekPositionMs)
         },
+        onSeekFraction = { fraction ->
+            controllerViewState.pulseControls()
+            seekPositionMs = (fraction * durationMs).toLong().coerceIn(0L, durationMs)
+            hasSeeked = true
+            onSeek(seekPositionMs)
+        },
         interactionSource = interactionSource,
         modifier = modifier,
     )
@@ -203,6 +215,7 @@ private fun SeekBarDisplay(
     interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onSeekFraction: ((Float) -> Unit)? = null,
 ) {
     val color = MaterialTheme.colorScheme.border
     val onSurface = MaterialTheme.colorScheme.onSurface
@@ -225,7 +238,35 @@ private fun SeekBarDisplay(
         label = "seekKnobFocus",
     )
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .then(
+                        if (enabled && onSeekFraction != null) {
+                            Modifier.pointerInput(onSeekFraction) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val w = size.width.toFloat().coerceAtLeast(1f)
+                                    fun emit(x: Float) {
+                                        onSeekFraction.invoke((x / w).coerceIn(0f, 1f))
+                                    }
+                                    emit(down.position.x)
+                                    down.consume()
+                                    drag(down.id) { change ->
+                                        emit(change.position.x)
+                                        change.consume()
+                                    }
+                                }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+            contentAlignment = Alignment.Center,
+        ) {
         Canvas(
             modifier =
                 Modifier
@@ -348,5 +389,6 @@ private fun SeekBarDisplay(
                 )
             },
         )
+        }
     }
 }

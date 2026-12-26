@@ -540,6 +540,23 @@ internal fun GlassHomeHeroStage(
                             bottomCompactPx = compactDotsBottomPx,
                             bottomExpandedPx = expandedDotsBottomPx,
                         ),
+                    onSelect = { index ->
+                        interactionTick++
+                        val generation = ++slideGeneration
+                        scope.launch {
+                            try {
+                                val current = glassHeroSlideIndex(pagerState.currentPage, slideCount)
+                                val target = pagerState.currentPage - current + index
+                                if (reduced) {
+                                    pagerState.scrollToPage(target)
+                                } else {
+                                    pagerState.animateScrollToPage(target, animationSpec = slideSpec)
+                                }
+                            } finally {
+                                settleCanceledSlide(generation)
+                            }
+                        }
+                    },
                 )
             }
         }

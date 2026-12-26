@@ -41,6 +41,7 @@ fun FocusedEpisodeHeader(
 ) {
     val context = LocalContext.current
     val dto = ep?.data
+    val phoneHeader = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
     val copy: @Composable () -> Unit = {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -54,7 +55,8 @@ fun FocusedEpisodeHeader(
                     Modifier.padding(start = HeaderUtils.startPadding),
                     // The pane is narrower than the page: as a Row the last detail is clipped
                     // past its edge and leaves a bullet with nothing after it.
-                    oneLine = LocalLiquidGlass.current || LocalMaterialExpressive.current,
+                    oneLine = phoneHeader || LocalLiquidGlass.current || LocalMaterialExpressive.current,
+                    maxLines = if (phoneHeader) 2 else 1,
                 )
             }
 
@@ -67,7 +69,7 @@ fun FocusedEpisodeHeader(
             }
             OverviewText(
                 overview = dto?.overview ?: "",
-                maxLines = 3,
+                maxLines = if (phoneHeader) 5 else 3,
                 onClick = overviewOnClick,
                 // The default box is three 20dp lines, which is the classic type scale. Glass
                 // type is taller, so that box clips the third line and paints the ellipsis on a

@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.search
 
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -200,6 +202,20 @@ fun SearchFieldRow(
                     ).then(
                         if (glass) {
                             Modifier.focusRequester(focusRequester)
+                        } else {
+                            Modifier
+                        },
+                    ).then(
+                        if (isPhoneLayout()) {
+                            Modifier.phoneTouchClick(
+                                onClick = {
+                                    if (!isSearchActive) {
+                                        setTyping(true)
+                                        runCatching { focusRequester.requestFocus() }
+                                        keyboardController?.show()
+                                    }
+                                },
+                            )
                         } else {
                             Modifier
                         },

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.services.SleepTimerPlan
 import com.github.damontecres.wholphin.ui.AppColors
@@ -1015,9 +1017,10 @@ fun <T> BottomDialog(
         }
     }
     // TODO enforcing a width ends up ignore the gravity
+    val phoneDialog = isPhoneLayout()
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = true),
+        properties = DialogProperties(usePlatformDefaultWidth = !phoneDialog),
     ) {
         val dialogWindowProvider = LocalView.current.parent as? DialogWindowProvider
         dialogWindowProvider?.window?.let { window ->
@@ -1032,9 +1035,15 @@ fun <T> BottomDialog(
                 Modifier
                     .backdropOverlayGuard()
                     .selectKeyPressGuard()
-                    .wrapContentSize()
+                    .then(if (phoneDialog) Modifier.fillMaxWidth() else Modifier.wrapContentSize())
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
-                    .padding(8.dp)
+                    .then(
+                        if (phoneDialog) {
+                            Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+                        } else {
+                            Modifier.padding(8.dp)
+                        },
+                    )
                     .glassDialogSurface(
                         shape =
                             if (glass) {
@@ -1050,10 +1059,13 @@ fun <T> BottomDialog(
             LazyColumn(
                 state = listState,
                 modifier =
-                    Modifier
-                        .fillMaxWidth()
-//                        .widthIn(max = 240.dp)
-                        .wrapContentWidth(),
+                    if (phoneDialog) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .wrapContentWidth()
+                    },
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1106,6 +1118,13 @@ fun <T> BottomDialog(
                         interactionSource = interactionSource,
                         modifier =
                             Modifier
+                                .phoneTouchClick(
+                                    enabled = choice.enabled,
+                                    onClick = {
+                                        onDismissRequest()
+                                        onSelectChoice(index, choice)
+                                    },
+                                )
                                 .bringIntoViewRequester(bringIntoViewRequesters[index])
                                 .focusRequester(focusRequesters[index]),
                     )
