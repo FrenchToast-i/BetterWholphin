@@ -7,8 +7,13 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +87,72 @@ import org.jellyfin.sdk.model.api.ImageType
 import java.time.LocalDateTime
 
 internal const val HOME_CAROUSEL_ADVANCE_MS = 7_000L
+
+/**
+ * Phone portrait hero art: a 3:4 poster frame centered under the top bar instead of stretching a
+ * 16:9 backdrop across a tall screen.
+ */
+@Composable
+internal fun HeroPhonePoster(
+    item: BaseItem,
+    reduced: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val imageService = LocalImageUrlService.current
+    val imageUrl =
+        remember(item.id) {
+            imageService.getItemImageUrl(
+                item = item,
+                imageType = ImageType.PRIMARY,
+                fillWidth = 600,
+                useSeriesForPrimary = true,
+            ) ?: imageService.getItemImageUrl(
+                item = item,
+                imageType = ImageType.BACKDROP,
+                fillWidth = 960,
+                useSeriesForPrimary = true,
+            )
+        }
+    val scale = remember(item.id) { Animatable(if (reduced) 1f else 1.03f) }
+    LaunchedEffect(item.id, reduced) {
+        if (reduced) {
+            scale.snapTo(1f)
+        } else {
+            scale.snapTo(1.03f)
+            scale.animateTo(
+                targetValue = 1.08f,
+                animationSpec = tween(durationMillis = 10_000, easing = LinearEasing),
+            )
+        }
+    }
+    val topPadding =
+        WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 112.dp
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color(0xFF23202B), Color(0xFF0B0A0E))))
+                .padding(top = topPadding),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        if (imageUrl != null) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier =
+                    Modifier
+                        .fillMaxWidth(0.62f)
+                        .aspectRatio(3f / 4f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .graphicsLayer {
+                            scaleX = scale.value
+                            scaleY = scale.value
+                        },
+            )
+        }
+    }
+}
 
 /**
  * The Home page's opening frame: a full-screen, Netflix-style hero carousel.
@@ -131,7 +204,11 @@ internal fun HomeHeroCarousel(
                 else -> R.string.liquid_glass_play
             },
         )
-    val inset = if (glass) GlassTokens.screenInset else 28.dp
+    val phone = isPhoneLayout()
+    val phonePortrait =
+        phone &&
+            LocalConfiguration.current.let { it.screenHeightDp >= it.screenWidthDp }
+    val inset = if (phone) 16.dp else if (glass) GlassTokens.screenInset else 28.dp
     val select: (Int) -> Unit = { index ->
         val target = slides[((index % slides.size) + slides.size) % slides.size]
         onActiveSlideKeyChange(target.item.id.toString())
@@ -161,7 +238,26 @@ internal fun HomeHeroCarousel(
         modifier =
             modifier
                 .background(Color.Black)
-                .onFocusChanged { state ->
+                .then(
+                    if (phone) {
+                        Modifier.pointerInput(safeIndex, slides.size) {
+                            var drag = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { drag = 0f },
+                                onHorizontalDrag = { _, amount -> drag += amount },
+                                onDragEnd = {
+                                    if (drag < -80f) {
+                                        select(safeIndex + 1)
+                                    } else if (drag > 80f) {
+                                        select(safeIndex - 1)
+                                    }
+                                },
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                ).onFocusChanged { state ->
                     if (state.hasFocus != heroFocused) {
                         heroFocused = state.hasFocus
                         onHeroFocusChange(state.hasFocus)
@@ -178,10 +274,11 @@ internal fun HomeHeroCarousel(
             label = "homeHeroBackdrop",
         ) { index ->
             val slide = slides.getOrNull(index) ?: active
-            HeroBackdrop(item = slide.item, reduced = reduced)
+            HeroBackdrop(item = slide.item, reduced = reduced, posterMode = phonePortrait)
         }
         // Cinematic scrims: dark at the top for the floating chrome, dark from the left behind
-        // the copy, and dark at the bottom so the hero settles into the rows below.
+        // the copy, and dark at the bottom so the hero settles into the rows below. Phone
+        // portrait has a centered poster and full-width copy below it, so it drops the left wash.
         Box(
             Modifier
                 .fillMaxSize()
@@ -190,29 +287,35 @@ internal fun HomeHeroCarousel(
                         0f to Color.Black.copy(alpha = 0.50f),
                         0.18f to Color.Transparent,
                         0.55f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.90f),
+                        1f to Color.Black.copy(alpha = 0.92f),
                     ),
                 ),
         )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0f to Color.Black.copy(alpha = 0.84f),
-                        0.34f to Color.Black.copy(alpha = 0.46f),
-                        0.68f to Color.Transparent,
+        if (!phonePortrait) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to Color.Black.copy(alpha = 0.84f),
+                            0.34f to Color.Black.copy(alpha = 0.46f),
+                            0.68f to Color.Transparent,
+                        ),
                     ),
-                ),
-        )
+            )
+        }
 
         Column(
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier =
                 Modifier
                     .align(Alignment.BottomStart)
-                    .fillMaxWidth(0.60f)
-                    .padding(start = inset, end = 0.dp, bottom = 64.dp),
+                    .fillMaxWidth(if (phonePortrait) 1f else 0.60f)
+                    .padding(
+                        start = inset,
+                        end = if (phonePortrait) inset else 0.dp,
+                        bottom = if (phonePortrait) 28.dp else 64.dp,
+                    ),
         ) {
             if (greeting != null) {
                 Text(
@@ -238,11 +341,11 @@ internal fun HomeHeroCarousel(
                 label = "homeHeroCopy",
             ) { index ->
                 val slide = slides.getOrNull(index) ?: active
-                HeroCopy(slide = slide, now = now, showLogo = showLogo)
+                HeroCopy(slide = slide, now = now, showLogo = showLogo, fullWidth = phonePortrait)
             }
             Spacer(Modifier.height(4.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(if (isPhoneLayout()) 6.dp else 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(modifier = Modifier.onFocusChanged { if (it.isFocused) interactionTick++ }) {
@@ -252,7 +355,7 @@ internal fun HomeHeroCarousel(
                         primary = true,
                         onClick = { onPlay(active.item) },
                         modifier = Modifier.focusRequester(focusRequester),
-                        contentHeight = 46.dp,
+                        contentHeight = if (phone) 48.dp else 46.dp,
                     )
                 }
                 Box(modifier = Modifier.onFocusChanged { if (it.isFocused) interactionTick++ }) {
@@ -261,24 +364,26 @@ internal fun HomeHeroCarousel(
                         icon = Icons.Default.Info,
                         primary = false,
                         onClick = { onDetails(active.item) },
-                        contentHeight = 46.dp,
+                        contentHeight = if (phone) 48.dp else 46.dp,
                     )
                 }
-                Spacer(Modifier.width(4.dp))
-                // The arrows stay composed even when a refresh leaves one slide, so focus on an
-                // arrow is never dropped by the control disappearing under it.
-                HomeCarouselArrow(
-                    onClick = { select(safeIndex - 1) },
-                    contentDescription = stringResource(R.string.previous),
-                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    modifier = Modifier.onFocusChanged { if (it.isFocused) interactionTick++ },
-                )
-                HomeCarouselArrow(
-                    onClick = { select(safeIndex + 1) },
-                    contentDescription = stringResource(R.string.next),
-                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    modifier = Modifier.onFocusChanged { if (it.isFocused) interactionTick++ },
-                )
+                if (!phone) {
+                    Spacer(Modifier.width(4.dp))
+                    // The arrows stay composed even when a refresh leaves one slide, so focus on an
+                    // arrow is never dropped by the control disappearing under it.
+                    HomeCarouselArrow(
+                        onClick = { select(safeIndex - 1) },
+                        contentDescription = stringResource(R.string.previous),
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        modifier = Modifier.onFocusChanged { if (it.isFocused) interactionTick++ },
+                    )
+                    HomeCarouselArrow(
+                        onClick = { select(safeIndex + 1) },
+                        contentDescription = stringResource(R.string.next),
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        modifier = Modifier.onFocusChanged { if (it.isFocused) interactionTick++ },
+                    )
+                }
             }
             if (slides.size > 1) {
                 Spacer(Modifier.height(2.dp))
@@ -297,7 +402,12 @@ internal fun HomeHeroCarousel(
 internal fun HeroBackdrop(
     item: BaseItem,
     reduced: Boolean,
+    posterMode: Boolean = false,
 ) {
+    if (posterMode) {
+        HeroPhonePoster(item = item, reduced = reduced)
+        return
+    }
     val imageService = LocalImageUrlService.current
     // Hero slides are chosen for their real Jellyfin landscape backdrop, so the art is always
     // that backdrop (an episode's series backdrop is resolved by the image service).
@@ -352,6 +462,7 @@ internal fun HeroCopy(
     now: LocalDateTime,
     showLogo: Boolean,
     compact: Boolean = false,
+    fullWidth: Boolean = false,
 ) {
     val item = slide.item
     val expressive = LocalMaterialExpressive.current
@@ -430,8 +541,8 @@ internal fun HeroCopy(
             title = title,
             logoImageUrl = logoUrl,
             showLogo = showLogo,
-            modifier = Modifier.fillMaxWidth(if (compact) 0.78f else 0.88f),
-            logoHeight = if (compact) 36.dp else 64.dp,
+            modifier = Modifier.fillMaxWidth(if (compact) 0.78f else if (fullWidth) 1f else 0.88f),
+            logoHeight = if (compact) 36.dp else if (fullWidth) 52.dp else 64.dp,
         )
         if (meta.isNotBlank()) {
             Text(
@@ -440,7 +551,7 @@ internal fun HeroCopy(
                 color = Color.White.copy(alpha = 0.84f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(0.94f),
+                modifier = Modifier.fillMaxWidth(if (fullWidth) 1f else 0.94f),
             )
         }
         if (progress > 0.01f && progress < 0.995f) {
@@ -471,9 +582,9 @@ internal fun HeroCopy(
                         GlassType.meta.copy(fontSize = 14.sp, lineHeight = 19.sp)
                     },
                 color = Color.White.copy(alpha = 0.82f),
-                maxLines = 2,
+                maxLines = if (fullWidth) 3 else 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(0.94f),
+                modifier = Modifier.fillMaxWidth(if (fullWidth) 1f else 0.94f),
             )
         }
     }

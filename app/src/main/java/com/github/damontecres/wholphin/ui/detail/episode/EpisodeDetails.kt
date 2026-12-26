@@ -3,6 +3,8 @@ package com.github.damontecres.wholphin.ui.detail.episode
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import androidx.compose.ui.unit.sp
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
@@ -42,6 +44,9 @@ import com.github.damontecres.wholphin.ui.components.ContextMenuActions
 import com.github.damontecres.wholphin.ui.components.ContextMenuDialog
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.ExpandablePlayButtons
+import com.github.damontecres.wholphin.ui.components.QuickDetails
+import com.github.damontecres.wholphin.ui.components.VideoStreamDetails
+import com.github.damontecres.wholphin.ui.detail.PhoneDetailHeader
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.Optional
@@ -187,6 +192,7 @@ fun EpisodeDetails(
                 onConfirmDelete = { viewModel.deleteItem(ep) },
                 onChooseVersion = { contextActions.onChooseVersion.invoke(ep, it) },
                 watchTogetherOnClick = { showWatchParty = true },
+                onBack = viewModel::goBack,
                 modifier = modifier,
             )
             if (showWatchParty) {
@@ -260,6 +266,7 @@ fun EpisodeDetailsContent(
     onChooseVersion: (MediaSourceInfo) -> Unit,
     watchTogetherOnClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -273,10 +280,106 @@ fun EpisodeDetailsContent(
     Box(modifier = modifier) {
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(bottom = 8.dp),
+            contentPadding = PaddingValues(
+                start = if (isPhoneLayout()) 4.dp else 0.dp,
+                end = if (isPhoneLayout()) 4.dp else 0.dp,
+                bottom = 8.dp,
+            ),
             modifier = Modifier.fillMaxSize(),
         ) {
             item {
+                if (isPhoneLayout()) {
+                    val phoneDirector =
+                        dto.people
+                            ?.filter { it.type == org.jellyfin.sdk.model.api.PersonKind.DIRECTOR && it.name != null }
+                            ?.joinToString(", ") { it.name!! }
+                            ?.takeIf { it.isNotBlank() }
+                    PhoneDetailHeader(
+                        item = ep,
+                        kicker = dto.seriesName,
+                        title = dto.name ?: ep.title ?: "",
+                        onBack = onBack,
+                        meta = {
+                            QuickDetails(
+                                details = ep.ui.quickDetails,
+                                timeRemaining = ep.timeRemainingOrRuntime,
+                                oneLine = true,
+                                maxLines = 2,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            )
+                        },
+                        extra = {
+                            VideoStreamDetails(
+                                chosenStreams = chosenStreams,
+                                numberOfVersions = dto.mediaSourceCount ?: 0,
+                            )
+                            dto.taglines?.firstOrNull()?.let { tagline ->
+                                Text(
+                                    text = tagline,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f),
+                                )
+                            }
+                        },
+                        actions = {
+                            ExpandablePlayButtons(
+                                title = ep.title ?: "",
+                                resumePosition = resumePosition,
+                                watched = dto.userData?.played ?: false,
+                                favorite = dto.userData?.isFavorite ?: false,
+                                playOnClick = {
+                                    position = HEADER_ROW
+                                    playOnClick.invoke(it)
+                                },
+                                moreOnClick = moreOnClick,
+                                watchOnClick = watchOnClick,
+                                favoriteOnClick = favoriteOnClick,
+                                buttonOnFocusChanged = {
+                                    if (it.isFocused) {
+                                        position = HEADER_ROW
+                                    }
+                                },
+                                trailers = null,
+                                trailerOnClick = {},
+                                canDelete = canDelete,
+                                onConfirmDelete = onConfirmDelete,
+                                watchTogetherOnClick = watchTogetherOnClick,
+                                playOnTvItemId = ep.id.toString(),
+                                playOnTvPositionMs = resumePosition.inWholeMilliseconds,
+                                chooseVersionParams =
+                                    remember(chosenStreams, ep, onChooseVersion) {
+                                        ChooseVersionParams(
+                                            chosenStreams = chosenStreams,
+                                            mediaSources = ep.data.mediaSources.orEmpty(),
+                                            onChooseVersion = onChooseVersion,
+                                        )
+                                    },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .focusGroup()
+                                        .onFocusEnter {
+                                            scope.launch(ExceptionHandler()) {
+                                                bringIntoViewRequester.bringIntoView()
+                                            }
+                                        }.focusRequester(focusRequesters[HEADER_ROW]),
+                            )
+                        },
+                        overview = dto.overview,
+                        overviewOnClick = overviewOnClick,
+                        footer = {
+                            phoneDirector?.let {
+                                Text(
+                                    text = stringResource(R.string.directed_by, it),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                )
+                            }
+                        },
+                    )
+                    return@item
+                }
                 // The episode page was the last detail page still drawing its copy and its
                 // buttons straight onto the backdrop. A movie and a series both present one
                 // pane that holds the whole header; an episode is the page a viewer opens most

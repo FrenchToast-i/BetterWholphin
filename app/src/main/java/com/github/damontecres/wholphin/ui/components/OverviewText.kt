@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,6 +51,12 @@ fun OverviewText(
     // ellipsis alone on the next line. A preview is one block of copy, so collapse the breaks;
     // the full description still opens from the click.
     val preview = remember(overview) { overview.replace(Regex("\\s+"), " ").trim() }
+    val phone = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+    // Compose's own ellipsis fills the last line to the pixel and cuts a word in half. On a phone
+    // the preview ends at the last whole word instead: measure first, then pin the text to that
+    // word boundary and draw the ellipsis after it.
+    var phoneText by remember(overview, maxLines) { mutableStateOf<String?>(null) }
+    val shownText = phoneText ?: preview
     val isFocused = interactionSource.collectIsFocusedAsState().value
     val expressive = LocalMaterialExpressive.current
     val bgColor by
@@ -90,11 +99,20 @@ fun OverviewText(
                 },
     ) {
         Text(
-            text = preview,
+            text = shownText,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
+            overflow = if (phone) TextOverflow.Clip else TextOverflow.Ellipsis,
+            onTextLayout = { layout: TextLayoutResult ->
+                if (phone && phoneText == null && layout.hasVisualOverflow && maxLines > 0) {
+                    val end = layout.getLineEnd(maxLines - 1, visibleEnd = true).coerceIn(0, preview.length)
+                    val space = preview.lastIndexOf(' ', (end - 1).coerceAtLeast(0))
+                    val cut = if (space > 0) space else end
+                    val trimmed = preview.substring(0, cut).trimEnd().trimEnd(',', '.', ';', ':')
+                    phoneText = if (trimmed.isNotEmpty()) "$trimmed\u2026" else preview
+                }
+            },
             modifier =
                 Modifier
                     .padding(8.dp)

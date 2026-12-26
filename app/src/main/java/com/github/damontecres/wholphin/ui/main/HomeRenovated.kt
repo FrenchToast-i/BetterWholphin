@@ -113,6 +113,7 @@ import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 
 /**
  * The new home surface.
@@ -167,7 +168,13 @@ internal fun RenovatedHomeContent(
     val expressive = LocalMaterialExpressive.current
     // Home is full-bleed so the hero carousel's artwork and scrims reach the television edges.
     // The shelves below keep the same page inset the hero copy and the top bar use.
-    val shelfInset = if (glass) Modifier.padding(horizontal = GlassTokens.screenInset) else Modifier
+    // Phone shelves and the hero share one 16dp side margin, so their left edges line up.
+    val shelfInset =
+        when {
+            isPhoneLayout() -> Modifier.padding(horizontal = 16.dp)
+            glass -> Modifier.padding(horizontal = GlassTokens.screenInset)
+            else -> Modifier
+        }
     val now = rememberTickingNow()
     val feed = remember(homeRows, rowConfigs, now) { buildHomeFeed(homeRows, rowConfigs, now) }
     val listState = rememberLazyListState()

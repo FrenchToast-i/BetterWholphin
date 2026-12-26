@@ -3,6 +3,9 @@ package com.github.damontecres.wholphin.ui.detail.movie
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import androidx.compose.ui.unit.sp
+import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
@@ -54,6 +57,10 @@ import com.github.damontecres.wholphin.ui.components.ContextMenuActions
 import com.github.damontecres.wholphin.ui.components.ContextMenuDialog
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.ExpandablePlayButtons
+import com.github.damontecres.wholphin.ui.components.GenreText
+import com.github.damontecres.wholphin.ui.components.QuickDetails
+import com.github.damontecres.wholphin.ui.components.VideoStreamDetails
+import com.github.damontecres.wholphin.ui.detail.PhoneDetailHeader
 import com.github.damontecres.wholphin.ui.watchparty.WatchPartyDialog
 import com.github.damontecres.wholphin.ui.components.HeaderUtils
 import com.github.damontecres.wholphin.ui.components.LoadingPage
@@ -81,6 +88,7 @@ import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.MediaSourceInfo
+import org.jellyfin.sdk.model.api.PersonKind
 import org.jellyfin.sdk.model.extensions.ticks
 import org.jellyfin.sdk.model.serializer.toUUID
 import java.util.UUID
@@ -252,6 +260,7 @@ fun MovieDetails(
                 onConfirmDelete = { state.movie?.let { viewModel.deleteItem(it) } },
                 onChooseVersion = { contextActions.onChooseVersion.invoke(movie, it) },
                 watchTogetherOnClick = { showWatchParty = true },
+                onBack = viewModel::goBack,
                 modifier = modifier,
             )
             if (showWatchParty) {
@@ -338,6 +347,7 @@ fun MovieDetailsContent(
     onChooseVersion: (MediaSourceInfo) -> Unit,
     watchTogetherOnClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -354,10 +364,117 @@ fun MovieDetailsContent(
     Box(modifier = modifier) {
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(bottom = 8.dp),
+            contentPadding = PaddingValues(
+                start = if (isPhoneLayout()) 4.dp else 0.dp,
+                end = if (isPhoneLayout()) 4.dp else 0.dp,
+                bottom = 8.dp,
+            ),
             modifier = Modifier.fillMaxSize(),
         ) {
             item {
+                if (isPhoneLayout()) {
+                    val phoneDirector =
+                        remember(movie.data.people) {
+                            movie.data.people
+                                ?.filter { it.type == PersonKind.DIRECTOR && it.name.isNotNullOrBlank() }
+                                ?.joinToString(", ") { it.name!! }
+                                ?.takeIf { it.isNotNullOrBlank() }
+                        }
+                    PhoneDetailHeader(
+                        item = movie,
+                        title = movie.title ?: movie.name ?: "",
+                        onBack = onBack,
+                        meta = {
+                            QuickDetails(
+                                details = movie.ui.quickDetails,
+                                timeRemaining = movie.timeRemainingOrRuntime,
+                                oneLine = true,
+                                maxLines = 2,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            )
+                        },
+                        extra = {
+                            dto.genres?.letNotEmpty {
+                                GenreText(
+                                    genres = it,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                )
+                            }
+                            VideoStreamDetails(
+                                chosenStreams = state.chosenStreams,
+                                numberOfVersions = movie.data.mediaSourceCount ?: 0,
+                            )
+                            dto.taglines?.firstOrNull()?.let { tagline ->
+                                Text(
+                                    text = tagline,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f),
+                                )
+                            }
+                        },
+                        actions = {
+                            ExpandablePlayButtons(
+                                title = movie.title ?: "",
+                                resumePosition = resumePosition,
+                                watched = dto.userData?.played ?: false,
+                                favorite = dto.userData?.isFavorite ?: false,
+                                playOnClick = {
+                                    position = HEADER_ROW
+                                    playOnClick.invoke(it)
+                                },
+                                moreOnClick = moreOnClick,
+                                watchOnClick = watchOnClick,
+                                favoriteOnClick = favoriteOnClick,
+                                buttonOnFocusChanged = {
+                                    if (it.isFocused) {
+                                        position = HEADER_ROW
+                                    }
+                                },
+                                trailers = state.trailers,
+                                trailerOnClick = {
+                                    position = TRAILER_ROW
+                                    trailerOnClick.invoke(it)
+                                },
+                                canDelete = canDelete,
+                                onConfirmDelete = onConfirmDelete,
+                                chooseVersionParams =
+                                    remember(state.chosenStreams, movie, onChooseVersion) {
+                                        ChooseVersionParams(
+                                            chosenStreams = state.chosenStreams,
+                                            mediaSources = movie.data.mediaSources.orEmpty(),
+                                            onChooseVersion = onChooseVersion,
+                                        )
+                                    },
+                                watchTogetherOnClick = watchTogetherOnClick,
+                                playOnTvItemId = movie.id.toString(),
+                                playOnTvPositionMs = resumePosition.inWholeMilliseconds,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .focusGroup()
+                                        .onFocusEnter {
+                                            scope.launch(ExceptionHandler()) {
+                                                bringIntoViewRequester.bringIntoView()
+                                            }
+                                        }.focusRequester(focusRequesters[HEADER_ROW]),
+                            )
+                        },
+                        overview = dto.overview,
+                        overviewOnClick = overviewOnClick,
+                        footer = {
+                            phoneDirector?.let {
+                                Text(
+                                    text = stringResource(R.string.directed_by, it),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                )
+                            }
+                        },
+                    )
+                    return@item
+                }
                 val headerContent: @Composable () -> Unit = {
                     MovieDetailsHeader(
                         preferences = preferences,

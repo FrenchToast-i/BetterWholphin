@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +52,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -154,6 +156,10 @@ internal fun GlassHomeHeroStage(
     if (slides.isEmpty()) return
     val slideCount = slides.size
     val reduced = LocalReduceMotion.current
+    val phone = isPhoneLayout()
+    val phonePortrait =
+        phone &&
+            LocalConfiguration.current.let { it.screenHeightDp >= it.screenWidthDp }
     val showLogo = LocalUserPreferences.current?.appPreferences?.interfacePreferences?.showLogos ?: true
     val initialIndex =
         remember(slides) {
@@ -302,15 +308,15 @@ internal fun GlassHomeHeroStage(
     val compactHeightPx = with(density) { GlassHeroCompactHeight.toPx() }
     val compactGapPx = with(density) { GlassHeroCompactGap.toPx() }
     val compactTotalPx = compactTopPx + compactHeightPx + compactGapPx
-    val screenInsetPx = with(density) { GlassTokens.screenInset.toPx() }
+    val screenInsetPx = with(density) { (if (phone) 16.dp else GlassTokens.screenInset).toPx() }
     val panelRadiusPx = with(density) { GlassTokens.panelRadius.toPx() }
-    val compactStartPx = with(density) { HeroCompactStart.toPx() }
+    val compactStartPx = with(density) { (if (phone) 16.dp else HeroCompactStart).toPx() }
     val compactDotsBottomPx = with(density) { HeroCompactDotsBottom.toPx() }
     val compactActionBottomPx = with(density) { HeroCompactActionBottom.toPx() }
     val compactCopyBottomPx = with(density) { HeroCompactCopyBottom.toPx() }
-    val expandedDotsBottomPx = with(density) { HeroExpandedDotsBottom.toPx() }
-    val expandedActionBottomPx = with(density) { HeroExpandedActionBottom.toPx() }
-    val expandedCopyBottomPx = with(density) { HeroExpandedCopyBottom.toPx() }
+    val expandedDotsBottomPx = with(density) { (if (phonePortrait) 24.dp else HeroExpandedDotsBottom).toPx() }
+    val expandedActionBottomPx = with(density) { (if (phonePortrait) 66.dp else HeroExpandedActionBottom).toPx() }
+    val expandedCopyBottomPx = with(density) { (if (phonePortrait) 128.dp else HeroExpandedCopyBottom).toPx() }
 
     val isLive = active.kind == HomeLeadKind.LIVE
     val playLabel =
@@ -406,31 +412,54 @@ internal fun GlassHomeHeroStage(
             ) { page ->
                 val slide = slides.getOrNull(glassHeroSlideIndex(page, slideCount)) ?: slides.first()
                 Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
-                    HeroBackdrop(item = slide.item, reduced = reduced)
-                    // Cinematic scrims, the same ones the full hero has always used.
+                    if (phonePortrait) {
+                        HeroBackdrop(item = slide.item, reduced = reduced)
+                        HeroPhonePoster(
+                            item = slide.item,
+                            reduced = reduced,
+                            modifier = Modifier.graphicsLayer {
+                                alpha = ((expansion.value - 0.55f) / 0.3f).coerceIn(0f, 1f)
+                            },
+                        )
+                    } else {
+                        HeroBackdrop(item = slide.item, reduced = reduced)
+                    }
+                    // Cinematic scrims. Phone portrait has a centered poster and full-width copy
+                    // below it, so it keeps a vertical vignette and drops the left-side wash.
                     Box(
                         Modifier
                             .fillMaxSize()
                             .background(
-                                Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = 0.50f),
-                                    0.18f to Color.Transparent,
-                                    0.55f to Color.Transparent,
-                                    1f to Color.Black.copy(alpha = 0.90f),
-                                ),
+                                if (phonePortrait) {
+                                    Brush.verticalGradient(
+                                        0f to Color.Black.copy(alpha = 0.50f),
+                                        0.22f to Color.Transparent,
+                                        0.55f to Color.Transparent,
+                                        1f to Color.Black.copy(alpha = 0.92f),
+                                    )
+                                } else {
+                                    Brush.verticalGradient(
+                                        0f to Color.Black.copy(alpha = 0.50f),
+                                        0.18f to Color.Transparent,
+                                        0.55f to Color.Transparent,
+                                        1f to Color.Black.copy(alpha = 0.90f),
+                                    )
+                                },
                             ),
                     )
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    0f to Color.Black.copy(alpha = 0.84f),
-                                    0.34f to Color.Black.copy(alpha = 0.46f),
-                                    0.68f to Color.Transparent,
+                    if (!phonePortrait) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0f to Color.Black.copy(alpha = 0.84f),
+                                        0.34f to Color.Black.copy(alpha = 0.46f),
+                                        0.68f to Color.Transparent,
+                                    ),
                                 ),
-                            ),
-                    )
+                        )
+                    }
                     // Full hero copy: greeting, complete title block and synopsis. Fades away as
                     // the hero shrinks so the compact row can show the smaller title block.
                     Column(
@@ -445,7 +474,8 @@ internal fun GlassHomeHeroStage(
                                     bottomExpandedPx = expandedCopyBottomPx,
                                 ).graphicsLayer {
                                     alpha = ((expansion.value - 0.25f) / 0.35f).coerceIn(0f, 1f)
-                                }.fillMaxWidth(0.60f),
+                                }.fillMaxWidth(if (phonePortrait) 1f else 0.60f)
+                                    .padding(end = if (phonePortrait) 16.dp else 0.dp),
                     ) {
                         if (greeting != null) {
                             Text(
@@ -465,7 +495,7 @@ internal fun GlassHomeHeroStage(
                                 )
                             }
                         }
-                        HeroCopy(slide = slide, now = now, showLogo = showLogo)
+                        HeroCopy(slide = slide, now = now, showLogo = showLogo, fullWidth = phonePortrait)
                     }
                     // Compact copy for the collapsed row: the title/logo and the metadata line.
                     Column(
@@ -479,7 +509,8 @@ internal fun GlassHomeHeroStage(
                                     bottomExpandedPx = expandedCopyBottomPx,
                                 ).graphicsLayer {
                                     alpha = ((0.75f - expansion.value) / 0.35f).coerceIn(0f, 1f)
-                                }.fillMaxWidth(0.72f),
+                                }.fillMaxWidth(if (phonePortrait) 1f else 0.72f)
+                                    .padding(end = if (phonePortrait) 16.dp else 0.dp),
                     ) {
                         HeroCopy(
                             slide = slide,
@@ -516,7 +547,7 @@ internal fun GlassHomeHeroStage(
                         Modifier
                             .onFocusChanged { if (it.isFocused) interactionTick++ }
                             .focusRequester(focusRequester),
-                    contentHeight = 46.dp,
+                    contentHeight = if (phone) 48.dp else 46.dp,
                 )
                 GlassActionButton(
                     text = detailsLabel,
@@ -524,7 +555,7 @@ internal fun GlassHomeHeroStage(
                     primary = false,
                     onClick = { onDetails(active.item) },
                     modifier = Modifier.focusProperties { canFocus = false },
-                    contentHeight = 46.dp,
+                    contentHeight = if (phone) 48.dp else 46.dp,
                 )
             }
 

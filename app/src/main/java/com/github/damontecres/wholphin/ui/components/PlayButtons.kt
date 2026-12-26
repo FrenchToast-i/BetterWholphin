@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSizeIn
 import androidx.compose.foundation.layout.width
@@ -69,6 +71,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.Trailer
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
@@ -130,7 +133,129 @@ fun ExpandablePlayButtons(
         var showPhoneTrailerDialog by remember { mutableStateOf(false) }
         var showPhoneDeleteDialog by remember { mutableStateOf(false) }
         val onWatchTogether = watchTogetherOnClick
-        val phonePrimaryTitle = if (resumePosition > Duration.ZERO) R.string.resume else R.string.play
+        val phonePrimaryTitle = stringResource(if (resumePosition > Duration.ZERO) R.string.resume else R.string.play)
+        val overflowActions =
+            buildList {
+                if (onWatchTogether != null) {
+                    add(
+                        PhoneActionItem(
+                            label = stringResource(R.string.watch_together),
+                            onClick = { onWatchTogether() },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.fa_users),
+                                fontFamily = FontAwesome,
+                                fontSize = 18.sp,
+                            )
+                        },
+                    )
+                }
+                if (chooseVersionParams != null && chooseVersionParams.mediaSources.size > 1) {
+                    add(
+                        PhoneActionItem(
+                            label = stringResource(R.string.version),
+                            onClick = {
+                                chooseVersion =
+                                    chooseVersionParams(
+                                        resources,
+                                        chooseVersionParams.mediaSources.orEmpty(),
+                                        chooseVersionParams.chosenStreams
+                                            ?.source
+                                            ?.id
+                                            ?.toUUIDOrNull(),
+                                    ) { idx ->
+                                        val source = chooseVersionParams.mediaSources[idx]
+                                        chooseVersionParams.onChooseVersion.invoke(source)
+                                    }
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.fa_file_video),
+                                fontFamily = FontAwesome,
+                                fontSize = 18.sp,
+                            )
+                        },
+                    )
+                }
+                if (trailers != null) {
+                    add(
+                        PhoneActionItem(
+                            label = stringResource(R.string.trailers_title),
+                            onClick = {
+                                if (trailers.size == 1) {
+                                    trailerOnClick.invoke(trailers.first())
+                                } else {
+                                    showPhoneTrailerDialog = true
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.fa_film),
+                                fontFamily = FontAwesome,
+                                fontSize = 18.sp,
+                            )
+                        },
+                    )
+                }
+                if (canDelete) {
+                    add(
+                        PhoneActionItem(
+                            label = stringResource(R.string.delete),
+                            destructive = true,
+                            onClick = { showPhoneDeleteDialog = true },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = null,
+                                tint = Color.Red.copy(alpha = 0.9f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                    )
+                }
+            }
+        val rowActions =
+            buildList {
+                if (resumePosition > Duration.ZERO) {
+                    add(
+                        PhoneActionItem(
+                            label = stringResource(R.string.restart),
+                            onClick = { playOnClick.invoke(Duration.ZERO) },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                    )
+                }
+                add(
+                    PhoneActionItem(
+                        label = stringResource(if (watched) R.string.mark_unwatched else R.string.mark_watched),
+                        onClick = watchOnClick,
+                    ) {
+                        Text(
+                            text = stringResource(if (watched) R.string.fa_eye else R.string.fa_eye_slash),
+                            fontFamily = FontAwesome,
+                            fontSize = 18.sp,
+                        )
+                    },
+                )
+                add(
+                    PhoneActionItem(
+                        label = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite),
+                        onClick = favoriteOnClick,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.fa_heart),
+                            fontFamily = FontAwesome,
+                            fontSize = 18.sp,
+                            color = if (favorite) Color.Red else androidx.compose.ui.graphics.Color.White,
+                        )
+                    },
+                )
+            }
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier =
@@ -138,172 +263,20 @@ fun ExpandablePlayButtons(
                     .focusGroup()
                     .focusRestorer(firstFocus),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Box(Modifier.weight(1f)) {
-                    Button(
-                        onClick = { playOnClick.invoke(resumePosition) },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .onFocusChanged(buttonOnFocusChanged)
-                                .focusRequester(firstFocus),
-                        glassProminent = LocalLiquidGlass.current,
-                        glassFilled = !LocalLiquidGlass.current,
-                        contentHeight = 48.dp,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(phonePrimaryTitle),
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
-                            maxLines = 1,
-                        )
-                    }
-                }
-                if (playOnTvItemId != null) {
-                    Box(Modifier.weight(1f)) {
-                        com.github.damontecres.wholphin.ui.phone.PhonePlayOnTvAction(
-                            itemId = playOnTvItemId,
-                            positionMs = playOnTvPositionMs,
-                            modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                        )
-                    }
-                }
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (resumePosition > Duration.ZERO) {
-                    PhoneIconActionButton(
-                        contentDescription = stringResource(R.string.restart),
-                        onClick = { playOnClick.invoke(Duration.ZERO) },
-                        modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                if (onWatchTogether != null) {
-                    PhoneIconActionButton(
-                        contentDescription = stringResource(R.string.watch_together),
-                        onClick = { onWatchTogether() },
-                        modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.fa_users),
-                            fontFamily = FontAwesome,
-                            fontSize = 20.sp,
-                        )
-                    }
-                }
-                if (chooseVersionParams != null && chooseVersionParams.mediaSources.size > 1) {
-                    PhoneIconActionButton(
-                        contentDescription = stringResource(R.string.version),
-                        onClick = {
-                            chooseVersion =
-                                chooseVersionParams(
-                                    resources,
-                                    chooseVersionParams.mediaSources.orEmpty(),
-                                    chooseVersionParams.chosenStreams
-                                        ?.source
-                                        ?.id
-                                        ?.toUUIDOrNull(),
-                                ) { idx ->
-                                    val source = chooseVersionParams.mediaSources[idx]
-                                    chooseVersionParams.onChooseVersion.invoke(source)
-                                }
-                        },
-                        modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.fa_file_video),
-                            fontFamily = FontAwesome,
-                            fontSize = 20.sp,
-                        )
-                    }
-                }
-                PhoneIconActionButton(
-                    contentDescription = stringResource(if (watched) R.string.mark_unwatched else R.string.mark_watched),
-                    onClick = watchOnClick,
-                    modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                ) {
-                    Text(
-                        text = stringResource(if (watched) R.string.fa_eye else R.string.fa_eye_slash),
-                        fontFamily = FontAwesome,
-                        fontSize = 20.sp,
-                    )
-                }
-                PhoneIconActionButton(
-                    contentDescription = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite),
-                    onClick = favoriteOnClick,
-                    modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                ) {
-                    Text(
-                        text = stringResource(R.string.fa_heart),
-                        fontFamily = FontAwesome,
-                        fontSize = 20.sp,
-                        color = if (favorite) Color.Red else androidx.compose.ui.graphics.Color.White,
-                    )
-                }
-                if (trailers != null) {
-                    PhoneIconActionButton(
-                        contentDescription = stringResource(R.string.trailers_title),
-                        onClick = {
-                            if (trailers.size == 1) {
-                                trailerOnClick.invoke(trailers.first())
-                            } else {
-                                showPhoneTrailerDialog = true
-                            }
-                        },
-                        modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.fa_film),
-                            fontFamily = FontAwesome,
-                            fontSize = 20.sp,
-                        )
-                    }
-                }
-                if (canDelete) {
-                    PhoneIconActionButton(
-                        contentDescription = stringResource(R.string.delete),
-                        onClick = { showPhoneDeleteDialog = true },
-                        modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = null,
-                            tint = Color.Red.copy(alpha = 0.9f),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                PhoneIconActionButton(
-                    contentDescription = stringResource(R.string.more),
-                    onClick = moreOnClick,
-                    modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-            }
+            PhoneDetailActionBar(
+                primaryLabel = phonePrimaryTitle,
+                onPrimaryClick = { playOnClick.invoke(resumePosition) },
+                primaryModifier =
+                    Modifier
+                        .onFocusChanged(buttonOnFocusChanged)
+                        .focusRequester(firstFocus),
+                rowActions = rowActions,
+                overflowActions = overflowActions,
+                onMoreOptions = moreOnClick,
+                playOnTvItemId = playOnTvItemId,
+                playOnTvPositionMs = playOnTvPositionMs,
+                onFocusChanged = buttonOnFocusChanged,
+            )
         }
         if (showPhoneTrailerDialog) {
             TrailerDialog(
@@ -488,6 +461,196 @@ fun PhoneIconActionButton(
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             content()
+        }
+    }
+}
+
+/** One secondary action on a phone detail page; it lives in the icon row or the More sheet. */
+internal class PhoneActionItem(
+    val label: String,
+    val onClick: () -> Unit,
+    val destructive: Boolean = false,
+    val icon: @Composable () -> Unit = {},
+)
+
+/**
+ * Phone action block for a detail page: one full-width primary Play button, then one row that
+ * never wraps (Play on TV, at most three icon actions, and More). Every other action lives in
+ * the More sheet, so no icon is left alone on a second line.
+ */
+@Composable
+internal fun PhoneDetailActionBar(
+    primaryLabel: String,
+    onPrimaryClick: () -> Unit,
+    rowActions: List<PhoneActionItem>,
+    overflowActions: List<PhoneActionItem> = emptyList(),
+    onMoreOptions: (() -> Unit)? = null,
+    playOnTvItemId: String? = null,
+    playOnTvPositionMs: Long = 0L,
+    primaryModifier: Modifier = Modifier,
+    onFocusChanged: (FocusState) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    var showSheet by remember { mutableStateOf(false) }
+    val glass = LocalLiquidGlass.current
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Button(
+            onClick = onPrimaryClick,
+            modifier = primaryModifier.fillMaxWidth(),
+            glassProminent = glass,
+            glassFilled = !glass,
+            contentHeight = 48.dp,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = primaryLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                    maxLines = 1,
+                )
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (playOnTvItemId != null) {
+                com.github.damontecres.wholphin.ui.phone.PhonePlayOnTvAction(
+                    itemId = playOnTvItemId,
+                    positionMs = playOnTvPositionMs,
+                    modifier = Modifier.onFocusChanged(onFocusChanged),
+                    compact = true,
+                )
+            }
+            rowActions.take(3).forEach { action ->
+                PhoneIconActionButton(
+                    contentDescription = action.label,
+                    onClick = action.onClick,
+                    modifier = Modifier.onFocusChanged(onFocusChanged),
+                ) {
+                    action.icon()
+                }
+            }
+            if (overflowActions.isNotEmpty() || onMoreOptions != null) {
+                PhoneIconActionButton(
+                    contentDescription = stringResource(R.string.more),
+                    onClick = { showSheet = true },
+                    modifier = Modifier.onFocusChanged(onFocusChanged),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+        }
+    }
+    if (showSheet) {
+        PhoneActionsSheet(
+            actions = overflowActions,
+            onDismissRequest = { showSheet = false },
+            onMoreOptions = onMoreOptions,
+        )
+    }
+}
+
+/** Bottom-anchored sheet that holds the actions that do not fit the phone's one icon row. */
+@Composable
+internal fun PhoneActionsSheet(
+    actions: List<PhoneActionItem>,
+    onDismissRequest: () -> Unit,
+    onMoreOptions: (() -> Unit)? = null,
+) {
+    val glass = LocalLiquidGlass.current
+    val ink = if (glass) Color.White else MaterialTheme.colorScheme.onSurface
+    val all =
+        buildList {
+            addAll(actions)
+            if (onMoreOptions != null) {
+                add(
+                    PhoneActionItem(
+                        label = stringResource(R.string.more),
+                        onClick = onMoreOptions,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                )
+            }
+        }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismissRequest,
+        properties =
+            androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 16.dp),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .glassDialogSurface(shape = androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.panelRadius))
+                        .padding(vertical = 8.dp),
+            ) {
+                all.forEach { action ->
+                    val color = if (action.destructive) Color(0xFFFF6B6B) else ink
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .phoneTouchClick(
+                                    onClick = {
+                                        onDismissRequest()
+                                        action.onClick()
+                                    },
+                                ).padding(horizontal = 20.dp),
+                    ) {
+                        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                            androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides color) {
+                                action.icon()
+                            }
+                        }
+                        Text(
+                            text = action.label,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                            color = color,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -95,7 +95,10 @@ import com.github.damontecres.wholphin.ui.components.TrailerButton
 import com.github.damontecres.wholphin.ui.data.AddPlaylistViewModel
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
 import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
+import com.github.damontecres.wholphin.ui.detail.PhoneDetailHeader
 import com.github.damontecres.wholphin.ui.detail.PlaylistDialog
+import com.github.damontecres.wholphin.ui.components.PhoneActionItem
+import com.github.damontecres.wholphin.ui.components.PhoneDetailActionBar
 import com.github.damontecres.wholphin.ui.discover.DiscoverRow
 import com.github.damontecres.wholphin.ui.discover.DiscoverRowData
 import com.github.damontecres.wholphin.ui.letNotEmpty
@@ -219,6 +222,7 @@ fun SeriesDetails(
                 played = played,
                 favorite = series.data.userData?.isFavorite ?: false,
                 canDelete = state.canDeleteSeries,
+                onBack = viewModel::goBack,
                 modifier = modifier,
                 onClickItem = { index, item ->
                     viewModel.navigateTo(item.destination())
@@ -373,6 +377,7 @@ fun SeriesDetailsContent(
     discoverSeries: DiscoverItem?,
     onClickDiscoverSeries: () -> Unit,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -392,11 +397,212 @@ fun SeriesDetailsContent(
                     .fillMaxSize(),
         ) {
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 80.dp),
+                contentPadding = PaddingValues(
+                    start = if (isPhoneLayout()) 4.dp else 0.dp,
+                    end = if (isPhoneLayout()) 4.dp else 0.dp,
+                    bottom = 80.dp,
+                ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier,
             ) {
                 item {
+                    if (isPhoneLayout()) {
+                        val contextActions = actions
+                        var showPhoneTrailer by remember { mutableStateOf(false) }
+                        var showPhoneDelete by remember { mutableStateOf(false) }
+                        PhoneDetailHeader(
+                            item = series,
+                            title = series.title ?: series.name ?: "",
+                            onBack = onBack,
+                            meta = {
+                                QuickDetails(
+                                    details = series.ui.quickDetails,
+                                    timeRemaining = null,
+                                    oneLine = true,
+                                    maxLines = 2,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                )
+                            },
+                            extra = {
+                                series.data.studios?.let {
+                                    val studios = remember { series.studioNames }
+                                    GenreText(
+                                        studios,
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                    )
+                                }
+                                series.data.genres?.letNotEmpty {
+                                    GenreText(
+                                        it,
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                    )
+                                }
+                            },
+                            actions = {
+                                val overflowActions =
+                                    buildList {
+                                        if (trailers.isNotEmpty()) {
+                                            add(
+                                                PhoneActionItem(
+                                                    label = stringResource(R.string.trailers_title),
+                                                    onClick = {
+                                                        if (trailers.size == 1) {
+                                                            trailerOnClick.invoke(trailers.first())
+                                                        } else {
+                                                            showPhoneTrailer = true
+                                                        }
+                                                    },
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.fa_film),
+                                                        fontFamily = FontAwesome,
+                                                        fontSize = 18.sp,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        if (canDelete) {
+                                            add(
+                                                PhoneActionItem(
+                                                    label = stringResource(R.string.delete),
+                                                    destructive = true,
+                                                    onClick = { showPhoneDelete = true },
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Delete,
+                                                        contentDescription = null,
+                                                        tint = Color.Red.copy(alpha = 0.9f),
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        if (discoverSeries != null) {
+                                            add(
+                                                PhoneActionItem(
+                                                    label = stringResource(R.string.discover),
+                                                    onClick = onClickDiscoverSeries,
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.fa_magnifying_glass_plus),
+                                                        fontFamily = FontAwesome,
+                                                        fontSize = 18.sp,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                val rowActions =
+                                    buildList {
+                                        add(
+                                            PhoneActionItem(
+                                                label = stringResource(R.string.shuffle),
+                                                onClick = {
+                                                    position = HEADER_ROW
+                                                    playOnClick.invoke(true)
+                                                },
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.fa_shuffle),
+                                                    fontFamily = FontAwesome,
+                                                    fontSize = 18.sp,
+                                                )
+                                            },
+                                        )
+                                        add(
+                                            PhoneActionItem(
+                                                label = stringResource(if (played) R.string.mark_unwatched else R.string.mark_watched),
+                                                onClick = watchOnClick,
+                                            ) {
+                                                Text(
+                                                    text = stringResource(if (played) R.string.fa_eye else R.string.fa_eye_slash),
+                                                    fontFamily = FontAwesome,
+                                                    fontSize = 18.sp,
+                                                )
+                                            },
+                                        )
+                                        add(
+                                            PhoneActionItem(
+                                                label = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite),
+                                                onClick = favoriteOnClick,
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.fa_heart),
+                                                    fontFamily = FontAwesome,
+                                                    fontSize = 18.sp,
+                                                    color = if (favorite) Color.Red else Color.White,
+                                                )
+                                            },
+                                        )
+                                    }
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(focusRequesters[HEADER_ROW])
+                                            .focusRestorer(playFocusRequester)
+                                            .focusGroup()
+                                            .onFocusEnter {
+                                                scope.launch(ExceptionHandler()) {
+                                                    bringIntoViewRequester.bringIntoView()
+                                                }
+                                            },
+                                ) {
+                                    PhoneDetailActionBar(
+                                        primaryLabel = stringResource(R.string.play),
+                                        onPrimaryClick = {
+                                            position = HEADER_ROW
+                                            playOnClick.invoke(false)
+                                        },
+                                        primaryModifier = Modifier.focusRequester(playFocusRequester),
+                                        rowActions = rowActions,
+                                        overflowActions = overflowActions,
+                                        onMoreOptions = {
+                                            onShowContextMenu(
+                                                ContextMenu.ForBaseItem(
+                                                    fromLongClick = false,
+                                                    item = series,
+                                                    chosenStreams = null,
+                                                    showGoTo = false,
+                                                    showStreamChoices = false,
+                                                    canDelete = canDelete,
+                                                    canRemoveContinueWatching = false,
+                                                    canRemoveNextUp = false,
+                                                    actions = contextActions,
+                                                ),
+                                            )
+                                        },
+                                        playOnTvItemId = series.id.toString(),
+                                        playOnTvPositionMs = 0L,
+                                    )
+                                }
+                            },
+                            overview = series.data.overview,
+                            overviewOnClick = overviewOnClick,
+                        )
+                        if (showPhoneTrailer) {
+                            com.github.damontecres.wholphin.ui.components.TrailerDialog(
+                                onDismissRequest = { showPhoneTrailer = false },
+                                trailers = trailers,
+                                onClick = trailerOnClick,
+                            )
+                        }
+                        if (showPhoneDelete) {
+                            ConfirmDeleteDialog(
+                                itemTitle = series.title ?: "",
+                                onCancel = { showPhoneDelete = false },
+                                onConfirm = {
+                                    position = HEADER_ROW
+                                    actions.onDeleteItem.invoke(series)
+                                    showPhoneDelete = false
+                                },
+                            )
+                        }
+                        return@item
+                    }
                     val glass = LocalLiquidGlass.current
                     val headerContent: @Composable () -> Unit = {
                         SeriesDetailsHeader(

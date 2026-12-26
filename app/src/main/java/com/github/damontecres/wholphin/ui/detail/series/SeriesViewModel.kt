@@ -713,6 +713,10 @@ class SeriesViewModel
             }
         }
 
+        fun goBack() {
+            navigationManager.goBack()
+        }
+
         fun clearChosenStreams(
             item: BaseItem,
             chosenStreams: ChosenStreams?,

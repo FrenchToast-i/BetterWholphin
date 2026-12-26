@@ -211,6 +211,10 @@ class EpisodeViewModel
                 navigationManager.goBack()
             }
         }
+
+        fun goBack() {
+            navigationManager.goBack()
+        }
     }
 
 data class EpisodeState(

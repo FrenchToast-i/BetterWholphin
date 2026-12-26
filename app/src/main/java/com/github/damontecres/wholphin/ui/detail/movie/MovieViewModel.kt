@@ -299,6 +299,10 @@ class MovieViewModel
                 navigationManager.goBack()
             }
         }
+
+        fun goBack() {
+            navigationManager.goBack()
+        }
     }
 
 data class MovieState(
