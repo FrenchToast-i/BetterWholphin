@@ -1049,7 +1049,17 @@ into the Playback (classic) and Watch (Expressive) groups. `bedtime_minutes` (pr
 - Updates stay **manual**, as in upstream: Settings → About → check for updates, then install.
   Nothing polls in the background and installs by itself.
 - `.github/workflows/release.yml` was removed from the fork so a tag does not try to publish twice;
-  `fork-release.yml` is the only release workflow.
+  `fork-release.yml` is the only TV release workflow.
+- The phone app has its own workflow, `.github/workflows/mobile-release.yml`, separate from the TV
+  release. Pushing a `mobile-v*` tag (for example `mobile-v1.26.0`) builds `:mobile:assembleDebug`,
+  uploads the debug APK (`Wholphin-Mobile-debug.apk`) as the `wholphin-mobile` artifact, and
+  creates a GitHub release for the tag with the APK attached. A manual dispatch
+  (`workflow_dispatch`) builds and uploads the artifact without creating a release. The mobile
+  release is created with `--latest=false` so it never becomes the TV updater's latest release,
+  and `mobile-v*` tags do not match the TV workflow's `v*` pattern or the mobile build's `v*`
+  version lookup. Only the debug variant is built for now: `:mobile:assembleRelease` fails at
+  dex merge because the module and `:shared-ui` both contain `SukisuGlassSupportKt`. Release
+  notes for a phone tag go in `release-notes/mobile-v<version>.md` like any other tag.
 
 ## Upstream merges
 
