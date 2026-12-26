@@ -74,6 +74,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.AppColors
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.playback.isBackwardButton
@@ -139,6 +140,8 @@ fun <T : CardGridItem> CardGrid(
     /** Routes D-pad Up from the grid's top row (for the top result row, back to the field). */
     upFocusRequester: FocusRequester? = null,
 ) {
+    val phone = isPhoneLayout()
+    val gridSpacing = if (phone) 12.dp else spacing
     val startPosition =
         remember(initialPosition, pager.size) {
             initialPosition.coerceIn(0, (pager.size - 1).coerceAtLeast(0))
@@ -317,7 +320,7 @@ fun <T : CardGridItem> CardGrid(
                         }
                     },
         ) {
-            if (showJumpButtons && pager.isNotEmpty()) {
+            if (!phone && showJumpButtons && pager.isNotEmpty()) {
                 JumpButtons(
                     jump1 = jump1,
                     jump2 = jump2,
@@ -328,16 +331,32 @@ fun <T : CardGridItem> CardGrid(
             val density = LocalDensity.current
             var cardWidthPx by rememberSaveable { mutableIntStateOf(0) }
 
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier.weight(1f),
             ) {
+                val columnsForLayout =
+                    if (phone) {
+                        ((maxWidth.value + 12f) / (104f + 12f)).toInt().coerceAtLeast(1)
+                    } else {
+                        columns
+                    }
+                val gridColumns =
+                    if (phone) {
+                        GridCells.Adaptive(minSize = 104.dp)
+                    } else {
+                        GridCells.Fixed(columns)
+                    }
                 CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        horizontalArrangement = Arrangement.spacedBy(spacing),
-                        verticalArrangement = Arrangement.spacedBy(spacing),
+                        columns = gridColumns,
+                        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(gridSpacing),
                         state = gridState,
-                        contentPadding = PaddingValues(vertical = 16.dp),
+                        contentPadding =
+                            PaddingValues(
+                                top = if (phone) 4.dp else 16.dp,
+                                bottom = if (phone) 24.dp else 16.dp,
+                            ),
                         modifier =
                             Modifier
                                 .fillMaxSize()
@@ -351,9 +370,9 @@ fun <T : CardGridItem> CardGrid(
                                     }
                                 }.onLayoutRectChanged(0, 0) {
                                     val width = it.width
-                                    val spacingPx = with(density) { spacing.toPx() }
+                                    val spacingPx = with(density) { gridSpacing.toPx() }
                                     val cardWidth =
-                                        ceil((width - (spacingPx * (columns - 1))) / columns)
+                                        ceil((width - (spacingPx * (columnsForLayout - 1))) / columnsForLayout)
                                     cardWidthPx = cardWidth.toInt()
 //                                    Timber.v("cardWidthPx=%s", cardWidthPx)
                                 },
@@ -361,7 +380,7 @@ fun <T : CardGridItem> CardGrid(
                         items(pager.size) { index ->
                             val item = pager[index]
                             val details =
-                                remember(index, item, cardWidthPx, columns, upFocusRequester) {
+                                remember(index, item, cardWidthPx, columnsForLayout, upFocusRequester) {
                                     val mod =
                                         if ((index == currentFocusedIndex) or (currentFocusedIndex < 0 && index == 0)) {
                                             if (DEBUG) Timber.d("Adding firstFocus to focusedIndex $index")
@@ -397,7 +416,7 @@ fun <T : CardGridItem> CardGrid(
                                                     index == 0,
                                                     Modifier.focusRequester(zeroFocus),
                                                 ).then(
-                                                    if (index < columns && upFocusRequester != null) {
+                                                    if (index < columnsForLayout && upFocusRequester != null) {
                                                         Modifier.focusProperties { up = upFocusRequester }
                                                     } else {
                                                         Modifier
@@ -411,7 +430,7 @@ fun <T : CardGridItem> CardGrid(
                                                     if (focusState.isFocused) {
                                                         // Focused, so set that up
                                                         focusOn(index)
-                                                        positionCallback?.invoke(columns, index)
+                                                        positionCallback?.invoke(columnsForLayout, index)
                                                     }
                                                 },
                                     )
@@ -481,24 +500,26 @@ fun <T : CardGridItem> CardGrid(
                         }
                         ?: letters[0]
                 }
-            if (showLetterButtons && pager.isNotEmpty()) {
-                AlphabetButtons(
-                    letters = letters,
-                    currentLetter = currentLetter,
-                    modifier =
+            if (!phone) {
+                if (showLetterButtons && pager.isNotEmpty()) {
+                    AlphabetButtons(
+                        letters = letters,
+                        currentLetter = currentLetter,
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterVertically)
+                                .padding(start = 16.dp),
+                        // Add end padding to push away from edge
+                        letterClicked = jumpToLetter,
+                    )
+                } else {
+                    // Spacer ensures card sizes do not change if the alphabet buttons are not shown
+                    Spacer(
                         Modifier
-                            .align(Alignment.CenterVertically)
-                            .padding(start = 16.dp),
-                    // Add end padding to push away from edge
-                    letterClicked = jumpToLetter,
-                )
-            } else {
-                // Spacer ensures card sizes do not change if the alphabet buttons are not shown
-                Spacer(
-                    Modifier
-                        .padding(start = 16.dp)
-                        .width(alphabetRailWidth()),
-                )
+                            .padding(start = 16.dp)
+                            .width(alphabetRailWidth()),
+                    )
+                }
             }
         }
     }

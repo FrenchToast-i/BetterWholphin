@@ -336,7 +336,11 @@ fun PreferencesContent(
                 ) {
                     Text(
                         text = stringResource(screenTitle),
-                        style = GlassType.pageTitle.copy(fontSize = 34.sp, lineHeight = 38.sp),
+                        style =
+                            GlassType.pageTitle.copy(
+                                fontSize = if (phoneLayout) 22.sp else 34.sp,
+                                lineHeight = if (phoneLayout) 26.sp else 38.sp,
+                            ),
                         color = Color.White,
                     )
                     Text(
@@ -345,7 +349,12 @@ fun PreferencesContent(
                                 currentUser?.name,
                                 installedVersion.toString().takeIf { it.isNotBlank() },
                             ).joinToString("  \u00B7  "),
-                        style = GlassType.settingsSummary,
+                        style =
+                            if (phoneLayout) {
+                                GlassType.settingsSummary.copy(fontSize = 13.sp, lineHeight = 17.sp)
+                            } else {
+                                GlassType.settingsSummary
+                            },
                         color = Color.White.copy(alpha = 0.68f),
                     )
                     // The rail names sections in one word each; this line says what the chosen

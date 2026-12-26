@@ -1,5 +1,12 @@
 package com.github.damontecres.wholphin.ui.detail.series
 
+import com.github.damontecres.wholphin.ui.components.ConfirmDeleteDialog
+import androidx.tv.material3.Text
+import androidx.tv.material3.Icon
+import com.github.damontecres.wholphin.ui.components.Button
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
@@ -16,6 +23,9 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.tv.material3.MaterialTheme
@@ -93,6 +104,7 @@ import com.github.damontecres.wholphin.ui.onFocusEnter
 import com.github.damontecres.wholphin.ui.rememberInt
 import com.github.damontecres.wholphin.ui.theme.GlassPanel
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.util.ResStringProvider
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -401,6 +413,176 @@ fun SeriesDetailsContent(
                                     bottom = 16.dp,
                                 ),
                     )
+                    if (isPhoneLayout()) {
+                        var showPhoneTrailer by remember { mutableStateOf(false) }
+                        var showPhoneDelete by remember { mutableStateOf(false) }
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = HeaderUtils.startPadding)
+                                    .focusRequester(focusRequesters[HEADER_ROW])
+                                    .focusRestorer(playFocusRequester)
+                                    .focusGroup()
+                                    .onFocusEnter {
+                                        scope.launch(ExceptionHandler()) {
+                                            bringIntoViewRequester.bringIntoView()
+                                        }
+                                    }.padding(bottom = 16.dp),
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Box(Modifier.weight(1f)) {
+                                    Button(
+                                        onClick = {
+                                            position = HEADER_ROW
+                                            playOnClick.invoke(false)
+                                        },
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(playFocusRequester),
+                                        glassProminent = LocalLiquidGlass.current,
+                                        glassFilled = !LocalLiquidGlass.current,
+                                        contentHeight = 48.dp,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.PlayArrow,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = stringResource(R.string.play),
+                                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    com.github.damontecres.wholphin.ui.phone.PhonePlayOnTvAction(
+                                        itemId = series.id.toString(),
+                                        positionMs = 0L,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                com.github.damontecres.wholphin.ui.components.PhoneIconActionButton(
+                                    contentDescription = stringResource(R.string.shuffle),
+                                    onClick = {
+                                        position = HEADER_ROW
+                                        playOnClick.invoke(true)
+                                    },
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.fa_shuffle),
+                                        fontFamily = FontAwesome,
+                                        fontSize = 20.sp,
+                                    )
+                                }
+                                com.github.damontecres.wholphin.ui.components.PhoneIconActionButton(
+                                    contentDescription =
+                                        stringResource(if (played) R.string.mark_unwatched else R.string.mark_watched),
+                                    onClick = watchOnClick,
+                                ) {
+                                    Text(
+                                        text = stringResource(if (played) R.string.fa_eye else R.string.fa_eye_slash),
+                                        fontFamily = FontAwesome,
+                                        fontSize = 20.sp,
+                                    )
+                                }
+                                com.github.damontecres.wholphin.ui.components.PhoneIconActionButton(
+                                    contentDescription =
+                                        stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite),
+                                    onClick = favoriteOnClick,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.fa_heart),
+                                        fontFamily = FontAwesome,
+                                        fontSize = 20.sp,
+                                        color = if (favorite) Color.Red else Color.White,
+                                    )
+                                }
+                                if (trailers != null) {
+                                    com.github.damontecres.wholphin.ui.components.PhoneIconActionButton(
+                                        contentDescription = stringResource(R.string.trailers_title),
+                                        onClick = {
+                                            if (trailers.size == 1) {
+                                                trailerOnClick.invoke(trailers.first())
+                                            } else {
+                                                showPhoneTrailer = true
+                                            }
+                                        },
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.fa_film),
+                                            fontFamily = FontAwesome,
+                                            fontSize = 20.sp,
+                                        )
+                                    }
+                                }
+                                if (canDelete) {
+                                    com.github.damontecres.wholphin.ui.components.PhoneIconActionButton(
+                                        contentDescription = stringResource(R.string.delete),
+                                        onClick = { showPhoneDelete = true },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = null,
+                                            tint = Color.Red.copy(alpha = 0.9f),
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                }
+                                if (discoverSeries != null) {
+                                    com.github.damontecres.wholphin.ui.components.PhoneIconActionButton(
+                                        contentDescription = stringResource(R.string.discover),
+                                        onClick = onClickDiscoverSeries,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.fa_magnifying_glass_plus),
+                                            fontFamily = FontAwesome,
+                                            fontSize = 20.sp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (showPhoneTrailer) {
+                            com.github.damontecres.wholphin.ui.components.TrailerDialog(
+                                onDismissRequest = { showPhoneTrailer = false },
+                                trailers = trailers.orEmpty(),
+                                onClick = trailerOnClick,
+                            )
+                        }
+                        if (showPhoneDelete) {
+                            ConfirmDeleteDialog(
+                                itemTitle = series.title ?: "",
+                                onCancel = { showPhoneDelete = false },
+                                onConfirm = {
+                                    position = HEADER_ROW
+                                    actions.onDeleteItem.invoke(series)
+                                    showPhoneDelete = false
+                                },
+                            )
+                        }
+                    } else {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         modifier =
@@ -491,6 +673,7 @@ fun SeriesDetailsContent(
                                 onClick = onClickDiscoverSeries,
                             )
                         }
+                    }
                     }
                     }
                     if (glass) {
@@ -687,6 +870,7 @@ fun SeriesDetailsHeader(
 ) {
     val scope = rememberCoroutineScope()
     val dto = series.data
+    val phoneHeader = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier,
@@ -696,20 +880,28 @@ fun SeriesDetailsHeader(
             showLogo = showLogo,
             modifier =
                 Modifier
-                    .fillMaxWidth(.75f)
+                    .fillMaxWidth(if (phoneHeader) 1f else .75f)
                     .padding(start = HeaderUtils.startPadding),
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.fillMaxWidth(.60f),
+            modifier = Modifier.fillMaxWidth(if (phoneHeader) 1f else .60f),
         ) {
             QuickDetails(
                 series.ui.quickDetails,
                 null,
                 Modifier.padding(start = HeaderUtils.startPadding),
                 // Inside the 60%-wide pane the Row variant measures the last rating past the
-                // rounded corner; one line ellipsizes where the sentence actually ends.
-                oneLine = LocalLiquidGlass.current || LocalMaterialExpressive.current,
+                // rounded corner; one line ellipsizes where the sentence actually ends. The
+                // phone header is full width and wraps the metadata onto two lines.
+                oneLine = phoneHeader || LocalLiquidGlass.current || LocalMaterialExpressive.current,
+                maxLines = if (phoneHeader) 2 else 1,
+                textStyle =
+                    if (phoneHeader) {
+                        MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)
+                    } else {
+                        MaterialTheme.typography.bodyMedium
+                    },
             )
             dto.studios?.let {
                 val studios = remember { series.studioNames }
@@ -725,7 +917,7 @@ fun SeriesDetailsHeader(
             dto.overview?.let { overview ->
                 OverviewText(
                     overview = overview,
-                    maxLines = 3,
+                    maxLines = if (phoneHeader) 5 else 3,
                     onClick = overviewOnClick,
                     textBoxHeight = Dp.Unspecified,
                     modifier =

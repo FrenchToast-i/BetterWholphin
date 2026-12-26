@@ -73,12 +73,17 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.ui.text.style.TextOverflow
+import com.github.damontecres.wholphin.ui.components.BasicDialog
+import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.services.SleepTimerPlan
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
-import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.SelectedLeadingContent
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
@@ -235,9 +240,11 @@ fun PlaybackControls(
         }
     }
     val glass = LocalLiquidGlass.current
-    val phoneDeck =
-        com.github.damontecres.wholphin.ui.components.isPhoneLayout() &&
-            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 500
+    val isPhone = isPhoneLayout()
+    val phoneDeck = isPhone
+    val phoneWide =
+        isPhone && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 500
+    var showMore by remember { mutableStateOf(false) }
     Column(
         modifier =
             modifier
@@ -317,24 +324,9 @@ fun PlaybackControls(
             )
         }
         if (phoneDeck) {
-            // A 360dp phone cannot hold the TV deck's three clusters on one line: the centre
-            // transport used to overlap the captions/audio keys, so a tap on Pause opened
-            // Captions. On phones the transport gets its own row and the secondary keys sit
-            // together on a second row beneath it.
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (downFocus != null) {
-                                Modifier.focusProperties { down = downFocus }
-                            } else {
-                                Modifier
-                            },
-                        ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            // Phone deck: five 48dp transport keys with 16dp gaps; everything secondary lives
+            // in one More sheet so the deck never crowds the picture or clips on 360dp.
+            val transport: @Composable () -> Unit = {
                 PlaybackButtons(
                     player = player,
                     initialFocusRequester = initialFocusRequester,
@@ -348,22 +340,110 @@ fun PlaybackControls(
                     skipBackOnResume = skipBackOnResume,
                     modifier = Modifier,
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    modifier = Modifier.fillMaxWidth(),
+            }
+            val moreButton: @Composable () -> Unit = {
+                Button(
+                    onClick = {
+                        onControllerInteraction()
+                        showMore = true
+                    },
+                    modifier =
+                        Modifier
+                            .size(48.dp)
+                            .then(
+                                if (downFocus != null) {
+                                    Modifier.focusProperties { down = downFocus }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    glassFilled = true,
+                    contentPadding = PaddingValues(0.dp),
+                    contentHeight = 48.dp,
                 ) {
-                    currentSegment?.let { segment ->
-                        TextButton(
-                            stringRes = segment.type.skipStringRes,
-                            onClick = {
-                                player.seekTo(segment.endTicks.ticks.inWholeMilliseconds)
-                            },
-                            modifier = Modifier,
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "More controls",
+                            modifier = Modifier.size(24.dp),
                         )
                     }
-                    leftButtons(Modifier)
-                    rightButtons(Modifier)
+                }
+            }
+            if (phoneWide) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    transport()
+                    moreButton()
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    transport()
+                    moreButton()
+                }
+            }
+            if (showMore) {
+                BasicDialog(onDismissRequest = { showMore = false }) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                    ) {
+                        Text(
+                            text = "More",
+                            fontSize = 18.sp,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        val options =
+                            listOf(
+                                "Settings" to {
+                                    onClickPlaybackDialogType(PlaybackDialogType.SETTINGS)
+                                },
+                                "Captions" to {
+                                    onClickPlaybackDialogType(PlaybackDialogType.CAPTIONS)
+                                },
+                                "Audio" to {
+                                    onClickPlaybackDialogType(PlaybackDialogType.AUDIO)
+                                },
+                                "Sleep timer" to {
+                                    onSleepTimerClick()
+                                },
+                            )
+                        options.forEach { (label, action) ->
+                            Button(
+                                onClick = {
+                                    showMore = false
+                                    action()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                glassFilled = true,
+                                contentHeight = 48.dp,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         } else {
@@ -697,7 +777,7 @@ fun PlaybackButtons(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
             modifier = modifier.focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
+            horizontalArrangement = Arrangement.spacedBy(if (isPhoneLayout()) 16.dp else buttonSpacing),
         ) {
             PlaybackButton(
                 iconRes = R.drawable.baseline_skip_previous_24,
@@ -769,6 +849,7 @@ fun PlaybackButton(
     val fadeSpec = expressiveEffectsSpec<Float>()
     val scaleSpec = expressiveSpatialSpec<Float>()
     var focused by remember { mutableStateOf(false) }
+    val phoneButton = isPhoneLayout()
     Button(
         enabled = enabled,
         onClick = onClick,
@@ -778,7 +859,7 @@ fun PlaybackButton(
                 containerColor = AppColors.TransparentBlack25,
                 focusedContainerColor = if (expressive) MaterialTheme.colorScheme.secondary else selectedColor,
             ),
-        contentPadding = PaddingValues(4.dp),
+        contentPadding = PaddingValues(if (phoneButton) 10.dp else 4.dp),
         interactionSource = interactionSource,
         modifier =
             modifier
@@ -786,7 +867,7 @@ fun PlaybackButton(
                 // take focus: tv-material still lets a disabled surface hold focus and draws only a
                 // faint grey ring, so the D-pad stops on a dead key with no white focus signal.
                 .focusProperties { canFocus = enabled }
-                .size(36.dp, 36.dp)
+                .size(if (phoneButton) 48.dp else 36.dp)
                 .onFocusChanged {
                     focused = it.isFocused
                     onControllerInteraction.invoke()
@@ -861,6 +942,7 @@ fun PlaybackFaButton(
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
     var focused by remember { mutableStateOf(false) }
+    val phoneButton = isPhoneLayout()
     Button(
         enabled = enabled,
         onClick = onClick,
@@ -870,12 +952,12 @@ fun PlaybackFaButton(
                 containerColor = AppColors.TransparentBlack25,
                 focusedContainerColor = if (expressive) MaterialTheme.colorScheme.secondary else selectedColor,
             ),
-        contentPadding = PaddingValues(4.dp),
+        contentPadding = PaddingValues(if (phoneButton) 10.dp else 4.dp),
         interactionSource = interactionSource,
         modifier =
             modifier
                 .focusProperties { canFocus = enabled }
-                .size(36.dp, 36.dp)
+                .size(if (phoneButton) 48.dp else 36.dp)
                 .onFocusChanged {
                     focused = it.isFocused
                     onControllerInteraction.invoke()

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1038,6 +1039,16 @@ private fun GlassTopBarScaffold(
         } else {
             0.dp
         }
+    val phoneLandscape =
+        phone &&
+            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >
+            androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val phoneNavBottom =
+        if (phone) {
+            androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        } else {
+            0.dp
+        }
     val glass = LocalLiquidGlass.current
     // Glass hangs the Christmas light string in the top 20dp, so the mini bar starts below it
     // instead of under the bulbs (which hid part of its label). Classic keeps its tight top.
@@ -1073,44 +1084,34 @@ private fun GlassTopBarScaffold(
                 destination is Destination.SubtitleSettings ||
                 destination is Destination.UserAppPreferences
         CompositionLocalProvider(LocalGlassTopBarFocus provides topBarFocusRequester) {
-            val baseDensity = androidx.compose.ui.platform.LocalDensity.current
-            val phoneDensity =
-                remember(phone, baseDensity) {
-                    if (phone) {
-                        androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * 0.82f)
-                    } else {
-                        baseDensity
-                    }
-                }
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalDensity provides phoneDensity,
-            ) {
-                DestinationContent(
-                    destination = destination,
-                    preferences = preferences,
-                    onClearBackdrop = onClearBackdrop,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .layerBackdrop(pageBackdrop)
-                            .focusRequester(contentFocusRequester)
-                            .padding(
-                                start = if (fullBleed) 0.dp else if (phone) 12.dp else GlassTokens.screenInset,
-                                end = if (fullBleed) 0.dp else if (phone) 12.dp else GlassTokens.screenInset,
-                                // Home and Kids own their top inset so their content can scroll under
-                                // the floating bar. Live TV leaves only the compact bar's height;
-                                // every other page keeps the padded shell.
-                                top =
-                                    when {
-                                        liveTvGuide -> compactTop
-                                        destination is Destination.Home -> 0.dp
-                                        kidsPage -> 0.dp
-                                        phone -> phoneStatusTop + 56.dp
-                                        else -> GlassTokens.contentTop
-                                    },
-                            ),
-                )
-            }
+            DestinationContent(
+                destination = destination,
+                preferences = preferences,
+                onClearBackdrop = onClearBackdrop,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(pageBackdrop)
+                        .focusRequester(contentFocusRequester)
+                        .padding(
+                            start = if (fullBleed) 0.dp else if (phone) 12.dp else GlassTokens.screenInset,
+                            end = if (fullBleed) 0.dp else if (phone) 12.dp else GlassTokens.screenInset,
+                            // Home and Kids own their top inset so their content can scroll under
+                            // the floating bar. Live TV leaves only the compact bar's height;
+                            // every other page keeps the padded shell. The phone bar is more
+                            // than one row in portrait (icons, then destinations) and a single
+                            // 50dp row in landscape. Phone pages also stop above the gesture bar.
+                            top =
+                                when {
+                                    liveTvGuide -> compactTop
+                                    destination is Destination.Home -> 0.dp
+                                    kidsPage -> 0.dp
+                                    phone -> phoneStatusTop + if (phoneLandscape) 64.dp else 108.dp
+                                    else -> GlassTokens.contentTop
+                                },
+                            bottom = if (phone && !destination.isPlayerSurface) phoneNavBottom else 0.dp,
+                        ),
+            )
         }
         CompositionLocalProvider(LocalLiquidGlassBackdrop provides barBackdrop) {
             GlassTopBar(
@@ -1174,6 +1175,7 @@ private fun GlassTopBarScaffold(
                 // came back empty, which left the page unreachable from the bar.
                 onDownFromBar = { contentFocusRequester.tryRequestFocus("bar down") },
                 miniBar = liveTvGuide || phone,
+                phone = phone,
                 barFocusRequester = topBarFocusRequester,
                 modifier =
                     Modifier
@@ -1181,17 +1183,8 @@ private fun GlassTopBarScaffold(
                         .then(if (phone) Modifier.statusBarsPadding() else Modifier)
                         .padding(
                             horizontal = if (phone) 12.dp else GlassTokens.screenInset,
-                            vertical = if (phone) 8.dp else if (liveTvGuide) miniBarTop else GlassTokens.barTopInset,
+                            vertical = if (phone) 4.dp else if (liveTvGuide) miniBarTop else GlassTokens.barTopInset,
                         ),
-            )
-        }
-        if (phone) {
-            com.github.damontecres.wholphin.ui.phone.PhoneRemoteLauncher(
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
-                        .padding(end = 12.dp, bottom = 12.dp),
             )
         }
     }

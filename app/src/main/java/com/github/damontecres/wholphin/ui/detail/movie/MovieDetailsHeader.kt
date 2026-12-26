@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
@@ -52,18 +53,19 @@ fun MovieDetailsHeader(
         modifier = modifier,
     ) {
         // Title
+        val phoneHeader = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
         TitleOrLogo(
             item = movie,
             showLogo = preferences.appPreferences.interfacePreferences.showLogos,
             modifier =
                 Modifier
-                    .fillMaxWidth(.75f)
+                    .fillMaxWidth(if (phoneHeader) 1f else .75f)
                     .padding(start = HeaderUtils.startPadding),
         )
 
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.fillMaxWidth(.60f),
+            modifier = Modifier.fillMaxWidth(if (phoneHeader) 1f else .60f),
         ) {
             QuickDetails(
                 movie.ui.quickDetails,
@@ -74,9 +76,15 @@ fun MovieDetailsHeader(
                 // as a lone dot at the end of the line. The line carries year, runtime, rating
                 // and the finish time, so one line still ended in a dangling "• …"; wrap it
                 // onto a second line instead of losing the finish time (as the episode header
-                // does).
-                oneLine = glass,
+                // does). On the phone the pane is full width, still on two lines.
+                oneLine = glass || phoneHeader,
                 maxLines = 2,
+                textStyle =
+                    if (phoneHeader) {
+                        MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)
+                    } else {
+                        MaterialTheme.typography.bodyMedium
+                    },
             )
 
             dto.genres?.letNotEmpty {
@@ -106,7 +114,7 @@ fun MovieDetailsHeader(
             dto.overview?.let { overview ->
                 OverviewText(
                     overview = overview,
-                    maxLines = 3,
+                    maxLines = if (phoneHeader) 5 else 3,
                     onClick = overviewOnClick,
                     textBoxHeight = Dp.Unspecified,
                     modifier =

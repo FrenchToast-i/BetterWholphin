@@ -14,6 +14,7 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * True on a hand-held screen (smallest width below 600dp) in a non-television UI; false on a
@@ -48,25 +49,72 @@ fun Modifier.phoneTouchClick(
 ): Modifier {
     if (!isPhoneLayout()) return this
     val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnLongClick by rememberUpdatedState(onLongClick)
     return pointerInput(enabled) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val longClick = currentOnLongClick
             var moved = false
             var up = false
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                    moved = true
-                    break
+            if (longClick == null) {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                        moved = true
+                        break
+                    }
+                    if (change.changedToUpIgnoreConsumed()) {
+                        up = true
+                        break
+                    }
                 }
-                if (change.changedToUpIgnoreConsumed()) {
-                    up = true
-                    break
+                if (!moved && up && enabled) {
+                    currentOnClick()
                 }
-            }
-            if (!moved && up && enabled) {
-                currentOnClick()
+            } else {
+                var longFired = false
+                val result =
+                    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                moved = true
+                                break
+                            }
+                            if (change.changedToUpIgnoreConsumed()) {
+                                up = true
+                                break
+                            }
+                        }
+                        if (moved) {
+                            "moved"
+                        } else if (up) {
+                            "up"
+                        } else {
+                            null
+                        }
+                    }
+                if (result == null && !moved && !up) {
+                    longFired = true
+                    if (enabled) longClick()
+                    // Wait for release and consume it so the enclosing TV Surface does not
+                    // also fire its normal click after the long press.
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.changedToUpIgnoreConsumed()) {
+                            change.consume()
+                            break
+                        }
+                        if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                            break
+                        }
+                    }
+                } else if (!longFired && !moved && up && result == "up" && enabled) {
+                    currentOnClick()
+                }
             }
         }
     }

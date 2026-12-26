@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
@@ -227,11 +228,20 @@ internal fun GlassHeroCopy(
                 // fell off the end of the ellipsis — "8.4 ★ · Ends a…" — which reads as a
                 // rendering fault rather than as a line that ends deliberately.
                 showEndsAt = false,
-                textStyle = GlassType.meta.copy(color = Color.White.copy(alpha = 0.90f)),
                 // The pane is a fixed 56% of the page, so a long line has to end in an ellipsis
                 // inside it rather than run under the rounded corner: "S1E18 · Nov 4 · 26m ·
                 // TV-Y" already nearly reaches the edge on an ordinary episode.
                 oneLine = true,
+                maxLines = if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) 2 else 1,
+                textStyle =
+                    if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
+                        GlassType.meta.copy(
+                            color = Color.White.copy(alpha = 0.90f),
+                            fontSize = 13.sp,
+                        )
+                    } else {
+                        GlassType.meta.copy(color = Color.White.copy(alpha = 0.90f))
+                    },
             )
             // Resume position, drawn as a thin rule rather than a chunky media bar so it reads
             // as part of the material instead of a widget dropped onto it.

@@ -618,7 +618,7 @@ fun PlaybackPageContent(
             // Subtitles
             val subtitleMaxSize by
                 animateFloatAsState(
-                    targetValue = if (controllerViewState.controlsVisible) .5f else 1f,
+                    targetValue = if (controllerViewState.controlsVisible) .45f else 1f,
                     animationSpec =
                         if (LocalMaterialExpressive.current) {
                             expressiveSpatialSpec<Float>()

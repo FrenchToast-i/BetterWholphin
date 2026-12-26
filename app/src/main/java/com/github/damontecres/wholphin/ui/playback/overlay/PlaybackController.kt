@@ -256,7 +256,7 @@ fun Controller(
                 Text(
                     text = it,
                     style = MaterialTheme.typography.titleLarge,
-                    fontSize = titleTextSize,
+                    fontSize = if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) 20.sp else titleTextSize,
                     maxLines = 1,
                     overflow = TextOverflow.MiddleEllipsis,
                     modifier = Modifier.fillMaxWidth(.75f),
@@ -273,7 +273,7 @@ fun Controller(
                     Text(
                         text = it,
                         style = MaterialTheme.typography.titleMedium,
-                        fontSize = subtitleTextSize,
+                        fontSize = if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) 14.sp else subtitleTextSize,
                         maxLines = 1,
                         overflow = TextOverflow.MiddleEllipsis,
                         modifier =
@@ -339,6 +339,7 @@ fun Controller(
                         com.github.damontecres.wholphin.ui.phone.PhonePlayOnTvAction(
                             itemId = itemId,
                             positionMs = player.currentPosition,
+                            compact = true,
                         )
                         if (!com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
                             Text(

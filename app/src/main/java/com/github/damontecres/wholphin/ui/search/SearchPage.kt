@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.tv.material3.MaterialTheme
@@ -290,15 +291,22 @@ fun SearchPage(
             }
         }
 
+    val phoneSearch = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+    val phoneSearchLandscape =
+        phoneSearch &&
+            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >
+            androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     Column(
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (phoneSearchLandscape) 6.dp else 12.dp),
     ) {
         Column(
             // Search opens on an empty screen, so glass mode composes it as a centred invitation:
             // a page title, a line explaining what is searchable, and one wide field. Left-aligning
-            // it made the page look like a form that had lost its results.
-            horizontalAlignment = Alignment.CenterHorizontally,
+            // it made the page look like a form that had lost its results. In phone landscape
+            // the title/hint are hidden and the field takes about 60% width so results can show
+            // beside and below it without the top bar and header eating the screen.
+            horizontalAlignment = if (phoneSearchLandscape) Alignment.Start else Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth(),
         ) {
             // Down from the field goes to what is actually on screen below it: the first row
@@ -337,21 +345,31 @@ fun SearchPage(
                 }
             }
 
-            if (glass) {
+            if (glass && !phoneSearchLandscape) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(bottom = 22.dp),
+                    modifier = Modifier.padding(bottom = if (phoneSearch) 10.dp else 22.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.search),
-                        style = GlassType.pageTitle,
+                        style =
+                            if (phoneSearch) {
+                                GlassType.pageTitle.copy(fontSize = 20.sp, lineHeight = 24.sp)
+                            } else {
+                                GlassType.pageTitle
+                            },
                         color = Color.White,
                     )
                     Text(
                         text = stringResource(R.string.glass_search_hint),
-                        style = GlassType.meta,
+                        style =
+                            if (phoneSearch) {
+                                GlassType.meta.copy(fontSize = 12.sp, lineHeight = 16.sp)
+                            } else {
+                                GlassType.meta
+                            },
                         color = Color.White.copy(alpha = 0.64f),
-                        modifier = Modifier.padding(top = 7.dp),
+                        modifier = Modifier.padding(top = 5.dp),
                     )
                 }
             }
@@ -370,7 +388,15 @@ fun SearchPage(
                     Modifier
                         // The shell already insets the page in glass mode; adding the classic
                         // 16dp here would push the row out of line with every other page.
-                        .padding(
+                        .then(
+                            if (phoneSearchLandscape) {
+                                Modifier
+                                    .fillMaxWidth(0.62f)
+                                    .align(Alignment.Start)
+                            } else {
+                                Modifier
+                            },
+                        ).padding(
                             start = if (glass) 0.dp else 16.dp,
                             end = if (glass) 0.dp else 16.dp,
                             top = if (glass) 0.dp else 16.dp,

@@ -32,10 +32,14 @@ fun ViewOptionsDialog(
     defaultViewOptions: ViewOptions = ViewOptions(),
     showArtistSource: Boolean = false,
 ) {
+    val phoneLayout = isPhoneLayout()
     val options =
-        remember(viewOptions.type, showArtistSource) {
+        remember(viewOptions.type, showArtistSource, phoneLayout) {
             when (viewOptions.type) {
-                ViewOptionsType.GRID -> ViewOptions.buildGridOptions(showArtistSource)
+                ViewOptionsType.GRID ->
+                    ViewOptions
+                        .buildGridOptions(showArtistSource)
+                        .filterNot { phoneLayout && it == ViewOptions.ViewOptionsColumns }
                 ViewOptionsType.LIST -> ViewOptions.buildListOptions(showArtistSource)
                 ViewOptionsType.DENSE_LIST -> ViewOptions.buildListOptions(showArtistSource)
             }

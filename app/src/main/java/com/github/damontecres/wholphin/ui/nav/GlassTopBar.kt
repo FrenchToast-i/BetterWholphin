@@ -185,6 +185,8 @@ fun GlassTopBar(
     onDownFromBar: () -> Unit = {},
     /** The shrunken Live TV bar: same controls, less vertical room for the schedule. */
     miniBar: Boolean = false,
+    /** Phone shell: 50dp icon controls and a Remote disc, destinations in a scrollable row. */
+    phone: Boolean = false,
     /** Attached to the bar's focus group so a page can request focus onto the bar. */
     barFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
@@ -373,6 +375,151 @@ fun GlassTopBar(
     val (face, meridiem) = splitClockFace(time)
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        if (phone) {
+            val pill = GlassTokens.pillHeight
+            val destCapsule: @Composable (Modifier) -> Unit = { mod ->
+                GlassCapsule(
+                    modifier = mod.height(38.dp),
+                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 3.dp),
+                ) {
+                    LazyRow(
+                        state = listState,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    val fade = 18.dp.toPx().coerceAtMost(size.width / 3f)
+                                    drawRect(
+                                        brush =
+                                            Brush.horizontalGradient(
+                                                0f to Color.Transparent,
+                                                fade / size.width to Color.Black,
+                                                (size.width - fade) / size.width to Color.Black,
+                                                1f to Color.Transparent,
+                                            ),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                },
+                    ) {
+                        itemsIndexed(barItems, key = { _, item -> item.key }) { index, item ->
+                            BarPill(
+                                label = item.label,
+                                selected = item.selected,
+                                onClick = item.onClick,
+                                padding = 10.dp,
+                                compact = true,
+                                fontSize = 13,
+                                modifier =
+                                    Modifier
+                                        .focusRequester(requesterFor(BarStop.Pill(index)))
+                                        .onFocusChanged { if (it.isFocused) focusedPillIndex = index }
+                                        .barArrows(BarStop.Pill(index)),
+                            )
+                        }
+                    }
+                }
+            }
+            val profileDisc: @Composable () -> Unit = {
+                if (showProfile) {
+                    GlassCapsule(
+                        modifier =
+                            Modifier
+                                .size(pill)
+                                .barArrows(BarStop.Profile),
+                    ) {
+                        ProfileButton(
+                            user = user,
+                            imageUrl = userImageUrl,
+                            onClick = onProfileClick,
+                            avatarSize = 30.dp,
+                            modifier = Modifier.focusRequester(requesterFor(BarStop.Profile)),
+                        )
+                    }
+                }
+            }
+            val remoteDisc: @Composable () -> Unit = {
+                com.github.damontecres.wholphin.ui.phone.PhoneRemoteTopBarIcon()
+            }
+            val searchDisc: @Composable () -> Unit = {
+                if (showSearch) {
+                    GlassCapsule(modifier = Modifier.size(pill)) {
+                        IconPill(
+                            icon = Icons.Default.Search,
+                            description = stringResource(R.string.search),
+                            onClick = onSearchClick,
+                            size = pill,
+                            modifier = Modifier.focusRequester(requesterFor(BarStop.Search)),
+                        )
+                    }
+                }
+            }
+            val settingsDisc: @Composable () -> Unit = {
+                if (showSettings) {
+                    GlassCapsule(
+                        modifier =
+                            Modifier
+                                .size(pill)
+                                .then(
+                                    if (stopBeforeSettings != null) {
+                                        Modifier.focusProperties { left = requesterFor(stopBeforeSettings) }
+                                    } else {
+                                        Modifier
+                                    },
+                                ).barArrows(BarStop.Settings),
+                    ) {
+                        IconPill(
+                            icon = Icons.Default.Settings,
+                            description = stringResource(R.string.settings),
+                            onClick = onSettingsClick,
+                            selected = settingsSelected,
+                            size = pill,
+                            modifier = Modifier.focusRequester(requesterFor(BarStop.Settings)),
+                        )
+                    }
+                }
+            }
+            if (maxWidth < 430.dp) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        profileDisc()
+                        Spacer(Modifier.weight(1f))
+                        remoteDisc()
+                        searchDisc()
+                        settingsDisc()
+                    }
+                    if (barItems.isNotEmpty()) {
+                        destCapsule(Modifier.fillMaxWidth())
+                    }
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(pill),
+                ) {
+                    profileDisc()
+                    if (barItems.isNotEmpty()) {
+                        destCapsule(Modifier.weight(1f))
+                    }
+                    remoteDisc()
+                    searchDisc()
+                    settingsDisc()
+                }
+            }
+        } else {
         val density = LocalDensity.current
         val textMeasurer = rememberTextMeasurer()
         fun measure(
@@ -754,6 +901,7 @@ fun GlassTopBar(
                 }
             }
         }
+        }
     }
 }
 
@@ -980,11 +1128,12 @@ private fun BarPill(
     padding: Dp,
     compact: Boolean,
     modifier: Modifier = Modifier,
+    fontSize: Int = 14,
 ) {
     val style =
         when {
-            compact && selected -> GlassType.tabSelected.copy(fontSize = 14.sp)
-            compact -> GlassType.tab.copy(fontSize = 14.sp)
+            compact && selected -> GlassType.tabSelected.copy(fontSize = fontSize.sp)
+            compact -> GlassType.tab.copy(fontSize = fontSize.sp)
             selected -> GlassType.tabSelected
             else -> GlassType.tab
         }
