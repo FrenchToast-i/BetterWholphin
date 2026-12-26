@@ -66,6 +66,7 @@ import org.jellyfin.sdk.model.extensions.ticks
 import org.jellyfin.sdk.model.serializer.toUUID
 import java.util.UUID
 import kotlin.time.Duration
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 
 @Composable
 fun EpisodeDetails(
@@ -320,6 +321,8 @@ fun EpisodeDetailsContent(
                         canDelete = canDelete,
                         onConfirmDelete = onConfirmDelete,
                         watchTogetherOnClick = watchTogetherOnClick,
+                        playOnTvItemId = ep.id.toString(),
+                        playOnTvPositionMs = resumePosition.inWholeMilliseconds,
                         chooseVersionParams =
                             remember(chosenStreams, ep, onChooseVersion) {
                                 ChooseVersionParams(
@@ -348,7 +351,7 @@ fun EpisodeDetailsContent(
                                 .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp),
                     ) {
                         GlassPanel(
-                            modifier = Modifier.fillMaxWidth(0.66f),
+                            modifier = Modifier.fillMaxWidth(if (isPhoneLayout()) 1f else 0.66f),
                             scrim = 1f,
                         ) {
                             Column(
@@ -373,7 +376,7 @@ fun EpisodeDetailsContent(
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                             modifier =
                                 Modifier
-                                    .fillMaxWidth(0.66f)
+                                    .fillMaxWidth(if (isPhoneLayout()) 1f else 0.66f)
                                     .clip(ExpressiveTokens.panelShape)
                                     .expressiveEnter(fromScale = 0.96f)
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))

@@ -54,6 +54,7 @@ import com.github.damontecres.wholphin.preferences.AppThemeColors
 import com.github.damontecres.wholphin.ui.theme.ChristmasMode
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import org.jellyfin.sdk.model.api.BaseItemKind
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 
 /** The pane's own inset. Large enough that copy never crowds the corner radius. */
 private val HeroInset = 24.dp
@@ -122,7 +123,7 @@ fun GlassHomeHeader(
         modifier =
             modifier
                 .padding(bottom = 8.dp)
-                .fillMaxWidth(0.56f)
+                .fillMaxWidth(if (isPhoneLayout()) 1f else 0.56f)
                 .height(160.dp),
         shape = RoundedCornerShape(GlassTokens.panelRadius),
         // A hero carries a title logo as well as copy, and a logo is drawn in its own colours:

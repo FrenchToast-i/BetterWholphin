@@ -103,6 +103,9 @@ fun ExpandablePlayButtons(
     modifier: Modifier = Modifier,
     /** Opens the watch party hub for this title; null on pages that cannot host one. */
     watchTogetherOnClick: (() -> Unit)? = null,
+    /** Phone only: item to cast to a TV session, null hides the action. */
+    playOnTvItemId: String? = null,
+    playOnTvPositionMs: Long = 0L,
 ) {
     val resources = LocalResources.current
     val firstFocus = remember { FocusRequester() }
@@ -137,6 +140,15 @@ fun ExpandablePlayButtons(
                         .onFocusChanged(buttonOnFocusChanged)
                         .focusRequester(firstFocus),
             )
+        }
+        if (playOnTvItemId != null) {
+            item("play_on_tv") {
+                com.github.damontecres.wholphin.ui.phone.PhonePlayOnTvAction(
+                    itemId = playOnTvItemId,
+                    positionMs = playOnTvPositionMs,
+                    modifier = Modifier.onFocusChanged(buttonOnFocusChanged),
+                )
+            }
         }
         if (resumePosition > Duration.ZERO) {
             item("restart") {

@@ -439,11 +439,28 @@ class WholphinRenderersFactory(
             } else {
                 codecAdapterFactory
             }
+        // The Android emulator's `c2.goldfish.*` decoders are advertised first, but on the
+        // 16 KB-page emulator images they fail with `MediaCodecVideoDecoderException:
+        // queueInputBuffer() failed as MediaCodec already in error`. The AOSP software decoder
+        // (`c2.android.*`) is also present and decodes the H.264 transcode, so on an emulator
+        // skip the goldfish decoders and let Media3 pick the stable software one.
+        val emulator = android.os.Build.HARDWARE.lowercase().let { it.contains("ranchu") || it.contains("goldfish") } ||
+            android.os.Build.FINGERPRINT.startsWith("generic")
+        val videoCodecSelector =
+            if (emulator) {
+                MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                    mediaCodecSelector
+                        .getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+                        .filterNot { info -> info.name.contains("goldfish", ignoreCase = true) }
+                }
+            } else {
+                mediaCodecSelector
+            }
         var videoRendererBuilder =
             MediaCodecVideoRenderer
                 .Builder(context)
                 .setCodecAdapterFactory(videoCodecAdapterFactory)
-                .setMediaCodecSelector(mediaCodecSelector)
+                .setMediaCodecSelector(videoCodecSelector)
                 .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
                 .setEnableDecoderFallback(enableDecoderFallback)
                 .setEventHandler(eventHandler)

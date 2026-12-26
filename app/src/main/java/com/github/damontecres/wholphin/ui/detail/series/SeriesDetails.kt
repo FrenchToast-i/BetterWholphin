@@ -103,6 +103,7 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.serializer.toUUID
 import java.util.UUID
 import kotlin.time.Duration
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 
 @Composable
 fun SeriesDetails(
@@ -432,6 +433,10 @@ fun SeriesDetailsContent(
                                 playOnClick.invoke(true)
                             },
                         )
+                        com.github.damontecres.wholphin.ui.phone.PhonePlayOnTvAction(
+                            itemId = series.id.toString(),
+                            positionMs = 0L,
+                        )
                         ExpandableFaButton(
                             title = if (played) R.string.mark_unwatched else R.string.mark_watched,
                             iconStringRes = if (played) R.string.fa_eye else R.string.fa_eye_slash,
@@ -498,7 +503,7 @@ fun SeriesDetailsContent(
                                     .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp),
                         ) {
                             GlassPanel(
-                                modifier = Modifier.fillMaxWidth(0.66f),
+                                modifier = Modifier.fillMaxWidth(if (isPhoneLayout()) 1f else 0.66f),
                                 scrim = 1f,
                             ) {
                                 Column(
@@ -518,7 +523,7 @@ fun SeriesDetailsContent(
                             Column(
                                 modifier =
                                     Modifier
-                                        .fillMaxWidth(0.66f)
+                                        .fillMaxWidth(if (isPhoneLayout()) 1f else 0.66f)
                                         .clip(ExpressiveTokens.panelShape)
                                         .expressiveEnter(fromScale = 0.96f)
                                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))

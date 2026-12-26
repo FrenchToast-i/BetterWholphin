@@ -38,6 +38,8 @@ import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import org.jellyfin.sdk.model.api.ImageType
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 
 /**
  * Card for a [com.github.damontecres.wholphin.data.model.Chapter]
@@ -71,6 +73,7 @@ fun ChapterCard(
         modifier =
             modifier
                 .height(cardHeight)
+                .phoneTouchClick(onClick = onClick, onLongClick = onLongClick)
                 .then(
                     if (expressive) {
                         Modifier.expressiveScale(

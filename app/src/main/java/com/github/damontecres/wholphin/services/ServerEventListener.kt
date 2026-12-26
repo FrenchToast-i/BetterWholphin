@@ -30,6 +30,7 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.sessionApi
 import org.jellyfin.sdk.api.sockets.subscribe
 import org.jellyfin.sdk.model.api.GeneralCommandMessage
+import org.jellyfin.sdk.model.api.PlayMessage
 import org.jellyfin.sdk.model.api.GeneralCommandType
 import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.UserUpdatedMessage
@@ -75,6 +76,9 @@ class ServerEventListener
                             listOf(
                                 GeneralCommandType.DISPLAY_MESSAGE,
                                 GeneralCommandType.SEND_STRING,
+                                // Needed so the phone's "Play on TV" command is delivered to this
+                                // session: the server only sends commands a session advertises.
+                                GeneralCommandType.PLAY,
                             ),
                         supportsMediaControl = true,
                     )
@@ -140,6 +144,29 @@ class ServerEventListener
                                     }
                                 }.catch { ex ->
                                     Timber.e(ex, "Error in general message websocket subscription")
+                                }.launchIn(this@coroutineScope)
+
+                            // Jellyfin 10.11 delivers "Play on TV" as a WebSocket `Play` message
+                            // (PlayMessage), not a GeneralCommand. The server also sends it as a
+                            // GeneralCommand on older versions, handled above.
+                            api.webSocket
+                                .subscribe<PlayMessage>()
+                                .onEach { message ->
+                                    val request = message.data ?: return@onEach
+                                    val itemId = request.itemIds?.firstOrNull() ?: return@onEach
+                                    Timber.v("Got PlayMessage: item=%s", itemId)
+                                    activity.lifecycleScope.launchIO {
+                                        withContext(WholphinDispatchers.Main) {
+                                            navigationManager.navigateTo(
+                                                Destination.Playback(
+                                                    itemId = itemId,
+                                                    positionMs = (request.startPositionTicks ?: 0L) / 10_000L,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }.catch { ex ->
+                                    Timber.e(ex, "Error in play message websocket subscription")
                                 }.launchIn(this@coroutineScope)
 
                             api.webSocket

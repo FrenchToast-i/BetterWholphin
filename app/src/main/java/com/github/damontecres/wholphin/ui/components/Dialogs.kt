@@ -360,6 +360,15 @@ fun DialogPopupContent(
                             interactionSource = interactionSource,
                             modifier =
                                 Modifier
+                                    .phoneTouchClick(
+                                        enabled = item.enabled,
+                                        onClick = {
+                                            if (dismissOnClick || item.dismissOnClick) {
+                                                onDismissRequest.invoke()
+                                            }
+                                            item.onClick.invoke()
+                                        },
+                                    )
                                     .focusRequester(focusRequesters[index])
                                     // A disabled row is information, not an action. Leaving it
                                     // focusable put a dead stop between Refresh and Close and

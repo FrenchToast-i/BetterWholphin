@@ -1,24 +1,44 @@
 package com.github.damontecres.wholphin.ui.components
 
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
-
-/** True on a hand-held screen (smallest width below 600dp); false on a television. */
-@Composable
-fun isPhoneLayout(): Boolean = LocalConfiguration.current.smallestScreenWidthDp < 600
+import androidx.compose.ui.platform.LocalContext
 
 /**
- * Adds tap and long-press handling on phones to a component that only listens for D-pad input on
- * Android TV. Outside phone layout this is a no-op, so the TV app behaves exactly as before.
+ * True on a hand-held screen (smallest width below 600dp) in a non-television UI; false on a
+ * television. A 1080p Android TV is 540dp wide, so width alone would also catch the TV app.
+ */
+@Composable
+fun isPhoneLayout(): Boolean {
+    val configuration = LocalConfiguration.current
+    val context = LocalContext.current
+    return remember(configuration.smallestScreenWidthDp, configuration.uiMode) {
+        configuration.smallestScreenWidthDp < 600 &&
+            (configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) !=
+            Configuration.UI_MODE_TYPE_TELEVISION &&
+            !context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+}
+
+/**
+ * Adds tap handling on phones to a component that only listens for D-pad input on Android TV.
+ * Outside phone layout this is a no-op, so the TV app behaves exactly as before.
  *
  * The event is observed in the Initial pass so a TV clickable that consumes pointer events without
- * acting on them cannot swallow the tap, while a drag still scrolls the surrounding list.
+ * acting on them cannot swallow the tap, while a drag still scrolls the surrounding list. The
+ * callbacks are read through rememberUpdatedState so a recomposition during the press (for
+ * example the card's pressed-interaction state) does not restart the gesture detector.
  */
 @Composable
 fun Modifier.phoneTouchClick(
@@ -27,7 +47,8 @@ fun Modifier.phoneTouchClick(
     onClick: () -> Unit,
 ): Modifier {
     if (!isPhoneLayout()) return this
-    return pointerInput(enabled, onLongClick, onClick) {
+    val currentOnClick by rememberUpdatedState(onClick)
+    return pointerInput(enabled) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             var moved = false
@@ -45,7 +66,7 @@ fun Modifier.phoneTouchClick(
                 }
             }
             if (!moved && up && enabled) {
-                onClick()
+                currentOnClick()
             }
         }
     }

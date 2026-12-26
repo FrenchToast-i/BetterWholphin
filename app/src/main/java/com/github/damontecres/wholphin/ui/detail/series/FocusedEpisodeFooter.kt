@@ -53,6 +53,8 @@ fun FocusedEpisodeFooter(
             buttonOnFocusChanged = buttonOnFocusChanged,
             trailers = null,
             trailerOnClick = {},
+            playOnTvItemId = ep.id.toString(),
+            playOnTvPositionMs = resumePosition.inWholeMilliseconds,
             canDelete = canDelete,
             onConfirmDelete = onConfirmDelete,
             chooseVersionParams =

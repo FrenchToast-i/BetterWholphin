@@ -314,6 +314,16 @@ class MainActivity : AppCompatActivity() {
                                             backdropService = backdropService,
                                             screensaverService = screensaverService,
                                             modifier = Modifier.fillMaxSize(),
+                                            onBackFromUserList = {
+                                                val current = viewModel.serverRepository.current.value
+                                                setupNavigationManager.navigateTo(
+                                                    if (current != null) {
+                                                        SetupDestination.AppContent(current)
+                                                    } else {
+                                                        SetupDestination.ServerList
+                                                    },
+                                                )
+                                            },
                                         )
                                     }
                                 }

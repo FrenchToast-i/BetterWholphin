@@ -75,6 +75,7 @@ import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.launch
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 
 @Composable
 fun DiscoverMovieDetails(
@@ -315,7 +316,7 @@ fun DiscoverMovieDetailsContent(
                                 .bringIntoViewRequester(bringIntoViewRequester),
                     ) {
                         GlassPanel(
-                            modifier = Modifier.fillMaxWidth(0.66f),
+                            modifier = Modifier.fillMaxWidth(if (isPhoneLayout()) 1f else 0.66f),
                             scrim = 1f,
                         ) {
                             Column(

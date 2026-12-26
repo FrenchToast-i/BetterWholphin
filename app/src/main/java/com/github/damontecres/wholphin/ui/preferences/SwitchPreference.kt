@@ -15,6 +15,8 @@ import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 
 @Composable
 fun SwitchPreference(
@@ -70,6 +72,7 @@ fun SwitchPreference(
         interactionSource = interactionSource,
         modifier =
             modifier
+                .phoneTouchClick(onLongClick = onLongClick, onClick = onClick)
                 .glassPreferenceInteractive(interactionSource)
                 .then(
                     if (LocalMaterialExpressive.current) {

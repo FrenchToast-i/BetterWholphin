@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ListItem
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 
 @Composable
 fun ClickPreference(
@@ -39,6 +41,7 @@ fun ClickPreference(
         interactionSource = interactionSource,
         modifier =
             modifier
+                .phoneTouchClick(onLongClick = onLongClick, onClick = onClick)
                 .glassPreferenceInteractive(interactionSource)
                 .then(
                     if (LocalMaterialExpressive.current) {

@@ -75,6 +75,7 @@ fun BannerCard(
     imageType: ImageType = ImageType.PRIMARY,
     imageContentScale: ContentScale = ContentScale.FillBounds,
     useSeriesForPrimary: Boolean = true,
+    phoneTouchEnabled: Boolean = true,
 ) {
     val imageUrlService = LocalImageUrlService.current
     val density = LocalDensity.current
@@ -112,7 +113,14 @@ fun BannerCard(
     val liquidGlass = LocalLiquidGlass.current
     val source = interactionSource ?: remember { MutableInteractionSource() }
 
-    Box(modifier = modifier.phoneTouchClick(onLongClick = { currentOnLongClick() }, onClick = { currentOnClick() })) {
+    Box(
+        modifier =
+            if (phoneTouchEnabled) {
+                modifier.phoneTouchClick(onLongClick = { currentOnLongClick() }, onClick = { currentOnClick() })
+            } else {
+                modifier
+            },
+    ) {
     Card(
         modifier =
             Modifier
@@ -257,7 +265,10 @@ fun BannerCardWithTitle(
     val width = cardHeight * aspectRationToUse
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = modifier.width(width),
+        modifier =
+            modifier
+                .phoneTouchClick(onClick = onClick, onLongClick = onLongClick)
+                .width(width),
     ) {
         BannerCard(
             name = null,
@@ -275,6 +286,7 @@ fun BannerCardWithTitle(
             imageType = imageType,
             imageContentScale = imageContentScale,
             useSeriesForPrimary = useSeriesForPrimary,
+            phoneTouchEnabled = false,
         )
         SlidingCardText(focused) {
             Text(

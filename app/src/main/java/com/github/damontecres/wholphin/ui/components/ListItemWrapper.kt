@@ -14,6 +14,8 @@ import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.ListItemGlow
 import androidx.tv.material3.ListItemScale
 import androidx.tv.material3.ListItemShape
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 
 /**
  * Displays either a [ListItem] or [DenseListItem] based on the dense parameter
@@ -44,7 +46,7 @@ fun ListItemWrapper(
         selected = selected,
         onClick = onClick,
         headlineContent = headlineContent,
-        modifier = modifier,
+        modifier = modifier.phoneTouchClick(enabled = enabled, onLongClick = onLongClick, onClick = onClick),
         enabled = enabled,
         onLongClick = onLongClick,
         overlineContent = overlineContent,
@@ -64,7 +66,7 @@ fun ListItemWrapper(
         selected = selected,
         onClick = onClick,
         headlineContent = headlineContent,
-        modifier = modifier,
+        modifier = modifier.phoneTouchClick(enabled = enabled, onLongClick = onLongClick, onClick = onClick),
         enabled = enabled,
         onLongClick = onLongClick,
         overlineContent = overlineContent,

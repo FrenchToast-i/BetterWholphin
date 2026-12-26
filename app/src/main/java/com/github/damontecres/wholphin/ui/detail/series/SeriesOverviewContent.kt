@@ -85,6 +85,7 @@ import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.api.PersonKind
 import kotlin.time.Duration
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 
 @Composable
 fun SeriesOverviewContent(
@@ -304,7 +305,7 @@ fun SeriesOverviewContent(
                                     },
                     ) {
                         GlassPanel(
-                            modifier = Modifier.fillMaxWidth(0.66f),
+                            modifier = Modifier.fillMaxWidth(if (isPhoneLayout()) 1f else 0.66f),
                             scrim = 1f,
                         ) {
                             Column(

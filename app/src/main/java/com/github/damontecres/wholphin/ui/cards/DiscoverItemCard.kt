@@ -52,6 +52,8 @@ import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import kotlinx.coroutines.delay
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 
 @Composable
 fun DiscoverItemCard(
@@ -84,7 +86,10 @@ fun DiscoverItemCard(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = modifier.size(width, Dp.Unspecified),
+        modifier =
+            modifier
+                .phoneTouchClick(onClick = onClick, onLongClick = onLongClick)
+                .size(width, Dp.Unspecified),
     ) {
         Card(
             modifier =

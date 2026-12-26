@@ -118,6 +118,7 @@ fun ApplicationContent(
     modifier: Modifier = Modifier,
     enableTopScrim: Boolean = true,
     viewModel: ApplicationContentViewModel = hiltViewModel(),
+    phoneTvViewModel: com.github.damontecres.wholphin.services.PhoneTvViewModel = hiltViewModel(),
 ) {
     val preferences =
         LocalUserPreferences.current
@@ -210,6 +211,7 @@ fun ApplicationContent(
             LocalBackdropLight provides backdrop.isPale,
             LocalBackdropLuminance provides backdrop.luminance,
             LocalBackdropClock provides backdropClock,
+            com.github.damontecres.wholphin.ui.phone.LocalPhoneTv provides phoneTvViewModel,
         ) {
             // Every look gets the same page change: a short fade, a slight forward glide and a
             // 1.5% settle (the fade-and-scale container pattern from skydoves/compose-animations,

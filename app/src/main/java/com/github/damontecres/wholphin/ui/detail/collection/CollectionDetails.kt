@@ -75,6 +75,7 @@ import com.github.damontecres.wholphin.util.HomeRowLoadingState
 import com.github.damontecres.wholphin.util.LoadingState
 import timber.log.Timber
 import java.util.UUID
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 
 @Composable
 fun CollectionDetails(
@@ -479,7 +480,7 @@ fun CollectionDetailsContent(
                                         .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp),
                             ) {
                                 GlassPanel(
-                                    modifier = Modifier.fillMaxWidth(0.66f),
+                                    modifier = Modifier.fillMaxWidth(if (isPhoneLayout()) 1f else 0.66f),
                                     scrim = 1f,
                                 ) {
                                     Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
@@ -498,7 +499,7 @@ fun CollectionDetailsContent(
                                 Column(
                                     modifier =
                                         Modifier
-                                            .fillMaxWidth(0.66f)
+                                            .fillMaxWidth(if (isPhoneLayout()) 1f else 0.66f)
                                             .clip(ExpressiveTokens.panelShape)
                                             .expressiveEnter(fromScale = 0.96f)
                                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))

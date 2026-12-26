@@ -188,23 +188,35 @@ class MediaCodecCapabilitiesTest(
             }?.second ?: 0
     }
 
-    fun supportsHevc(): Boolean = hasCodecForMime(MediaFormat.MIMETYPE_VIDEO_HEVC)
+    // The Android emulator advertises the software `c2.goldfish.hevc.decoder` in its codec list,
+    // but that decoder fails at runtime with `MediaCodecVideoDecoderException`. Advertising HEVC
+    // made the server send an HEVC transcode that could never play, so on an emulator treat HEVC
+    // as unsupported and let the server transcode to H.264 instead.
+    private val hevcUnavailableOnEmulator: Boolean =
+        Build.HARDWARE.lowercase().let { it.contains("ranchu") || it.contains("goldfish") } ||
+            Build.FINGERPRINT.startsWith("generic")
+
+    fun supportsHevc(): Boolean =
+        !hevcUnavailableOnEmulator && hasCodecForMime(MediaFormat.MIMETYPE_VIDEO_HEVC)
 
     fun supportsHevcMain10(): Boolean =
-        hasDecoder(
-            MediaFormat.MIMETYPE_VIDEO_HEVC,
-            CodecProfileLevel.HEVCProfileMain10,
-            CodecProfileLevel.HEVCMainTierLevel4,
-        )
+        !hevcUnavailableOnEmulator &&
+            hasDecoder(
+                MediaFormat.MIMETYPE_VIDEO_HEVC,
+                CodecProfileLevel.HEVCProfileMain10,
+                CodecProfileLevel.HEVCMainTierLevel4,
+            )
 
     // Can safely assume Dolby Vision decoders support single-layer HEVC profiles
     fun supportsHevcDolbyVision(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+        !hevcUnavailableOnEmulator &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
             hasCodecForMime(MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION)
 
     // Checks for Dolby Vision Profile 7 (Enhancement Layer) and multi-instance HEVC support
     fun supportsHevcDolbyVisionEL(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+        !hevcUnavailableOnEmulator &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
             hasDecoder(
                 MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION,
                 DolbyVisionProfiles.Profile7,
@@ -214,7 +226,8 @@ class MediaCodecCapabilitiesTest(
 
     // Checks for single-layer Dolby Vision Profile 8, which the Profile 7 conversion produces
     fun supportsHevcDolbyVisionProfile8(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
+        !hevcUnavailableOnEmulator &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
             hasDecoder(
                 MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION,
                 DolbyVisionProfiles.Profile8,
@@ -222,7 +235,8 @@ class MediaCodecCapabilitiesTest(
             )
 
     fun supportsHevcHDR10(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+        !hevcUnavailableOnEmulator &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
             hasDecoder(
                 MediaFormat.MIMETYPE_VIDEO_HEVC,
                 CodecProfileLevel.HEVCProfileMain10HDR10,
@@ -230,7 +244,8 @@ class MediaCodecCapabilitiesTest(
             )
 
     fun supportsHevcHDR10Plus(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+        !hevcUnavailableOnEmulator &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             hasDecoder(
                 MediaFormat.MIMETYPE_VIDEO_HEVC,
                 CodecProfileLevel.HEVCProfileMain10HDR10Plus,
@@ -238,14 +253,22 @@ class MediaCodecCapabilitiesTest(
             )
 
     fun getHevcMainLevel(): Int =
-        getHevcLevel(
-            CodecProfileLevel.HEVCProfileMain,
-        )
+        if (hevcUnavailableOnEmulator) {
+            0
+        } else {
+            getHevcLevel(
+                CodecProfileLevel.HEVCProfileMain,
+            )
+        }
 
     fun getHevcMain10Level(): Int =
-        getHevcLevel(
-            CodecProfileLevel.HEVCProfileMain10,
-        )
+        if (hevcUnavailableOnEmulator) {
+            0
+        } else {
+            getHevcLevel(
+                CodecProfileLevel.HEVCProfileMain10,
+            )
+        }
 
     private fun getHevcLevel(profile: Int): Int {
         val level = getDecoderLevel(MediaFormat.MIMETYPE_VIDEO_HEVC, profile)

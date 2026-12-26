@@ -296,7 +296,8 @@ fun PreferencesContent(
         val glass = LocalLiquidGlass.current
         // The Control Room picks a section on the left and shows its rows on the right. Subpages
         // with a single group stay a plain list.
-        val twoPane = glass || (expressive && prefList.size > 1)
+        val phoneLayout = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+        val twoPane = !phoneLayout && (glass || (expressive && prefList.size > 1))
         var railFocused by remember { mutableStateOf(true) }
         BackHandler(enabled = expressive && twoPane && !railFocused) {
             railFocusRequester.tryRequestFocus()
@@ -529,7 +530,7 @@ fun PreferencesContent(
                     // the sheet's header wash is translucent, the row's title stayed readable
                     // underneath: two labels drawn on top of each other at every group boundary.
                     // The group name scrolls with its rows instead; the sheet title stays pinned.
-                    if (!glass) {
+                    if (!glass || phoneLayout) {
                         item(key = "group_$groupIndex") { headerContent() }
                     }
                     val groupPreferences =

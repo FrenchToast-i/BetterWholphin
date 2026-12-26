@@ -41,6 +41,8 @@ import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.api.ImageType
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 
 /**
  * A Card for a TV Show Season, but can generally show most items
@@ -161,7 +163,10 @@ fun SeasonCard(
 
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp), // Fixed base spacing
-        modifier = modifier.size(width, height),
+        modifier =
+            modifier
+                .phoneTouchClick(onClick = onClick, onLongClick = onLongClick)
+                .size(width, height),
     ) {
         Card(
             modifier =

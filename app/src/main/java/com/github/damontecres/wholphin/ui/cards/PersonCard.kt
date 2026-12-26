@@ -51,6 +51,8 @@ import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.UUID
 import org.jellyfin.sdk.model.api.PersonKind
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 
 /**
  * A Card for a [Person] such as an actor or director
@@ -106,7 +108,7 @@ fun PersonCard(
     val glass = LocalLiquidGlass.current
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp), // Fixed base spacing
-        modifier = modifier,
+        modifier = modifier.phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
     ) {
         Card(
             modifier =

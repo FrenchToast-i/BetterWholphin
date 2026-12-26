@@ -38,6 +38,8 @@ import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import java.util.UUID
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 
 @Composable
 fun GenreCard(
@@ -71,7 +73,9 @@ fun GenreCard(
     val glass = LocalLiquidGlass.current
     Card(
         modifier =
-            modifier.then(
+            modifier
+                .phoneTouchClick(onClick = onClick, onLongClick = onLongClick)
+                .then(
                 if (expressive) {
                     Modifier.expressiveScale(
                         interactionSource = interactionSource,

@@ -112,6 +112,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 
 /**
  * The new home surface.
@@ -708,6 +709,7 @@ private fun LiveNowCard(
         interactionSource = interactionSource,
         modifier =
             Modifier
+                .phoneTouchClick(onClick = { onClick(feedItem.position, item) })
                 .width(if (expressive) 220.dp else 280.dp)
                 .height(if (expressive) 124.dp else 158.dp)
                 .then(
@@ -1051,6 +1053,10 @@ private fun KeepGoingCard(
         interactionSource = interactionSource,
         modifier =
             Modifier
+                .phoneTouchClick(
+                    onClick = { onClick(feedItem.position, item) },
+                    onLongClick = { onLongClick(feedItem.position, item) },
+                )
                 .width(if (expressive) 220.dp else 280.dp)
                 .height(if (expressive) 124.dp else 158.dp)
                 .then(
@@ -1235,6 +1241,10 @@ private fun NewCard(
         interactionSource = interactionSource,
         modifier =
             Modifier
+                .phoneTouchClick(
+                    onClick = { onClick(feedItem.position, item) },
+                    onLongClick = { onLongClick(feedItem.position, item) },
+                )
                 .width(if (featured) (if (expressive) 260.dp else 300.dp) else (if (expressive) 112.dp else 100.dp))
                 .height(if (featured) (if (expressive) 146.dp else 169.dp) else (if (expressive) 168.dp else 169.dp))
                 .then(

@@ -109,6 +109,7 @@ fun PlaybackController(
         Controller(
             title = item?.title,
             subtitle = item?.subtitleLong,
+            itemId = item?.id?.toString(),
             player = player,
             controllerViewState = controllerViewState,
             showPlay = showPlay,
@@ -226,6 +227,7 @@ fun Controller(
     onShowChannelGuide: () -> Unit = {},
     initialFocusRequester: FocusRequester = remember { FocusRequester() },
     downFocusRequester: FocusRequester? = null,
+    itemId: String? = null,
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     val glass = LocalLiquidGlass.current
@@ -274,7 +276,12 @@ fun Controller(
                         fontSize = subtitleTextSize,
                         maxLines = 1,
                         overflow = TextOverflow.MiddleEllipsis,
-                        modifier = Modifier.fillMaxWidth(.75f),
+                        modifier =
+                            if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
+                                Modifier.weight(1f)
+                            } else {
+                                Modifier.fillMaxWidth(.75f)
+                            },
                     )
                 }
 
@@ -322,14 +329,25 @@ fun Controller(
                         )
                     }
                 } else {
-                    Text(
-                        text = stringResource(R.string.ends_at, endTimeStr),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier =
-                            Modifier
-                                .padding(end = 32.dp),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        com.github.damontecres.wholphin.ui.phone.PhonePlayOnTvAction(
+                            itemId = itemId,
+                            positionMs = player.currentPosition,
+                        )
+                        if (!com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
+                            Text(
+                                text = stringResource(R.string.ends_at, endTimeStr),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier =
+                                    Modifier
+                                        .padding(end = 32.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

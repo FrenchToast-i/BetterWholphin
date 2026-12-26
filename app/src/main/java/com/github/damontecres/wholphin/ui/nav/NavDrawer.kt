@@ -1027,6 +1027,7 @@ private fun GlassTopBarScaffold(
     // rather than inside the padded content box every other page uses.
     val kidsPage = destination is Destination.Kids || destination is Destination.PbsShowPage
     val fullBleed = liveTvGuide || kidsPage || destination is Destination.Home
+    val phone = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
     val glass = LocalLiquidGlass.current
     // Glass hangs the Christmas light string in the top 20dp, so the mini bar starts below it
     // instead of under the bulbs (which hid part of its label). Classic keeps its tight top.
@@ -1062,30 +1063,44 @@ private fun GlassTopBarScaffold(
                 destination is Destination.SubtitleSettings ||
                 destination is Destination.UserAppPreferences
         CompositionLocalProvider(LocalGlassTopBarFocus provides topBarFocusRequester) {
-            DestinationContent(
-                destination = destination,
-                preferences = preferences,
-                onClearBackdrop = onClearBackdrop,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .layerBackdrop(pageBackdrop)
-                        .focusRequester(contentFocusRequester)
-                        .padding(
-                            start = if (fullBleed) 0.dp else GlassTokens.screenInset,
-                            end = if (fullBleed) 0.dp else GlassTokens.screenInset,
-                            // Home and Kids own their top inset so their content can scroll under
-                            // the floating bar. Live TV leaves only the compact bar's height;
-                            // every other page keeps the padded shell.
-                            top =
-                                when {
-                                    liveTvGuide -> compactTop
-                                    destination is Destination.Home -> 0.dp
-                                    kidsPage -> 0.dp
-                                    else -> GlassTokens.contentTop
-                                },
-                        ),
-            )
+            val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+            val phoneDensity =
+                remember(phone, baseDensity) {
+                    if (phone) {
+                        androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * 0.82f)
+                    } else {
+                        baseDensity
+                    }
+                }
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides phoneDensity,
+            ) {
+                DestinationContent(
+                    destination = destination,
+                    preferences = preferences,
+                    onClearBackdrop = onClearBackdrop,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(pageBackdrop)
+                            .focusRequester(contentFocusRequester)
+                            .padding(
+                                start = if (fullBleed) 0.dp else if (phone) 12.dp else GlassTokens.screenInset,
+                                end = if (fullBleed) 0.dp else if (phone) 12.dp else GlassTokens.screenInset,
+                                // Home and Kids own their top inset so their content can scroll under
+                                // the floating bar. Live TV leaves only the compact bar's height;
+                                // every other page keeps the padded shell.
+                                top =
+                                    when {
+                                        liveTvGuide -> compactTop
+                                        destination is Destination.Home -> 0.dp
+                                        kidsPage -> 0.dp
+                                        phone -> 56.dp
+                                        else -> GlassTokens.contentTop
+                                    },
+                            ),
+                )
+            }
         }
         CompositionLocalProvider(LocalLiquidGlassBackdrop provides barBackdrop) {
             GlassTopBar(
@@ -1104,7 +1119,7 @@ private fun GlassTopBarScaffold(
                 // The clock never yields to the library pills: on a full bar it shrinks to a watch
                 // face disc instead (see GlassTopBar), because a television without a clock is a
                 // worse trade than a smaller readout.
-                showClock = preferences.appPreferences.interfacePreferences.showClock,
+                showClock = preferences.appPreferences.interfacePreferences.showClock && !phone,
                 showHome = !topBar.hideHome,
                 showNowPlaying = !topBar.hideNowPlaying,
                 showSettings = !topBar.hideSettings,
@@ -1148,15 +1163,23 @@ private fun GlassTopBarScaffold(
                 // Down from any bar stop enters the page: the geometric search below the capsules
                 // came back empty, which left the page unreachable from the bar.
                 onDownFromBar = { contentFocusRequester.tryRequestFocus("bar down") },
-                miniBar = liveTvGuide,
+                miniBar = liveTvGuide || phone,
                 barFocusRequester = topBarFocusRequester,
                 modifier =
                     Modifier
                         .align(Alignment.TopCenter)
                         .padding(
-                            horizontal = GlassTokens.screenInset,
-                            vertical = if (liveTvGuide) miniBarTop else GlassTokens.barTopInset,
+                            horizontal = if (phone) 12.dp else GlassTokens.screenInset,
+                            vertical = if (phone) 8.dp else if (liveTvGuide) miniBarTop else GlassTokens.barTopInset,
                         ),
+            )
+        }
+        if (phone) {
+            com.github.damontecres.wholphin.ui.phone.PhoneRemoteLauncher(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 12.dp, bottom = 20.dp),
             )
         }
     }
