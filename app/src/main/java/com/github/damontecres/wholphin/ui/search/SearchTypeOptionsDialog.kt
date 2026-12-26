@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.search
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -100,7 +102,7 @@ fun SearchTypeOptionsDialogContent(
                             } else {
                                 Modifier
                             },
-                        ),
+                        ).phoneTouchClick(onClick = { onClick.invoke(searchableType) }),
                 )
             }
             if (discoverAvailable) {
@@ -136,7 +138,7 @@ fun SearchTypeOptionsDialogContent(
                                 } else {
                                     Modifier
                                 },
-                            ),
+                            ).phoneTouchClick(onClick = onClickDiscover),
                     )
                 }
             }

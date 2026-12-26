@@ -243,7 +243,7 @@ private fun SeekBarDisplay(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(48.dp)
                     .then(
                         if (enabled && onSeekFraction != null) {
                             Modifier.pointerInput(onSeekFraction) {

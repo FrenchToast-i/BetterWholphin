@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.components
 
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -179,9 +181,10 @@ fun TabbedPage(
     // top-right. In glass mode the clock lives in the top bar, above this content entirely, so
     // the reservation only made a long tab row start scrolling early.
     val glass = LocalLiquidGlass.current
+    val phone = isPhoneLayout()
     val endPadding =
-        remember(isShowClock, glass) {
-            if (isShowClock && !glass) {
+        remember(isShowClock, glass, phone) {
+            if (isShowClock && !glass && !phone) {
                 184.dp
             } else {
                 0.dp
@@ -245,9 +248,10 @@ fun <T> KeyedTabbedPage(
     // top-right. In glass mode the clock lives in the top bar, above this content entirely, so
     // the reservation only made a long tab row start scrolling early.
     val glass = LocalLiquidGlass.current
+    val phone = isPhoneLayout()
     val endPadding =
-        remember(isShowClock, glass) {
-            if (isShowClock && !glass) {
+        remember(isShowClock, glass, phone) {
+            if (isShowClock && !glass && !phone) {
                 184.dp
             } else {
                 0.dp

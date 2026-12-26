@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.components
 
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
@@ -293,7 +295,7 @@ private fun GlassTabScroller(
                 modifier =
                     Modifier
                         .offset { IntOffset(lensLeftAt(dragAnimation.value).roundToInt(), 0) }
-                        .height(GlassTokens.pillHeight - 8.dp)
+                        .height(if (isPhoneLayout()) 48.dp else GlassTokens.pillHeight - 8.dp)
                         .layout { measurable, constraints ->
                             val w = lensWidthAt(dragAnimation.value).roundToInt().coerceAtLeast(0)
                             val placeable =
@@ -655,7 +657,7 @@ private fun GlassTab(
             modifier
                 // 42dp inside the 50dp strip: the same 4dp inset the top bar's selected pill
                 // uses, so both pieces of chrome seat their controls identically.
-                .height(GlassTokens.pillHeight - 8.dp)
+                .height(if (isPhoneLayout()) 48.dp else GlassTokens.pillHeight - 8.dp)
                 .bringIntoViewRequester(bringIntoViewRequester)
                 .phoneTouchClick(onClick = onClick)
                 // Keep the tab under the D-pad on screen when the strip is wider than the page

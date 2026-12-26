@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.components
 
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -363,14 +365,7 @@ fun CollectionFolderHeader(
             val endPadding =
                 16.dp + if (sortAndDirection.sort == ItemSortBy.SORT_NAME) 24.dp else 0.dp
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier
-                        .padding(start = 16.dp, end = endPadding)
-                        .fillMaxWidth(),
-            ) {
+            val leftControls: @androidx.compose.runtime.Composable () -> Unit = {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -411,9 +406,8 @@ fun CollectionFolderHeader(
                             ),
                     )
                 }
-
-                Spacer(Modifier.weight(1f))
-
+            }
+            val rightControls: @androidx.compose.runtime.Composable () -> Unit = {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -436,6 +430,29 @@ fun CollectionFolderHeader(
                     }
                 }
             }
+            if (isPhoneLayout()) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = endPadding).fillMaxWidth(),
+                ) {
+                    leftControls()
+                    if (playEnabled) rightControls()
+                }
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier
+                            .padding(start = 16.dp, end = endPadding)
+                            .fillMaxWidth(),
+                ) {
+                    leftControls()
+                    Spacer(Modifier.weight(1f))
+                    rightControls()
+                }
+            }
         }
     }
 }
+

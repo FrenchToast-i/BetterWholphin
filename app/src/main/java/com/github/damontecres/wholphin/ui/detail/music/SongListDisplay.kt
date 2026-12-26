@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.music
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -199,7 +201,7 @@ fun SongListItem(
                 } else {
                     ListItemDefaults.scale(1f, 1f, .95f)
                 },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
         )
         if (showMoreButton) {
             Button(

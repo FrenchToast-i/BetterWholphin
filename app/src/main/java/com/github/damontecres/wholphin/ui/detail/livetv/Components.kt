@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -148,7 +150,8 @@ fun Program(
                 // Height is explicit: the guide measures a programme against an unbounded
                 // vertical constraint. A fixed height makes the block own its slot.
                 .fillMaxWidth()
-                .height(cellHeight),
+                .height(cellHeight)
+                .phoneTouchClick(enabled = !filler, onClick = onClick, onLongClick = onLongClick),
     ) {
         if (filler) {
             Spacer(Modifier.fillMaxSize())
@@ -283,7 +286,8 @@ fun Channel(
                     } else {
                         Modifier
                     },
-                ).fillMaxSize(),
+                ).fillMaxSize()
+                    .phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.preferences
 
+import com.github.damontecres.wholphin.ui.components.phoneDialogWidth
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -115,7 +117,7 @@ fun StringInputDialog(
                     .backdropOverlayGuard()
                     .selectKeyPressGuard()
                     .padding(16.dp)
-                    .width(512.dp)
+                    .phoneDialogWidth(512.dp)
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
                     .ifElse(
                         glass,

@@ -355,7 +355,7 @@ fun <T : CardGridItem> CardGrid(
                         contentPadding =
                             PaddingValues(
                                 top = if (phone) 4.dp else 16.dp,
-                                bottom = if (phone) 24.dp else 16.dp,
+                                bottom = if (phone) 48.dp else 16.dp,
                             ),
                         modifier =
                             Modifier

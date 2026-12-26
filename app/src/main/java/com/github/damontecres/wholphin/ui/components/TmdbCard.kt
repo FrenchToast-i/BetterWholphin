@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.components
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -156,7 +158,7 @@ fun TmdbPosterCard(
                         } else {
                             Modifier.glassCardMotion(interactionSource)
                         },
-                    ),
+                    ).phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
             shape = if (expressive || glass) glassCardShape() else CardDefaults.shape(),
             border = if (expressive || glass) glassCardBorder() else CardDefaults.border(),
             glow = if (expressive || glass) glassCardGlow() else CardDefaults.glow(),

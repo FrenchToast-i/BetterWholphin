@@ -85,7 +85,7 @@ fun GlassToggle(
                     .background(trackColor)
                     .border(1.dp, borderColor, RoundedCornerShape(18.dp))
                     .clickable(
-                        enabled = enabled,
+                        enabled = enabled && !isPhoneLayout(),
                         interactionSource = interactionSource,
                         indication = null,
                     ) { onCheckedChange(!checked) },

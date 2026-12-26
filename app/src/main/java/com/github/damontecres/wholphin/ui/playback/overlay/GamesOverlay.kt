@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.playback.overlay
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -185,7 +187,8 @@ private fun GameCard(
     val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
-        modifier = modifier.width(GAME_CARD_WIDTH).aspectRatio(16f / 9f).glassCardMotion(interactionSource),
+        modifier = modifier.width(GAME_CARD_WIDTH).aspectRatio(16f / 9f).glassCardMotion(interactionSource)
+            .phoneTouchClick(onClick = onClick),
         onLongClick = {},
         interactionSource = interactionSource,
         shape = glassCardShape(),

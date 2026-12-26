@@ -1,5 +1,9 @@
 package com.github.damontecres.wholphin.ui.setup
 
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+
+import androidx.compose.foundation.clickable
+
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -80,6 +84,18 @@ fun PinEntry(
         )
         PinArrowRow(Modifier.align(Alignment.CenterHorizontally))
         PinEntryDots(input.length, Modifier.align(Alignment.CenterHorizontally))
+        if (isPhoneLayout()) {
+            PinTouchKeypad(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                onKey = { ch ->
+                    val str = if (ch == 'B') input.dropLast(1) else input + ch
+                    if (str != input) {
+                        onTextChange.invoke(str)
+                        input = str
+                    }
+                },
+            )
+        }
 
         TextButton(
             onClick = onClickServerAuth,
@@ -187,6 +203,19 @@ fun PinEntryCreate(
         )
         PinArrowRow(Modifier.align(Alignment.CenterHorizontally))
         PinEntryDots(input.length, Modifier.align(Alignment.CenterHorizontally))
+        if (isPhoneLayout()) {
+            PinTouchKeypad(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                onKey = { ch ->
+                    val str = if (ch == 'B') input.dropLast(1) else input + ch
+                    if (str != input) {
+                        onTextChange.invoke(str)
+                        input = str
+                    }
+                },
+                onConfirm = onConfirm?.let { { it(input) } },
+            )
+        }
         if (onConfirm != null) {
             Text(
                 text = stringResource(R.string.press_enter_to_confirm),
@@ -277,6 +306,68 @@ fun PinEntryDots(
                             },
                         ).size(if (expressive) 10.dp else 8.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun PinTouchKeypad(
+    onKey: (Char) -> Unit,
+    modifier: Modifier = Modifier,
+    onConfirm: (() -> Unit)? = null,
+) {
+    val ink = if (LocalLiquidGlass.current) Color.White else MaterialTheme.colorScheme.onSurface
+    val rows =
+        listOf(
+            listOf('1', '2', '3'),
+            listOf('4', '5', '6'),
+            listOf('7', '8', '9'),
+            listOf('B', '0', if (onConfirm != null) 'E' else 'D'),
+        )
+    Column(
+        modifier = modifier.padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        rows.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { ch ->
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(width = 68.dp, height = 44.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .clickable {
+                                    when (ch) {
+                                        'B' -> onKey('B')
+                                        'E' -> onConfirm?.invoke()
+                                        else -> onKey(ch)
+                                    }
+                                },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (ch == 'B') "DEL" else ch.toString(),
+                            color = ink,
+                        )
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf('U' to "Up", 'L' to "Left", 'R' to "Right", 'D' to "Down").forEach { (ch, label) ->
+                Box(
+                    modifier =
+                        Modifier
+                            .size(width = 50.dp, height = 44.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .clickable { onKey(ch) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = label, color = ink, fontSize = 11.sp)
+                }
+            }
         }
     }
 }

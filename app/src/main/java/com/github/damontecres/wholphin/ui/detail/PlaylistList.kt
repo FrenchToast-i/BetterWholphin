@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import android.view.Gravity
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -149,7 +151,7 @@ fun PlaylistList(
                             } else {
                                 Modifier
                             },
-                        ),
+                        ).phoneTouchClick(onClick = { onClick.invoke(playlist) }),
             )
         }
         if (createEnabled) {
@@ -190,7 +192,7 @@ fun PlaylistList(
                                 } else {
                                     Modifier
                                 },
-                            ),
+                            ).phoneTouchClick(onClick = { showCreateDialog = true }),
                 )
             }
         }

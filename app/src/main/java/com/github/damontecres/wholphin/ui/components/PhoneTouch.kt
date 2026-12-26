@@ -6,9 +6,17 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -50,9 +58,21 @@ fun Modifier.phoneTouchClick(
     if (!isPhoneLayout()) return this
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnLongClick by rememberUpdatedState(onLongClick)
-    return pointerInput(enabled) {
+    val pressed = remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    return this
+        .focusRequester(focusRequester)
+        .drawWithContent {
+            drawContent()
+            if (pressed.value) {
+                drawRect(Color.White.copy(alpha = 0.14f))
+            }
+        }
+        .pointerInput(enabled) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            pressed.value = true
+            try {
             val longClick = currentOnLongClick
             var moved = false
             var up = false
@@ -70,6 +90,7 @@ fun Modifier.phoneTouchClick(
                     }
                 }
                 if (!moved && up && enabled) {
+                    runCatching { focusRequester.requestFocus() }
                     currentOnClick()
                 }
             } else {
@@ -113,12 +134,23 @@ fun Modifier.phoneTouchClick(
                         }
                     }
                 } else if (!longFired && !moved && up && result == "up" && enabled) {
+                    runCatching { focusRequester.requestFocus() }
                     currentOnClick()
                 }
+            }
+            } finally {
+                pressed.value = false
             }
         }
     }
 }
+
+/**
+ * Keeps a TV dialog's fixed width on television, and shrinks it to fit a phone in portrait.
+ */
+@Composable
+fun Modifier.phoneDialogWidth(max: Dp): Modifier =
+    if (isPhoneLayout()) this.fillMaxWidth(0.94f) else this.width(max)
 
 /**
  * Long-press aware variant kept for cards that open a context menu. Uses the same Initial-pass

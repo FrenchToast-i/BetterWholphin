@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail
 
+import androidx.compose.foundation.layout.fillMaxWidth
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -242,6 +244,34 @@ fun CollectionFolderLiveTv(
                 onClearFilters = { filters = LiveTvFilters() },
                 modifier = Modifier.fillMaxSize(),
             )
+        } else if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
+            Column(Modifier.fillMaxSize()) {
+                androidx.compose.foundation.layout.Row(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    com.github.damontecres.wholphin.ui.components.TextButton(
+                        onClick = { showFilters = true },
+                    ) {
+                        androidx.tv.material3.Text(androidx.compose.ui.res.stringResource(R.string.live_tv_filters))
+                    }
+                    com.github.damontecres.wholphin.ui.components.TextButton(
+                        onClick = { showSearch = true },
+                    ) {
+                        androidx.tv.material3.Text(androidx.compose.ui.res.stringResource(R.string.search))
+                    }
+                }
+                com.github.damontecres.wholphin.ui.detail.livetv.LiveTvChannelsTab(
+                    onClickChannel = { channel -> viewModel.tuneChannel(channel) },
+                    onLongClickChannel = { channel -> channelActions = channel },
+                    onClearFilters = { filters = LiveTvFilters() },
+                    modifier = Modifier.fillMaxSize().weight(1f),
+                    tabFocusRequester = filterFocusRequester,
+                    channelFilter = { it.id in filteredIds },
+                    viewModel = viewModel,
+                )
+            }
         } else {
             Column(Modifier.fillMaxSize()) {
                 GuideInfoHeader(

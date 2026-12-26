@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.components
 
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+
 import android.content.res.Resources
 import android.view.KeyEvent
 import androidx.annotation.StringRes
@@ -458,7 +460,7 @@ fun ScrollableDialog(
                     Modifier
                         .backdropOverlayGuard()
                         .selectKeyPressGuard()
-                        .width(width)
+                        .then(if (isPhoneLayout()) Modifier.fillMaxWidth(0.94f) else Modifier.width(width))
                         .heightIn(max = maxHeight)
                         .focusable()
                         .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)

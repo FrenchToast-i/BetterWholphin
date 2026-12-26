@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.preferences
 
+import com.github.damontecres.wholphin.ui.components.phoneDialogWidth
+
 import android.content.Context
 import android.content.res.XmlResourceParser
 import androidx.compose.foundation.layout.Box
@@ -222,7 +224,7 @@ fun LocaleChoiceDialog(
                                 } else {
                                     Modifier
                                 },
-                            ).width(480.dp)
+                            ).phoneDialogWidth(480.dp)
                             .glassDialogSurface(
                                 shape =
                                     when {

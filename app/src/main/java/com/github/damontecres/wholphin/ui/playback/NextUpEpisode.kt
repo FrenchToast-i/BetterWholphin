@@ -1,5 +1,9 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import androidx.compose.foundation.background
@@ -96,7 +100,7 @@ fun NextUpEpisode(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .padding(horizontal = if (isPhoneLayout()) 12.dp else 24.dp, vertical = 16.dp),
         ) {
             Text(
                 text = stringResource(R.string.next_up) + "...",
@@ -106,7 +110,7 @@ fun NextUpEpisode(
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(32.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isPhoneLayout()) 12.dp else 32.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(8.dp),
             ) {
@@ -199,7 +203,7 @@ fun NextUpCard(
     val ink =
         if (LocalLiquidGlass.current) Color.White else MaterialTheme.colorScheme.onSurface
     Card(
-        modifier = modifier,
+        modifier = modifier.phoneTouchClick(onClick = onClick),
         onClick = onClick,
         interactionSource = interactionSource,
     ) {

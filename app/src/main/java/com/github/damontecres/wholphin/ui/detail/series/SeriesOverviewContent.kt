@@ -207,9 +207,10 @@ fun SeriesOverviewContent(
                         .focusGroup()
                         .bringIntoViewRequester(bringIntoViewRequester),
             ) {
+                val phoneHeader = isPhoneLayout()
                 val paddingValues =
-                    remember(preferences.appPreferences.interfacePreferences.showClock) {
-                        if (preferences.appPreferences.interfacePreferences.showClock) {
+                    remember(preferences.appPreferences.interfacePreferences.showClock, phoneHeader) {
+                        if (preferences.appPreferences.interfacePreferences.showClock && !phoneHeader) {
                             PaddingValues(start = 0.dp, end = 184.dp)
                         } else {
                             PaddingValues(start = 0.dp, end = 16.dp)

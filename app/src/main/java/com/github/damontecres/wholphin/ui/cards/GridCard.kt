@@ -204,10 +204,10 @@ fun GridCard(
                     Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
-                        .size(34.dp),
+                        .size(48.dp),
                 glassFilled = true,
                 contentPadding = PaddingValues(0.dp),
-                contentHeight = 28.dp,
+                contentHeight = 40.dp,
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(

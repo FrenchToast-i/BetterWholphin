@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.music
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
@@ -305,7 +307,7 @@ private fun MoreGlyphButton(
             glassFilled = true,
             contentPadding = PaddingValues(0.dp),
             contentHeight = size,
-            modifier = Modifier.size(size),
+            modifier = Modifier.size(size).phoneTouchClick(onClick = onClick),
         ) {
             TransportGlyph(
                 glyph = stringResource(R.string.fa_ellipsis),
@@ -375,7 +377,8 @@ private fun QueueRow(
                 .onFocusChanged {
                     focused = it.isFocused
                     onInteraction()
-                },
+                }
+                .phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
         shape = ClickableSurfaceDefaults.shape(if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(10.dp)),
         colors =
             ClickableSurfaceDefaults.colors(

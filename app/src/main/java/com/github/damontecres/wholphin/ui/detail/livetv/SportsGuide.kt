@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -294,7 +296,8 @@ private fun SportsFeature(
                 // Focus is the earliest honest sign that this game is the one about to be
                 // pressed, so the stream is opened now instead of after the press.
                 .onFocusChanged { if (it.isFocused) onFocus() }
-                .glassCardMotion(interactionSource),
+                .glassCardMotion(interactionSource)
+                .phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
         onLongClick = onLongClick,
         interactionSource = interactionSource,
         shape = glassCardShape(),
@@ -657,7 +660,8 @@ private fun SportsProgramCard(
                 .width(CARD_WIDTH)
                 .aspectRatio(16f / 9f)
                 .onFocusChanged { if (it.isFocused) onFocus() }
-                .glassCardMotion(interactionSource),
+                .glassCardMotion(interactionSource)
+                .phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
         onLongClick = onLongClick,
         interactionSource = interactionSource,
         shape = glassCardShape(),

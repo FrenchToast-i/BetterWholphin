@@ -1,5 +1,9 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import com.github.damontecres.wholphin.ui.components.phoneDialogWidth
+
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
@@ -74,8 +78,7 @@ fun LiveChannelGuideDialog(
                 modifier =
                     Modifier
                         .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.92f) else Modifier)
-                        .widthIn(max = 760.dp)
-                        .width(760.dp)
+                        .phoneDialogWidth(760.dp)
                         .height(430.dp)
                         // BasicDialog already draws the pane (glass in Liquid Glass). Painting an
                         // opaque slab inside it hid the frosted material completely.
@@ -145,7 +148,7 @@ private fun ChannelRow(
     val expressive = LocalMaterialExpressive.current
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(44.dp),
+        modifier = modifier.fillMaxWidth().height(48.dp).phoneTouchClick(onClick = onClick),
         shape = ClickableSurfaceDefaults.shape(if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(8.dp)),
         colors =
             ClickableSurfaceDefaults.colors(

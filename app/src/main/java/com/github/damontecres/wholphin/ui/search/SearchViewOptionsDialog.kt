@@ -1,5 +1,9 @@
 package com.github.damontecres.wholphin.ui.search
 
+import com.github.damontecres.wholphin.ui.components.phoneDialogWidth
+
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import android.view.Gravity
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +75,7 @@ fun SearchViewOptionsDialog(
                 Modifier
                     .backdropOverlayGuard()
                     .selectKeyPressGuard()
-                    .width(400.dp)
+                    .phoneDialogWidth(400.dp)
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
                     // The old hand-rolled background was an opaque elevation surface, which on a
                     // glass page read as a grey card pasted over the artwork. The shared dialog
@@ -133,7 +137,7 @@ fun SearchViewOptionsDialog(
                                 } else {
                                     Modifier
                                 },
-                            ),
+                            ).phoneTouchClick(onClick = { onCombinedResultsChange(!combinedResults) }),
                     )
 
                     ListItem(
@@ -174,7 +178,7 @@ fun SearchViewOptionsDialog(
                                 } else {
                                     Modifier
                                 },
-                            ),
+                            ).phoneTouchClick(onClick = { onVoiceSearchButtonVisibleChange(!voiceSearchButtonVisible) }),
                     )
 
                     ListItem(
@@ -199,7 +203,7 @@ fun SearchViewOptionsDialog(
                                 } else {
                                     Modifier
                                 },
-                            ),
+                            ).phoneTouchClick(onClick = onClickFilterTypes),
                     )
                 }
             }

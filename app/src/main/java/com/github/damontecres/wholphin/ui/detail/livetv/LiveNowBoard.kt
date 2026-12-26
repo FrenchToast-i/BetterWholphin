@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -273,7 +275,8 @@ private fun NowHero(
                 .padding(horizontal = pageStartPadding())
                 .fillMaxWidth()
                 .height(190.dp)
-                .glassCardMotion(interactionSource),
+                .glassCardMotion(interactionSource)
+                .phoneTouchClick(onClick = onWatch, onLongClick = onLongClick),
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),
@@ -499,7 +502,8 @@ private fun NowProgramCard(
         onClick = onClick,
         onLongClick = onLongClick,
         interactionSource = interactionSource,
-        modifier = Modifier.width(270.dp).aspectRatio(16f / 9f).glassCardMotion(interactionSource),
+        modifier = Modifier.width(270.dp).aspectRatio(16f / 9f).glassCardMotion(interactionSource)
+            .phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),
@@ -664,7 +668,8 @@ private fun ChannelRailCard(
         onClick = onClick,
         onLongClick = onLongClick,
         interactionSource = interactionSource,
-        modifier = modifier.width(230.dp).height(112.dp).glassCardMotion(interactionSource),
+        modifier = modifier.width(230.dp).height(112.dp).glassCardMotion(interactionSource)
+            .phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),

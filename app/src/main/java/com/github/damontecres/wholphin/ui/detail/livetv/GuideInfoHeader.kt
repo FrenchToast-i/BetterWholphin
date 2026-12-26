@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -215,6 +217,7 @@ fun GuideInfoHeader(
                 modifier =
                     Modifier
                         .size(if (expressive) 44.dp else 40.dp)
+                        .phoneTouchClick(onClick = onOpenFilters)
                         .then(
                             if (filterFocusRequester != null) {
                                 Modifier.focusRequester(filterFocusRequester)

@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.preferences
 
+import com.github.damontecres.wholphin.ui.components.phoneDialogWidth
+
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -314,7 +316,7 @@ fun NavDrawerPreferenceListItemPreview() {
             onClick = {},
             onMoveUp = {},
             onMoveDown = { },
-            modifier = Modifier.width(360.dp),
+            modifier = Modifier.phoneDialogWidth(360.dp),
         )
     }
 }

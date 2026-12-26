@@ -1,5 +1,19 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import androidx.compose.ui.platform.LocalContext
+
+import androidx.compose.runtime.DisposableEffect
+
+import android.provider.Settings
+
+import android.content.pm.ActivityInfo
+
+import android.content.ContextWrapper
+
+import android.content.Context
+
+import android.app.Activity
+
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -133,6 +147,27 @@ fun PlaybackPage(
             creationCallback = { it.create(destination) },
         ),
 ) {
+    // Phones watch video in landscape. Auto-rotate off (locked portrait) keeps the current
+    // orientation, which is the way to stay portrait if that is what the viewer wants.
+    val rotationContext = LocalContext.current
+    val rotationPhone = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+    val rotationActivity = remember(rotationContext) { rotationContext.findActivity() }
+    DisposableEffect(rotationActivity, rotationPhone) {
+        val previous = rotationActivity?.requestedOrientation
+        val autoRotate =
+            Settings.System.getInt(rotationContext.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 1) == 1
+        val rotate = rotationActivity != null && rotationPhone && autoRotate
+        if (rotate) {
+            rotationActivity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        onDispose {
+            if (rotationActivity != null && previous != null && previous != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                rotationActivity.requestedOrientation = previous
+            } else if (rotate) {
+                rotationActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
     LifecycleStartEffect(destination) {
         onStopOrDispose {
             // A streamed title whose library copy has landed re-opens that copy in its place, so
@@ -1069,4 +1104,14 @@ fun PlaybackPageContent(
             enableVideoScale = player !is MpvPlayer,
         )
     }
+}
+
+
+private fun Context.findActivity(): Activity? {
+    var ctx: Context? = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
 }

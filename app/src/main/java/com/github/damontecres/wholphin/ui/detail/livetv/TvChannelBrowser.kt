@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
@@ -368,7 +370,8 @@ private fun ChannelListRow(
                     } else {
                         Modifier
                     },
-                ),
+                )
+                .phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -601,7 +604,8 @@ private fun TvChannelCard(
     val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
-        modifier = modifier.aspectRatio(16f / 9f).glassCardMotion(interactionSource),
+        modifier = modifier.aspectRatio(16f / 9f).glassCardMotion(interactionSource)
+            .phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
         onLongClick = onLongClick,
         interactionSource = interactionSource,
         shape = glassCardShape(),

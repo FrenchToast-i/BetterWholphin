@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.preferences.user
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import androidx.annotation.StringRes
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -166,7 +168,7 @@ fun FilterableLanguagePreference(
                                     } else {
                                         Modifier
                                     },
-                                ),
+                                ).phoneTouchClick(onClick = { onClickOption.invoke(option) }),
                     )
                 }
             }

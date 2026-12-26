@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.discover
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -284,7 +286,7 @@ fun ChooseProfile(
                 } else {
                     Modifier
                 },
-            ),
+            ).phoneTouchClick(onClick = { showProfileDialog = true }),
     )
     if (showProfileDialog) {
         val params =
@@ -364,7 +366,7 @@ fun ChooseFolder(
                 } else {
                     Modifier
                 },
-            ),
+            ).phoneTouchClick(onClick = { showFolderDialog = true }),
     )
     if (showFolderDialog) {
         val params =

@@ -1,5 +1,9 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
+import com.github.damontecres.wholphin.ui.components.phoneDialogWidth
+
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
@@ -461,7 +465,7 @@ fun LiveTvSearchDialog(
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.width(720.dp).heightIn(max = 470.dp).padding(20.dp),
+            modifier = Modifier.phoneDialogWidth(720.dp).heightIn(max = 470.dp).padding(20.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -596,7 +600,7 @@ private fun SearchResultRow(
                 )
             }
         },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().phoneTouchClick(onClick = onClick),
     )
 }
 

@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.multiview
 
+import com.github.damontecres.wholphin.ui.components.phoneDialogWidth
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,7 +93,7 @@ fun MultiViewLayoutDialog(
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(18.dp),
-            modifier = Modifier.width(840.dp).padding(28.dp),
+            modifier = Modifier.phoneDialogWidth(840.dp).padding(28.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
@@ -337,7 +339,7 @@ fun HorizontalGamePickerDialog(
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.width(680.dp).heightIn(max = 486.dp).padding(24.dp),
+            modifier = Modifier.phoneDialogWidth(680.dp).heightIn(max = 486.dp).padding(24.dp),
         ) {
             Text(
                 text = stringResource(R.string.live_game_wall_pick_title),

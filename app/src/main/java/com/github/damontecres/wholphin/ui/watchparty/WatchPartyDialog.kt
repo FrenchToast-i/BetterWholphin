@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.watchparty
 
+import com.github.damontecres.wholphin.ui.components.phoneDialogWidth
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -104,7 +106,7 @@ fun WatchPartyDialog(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier =
                 Modifier
-                    .width(620.dp)
+                    .phoneDialogWidth(620.dp)
                     .padding(24.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

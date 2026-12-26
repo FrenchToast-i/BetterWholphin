@@ -88,7 +88,7 @@ fun PhoneRemoteLauncher(
         modifier = modifier,
         glassFilled = true,
         contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 16.dp, vertical = 0.dp),
-        contentHeight = if (compact) 36.dp else 48.dp,
+        contentHeight = 48.dp,
     ) {
         Text(
             text = "Remote",
@@ -124,7 +124,7 @@ fun PhonePlayOnTvAction(
         modifier = modifier,
         glassFilled = true,
         contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 12.dp, vertical = 0.dp),
-        contentHeight = if (compact) 36.dp else 48.dp,
+        contentHeight = 48.dp,
     ) {
         Text(
             text = "Play on TV",

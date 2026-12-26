@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.setup
 
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -162,8 +164,13 @@ fun SwitchUserContent(
                                         Modifier
                                     },
                                 ).align(Alignment.CenterStart)
-                                .padding(start = 72.dp)
-                                .width(470.dp),
+                                .then(
+                                    if (isPhoneLayout()) {
+                                        Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+                                    } else {
+                                        Modifier.padding(start = 72.dp).width(470.dp)
+                                    },
+                                ),
                     ) {
                         Text(
                             text = stringResource(R.string.who_is_watching),
@@ -212,7 +219,7 @@ fun SwitchUserContent(
                                 } else {
                                     Color.White.copy(alpha = 0.46f)
                                 },
-                            modifier = Modifier.padding(top = 8.dp).width(390.dp),
+                            modifier = Modifier.padding(top = 8.dp).then(if (isPhoneLayout()) Modifier.fillMaxWidth() else Modifier.width(390.dp)),
                         )
                     }
                     UserList(
@@ -247,7 +254,7 @@ fun SwitchUserContent(
                                         Modifier
                                     },
                                 ).align(Alignment.TopEnd)
-                                .padding(top = 84.dp, end = 60.dp),
+                                .padding(top = if (isPhoneLayout()) 20.dp else 84.dp, end = if (isPhoneLayout()) 12.dp else 60.dp),
                 )
                 val resources = LocalResources.current
                 val message =
@@ -287,7 +294,7 @@ fun SwitchUserContent(
                     Modifier
                         .focusGroup()
                         .padding(16.dp)
-                        .fillMaxWidth(.4f),
+                        .fillMaxWidth(if (isPhoneLayout()) 0.94f else .4f),
             ) {
                 if (useQuickConnect) {
                     val quickConnectButtonFocus = remember { FocusRequester() }

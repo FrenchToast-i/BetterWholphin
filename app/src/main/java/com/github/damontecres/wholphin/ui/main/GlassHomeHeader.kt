@@ -125,7 +125,7 @@ fun GlassHomeHeader(
             modifier
                 .padding(bottom = 8.dp)
                 .fillMaxWidth(if (isPhoneLayout()) 1f else 0.56f)
-                .height(160.dp),
+                .height(if (isPhoneLayout()) 196.dp else 160.dp),
         shape = RoundedCornerShape(GlassTokens.panelRadius),
         // A hero carries a title logo as well as copy, and a logo is drawn in its own colours:
         // clear glass over artwork of the same hue makes it vanish, so the hero is tinted where

@@ -1,5 +1,9 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
@@ -568,7 +572,8 @@ private fun ActiveRecordingCard(
         onClick = onClick,
         onLongClick = onLongClick,
         interactionSource = interactionSource,
-        modifier = modifier.width(370.dp).height(176.dp).glassCardMotion(interactionSource),
+        modifier = modifier.width(if (isPhoneLayout()) 320.dp else 370.dp).height(176.dp).glassCardMotion(interactionSource)
+            .phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),
@@ -717,7 +722,8 @@ private fun ScheduledRecordingRow(
                     } else {
                         Modifier
                     },
-                ),
+                )
+                .phoneTouchClick(onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -826,7 +832,8 @@ private fun FolderCard(
     Card(
         onClick = onClick,
         interactionSource = interactionSource,
-        modifier = modifier.width(220.dp).height(82.dp).glassCardMotion(interactionSource),
+        modifier = modifier.width(if (isPhoneLayout()) 190.dp else 220.dp).height(82.dp).glassCardMotion(interactionSource)
+            .phoneTouchClick(onClick = onClick),
         shape = glassCardShape(),
         border = glassCardBorder(),
         glow = glassCardGlow(),

@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.playback
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -267,7 +269,7 @@ fun SubtitleInfo(
                 } else {
                     Modifier
                 },
-            ),
+            ).phoneTouchClick(onClick = { onClick.invoke(subtitle) }),
     )
 }
 

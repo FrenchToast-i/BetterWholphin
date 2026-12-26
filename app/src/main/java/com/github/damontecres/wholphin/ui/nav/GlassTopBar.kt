@@ -379,7 +379,7 @@ fun GlassTopBar(
             val pill = GlassTokens.pillHeight
             val destCapsule: @Composable (Modifier) -> Unit = { mod ->
                 GlassCapsule(
-                    modifier = mod.height(38.dp),
+                    modifier = mod.height(if (phone) 48.dp else 38.dp),
                     contentPadding = PaddingValues(horizontal = 5.dp, vertical = 3.dp),
                 ) {
                     LazyRow(
@@ -531,8 +531,8 @@ fun GlassTopBar(
         // labels or the enabled controls change, so the bar can afford to know its own width
         // instead of guessing from a count.
         val compactTab = GlassType.tab.copy(fontSize = 14.sp)
-        val pillHeight = if (miniBar) 38.dp else GlassTokens.pillHeight
-        val barHeight = if (miniBar) 38.dp else GlassTokens.barHeight
+        val pillHeight = if (miniBar && !phone) 38.dp else GlassTokens.pillHeight
+        val barHeight = if (miniBar && !phone) 38.dp else GlassTokens.barHeight
         val barGap = if (miniBar) 6.dp else BarGap
 
         fun capsuleWidth(compact: Boolean): Dp {

@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.detail.music
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
@@ -433,7 +435,7 @@ internal fun TransportKey(
                     } else {
                         Modifier
                     },
-                ),
+                ).phoneTouchClick(enabled = enabled, onClick = onClick),
     ) {
         TransportGlyph(
             glyph = glyph,

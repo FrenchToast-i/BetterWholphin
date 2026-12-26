@@ -1,5 +1,9 @@
 package com.github.damontecres.wholphin.ui.detail.discover
 
+import com.github.damontecres.wholphin.ui.components.phoneDialogWidth
+
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+
 import android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -351,7 +355,7 @@ fun SeasonListItem(
                 } else {
                     Modifier
                 },
-            ),
+            ).phoneTouchClick(onClick = onClick),
     )
 }
 
@@ -504,7 +508,7 @@ fun RequestSeasonsPreview() {
             requestEnabled = true,
             request4kEnabled = true,
             onSubmit = { },
-            modifier = Modifier.width(400.dp),
+            modifier = Modifier.phoneDialogWidth(400.dp),
         )
     }
 }
