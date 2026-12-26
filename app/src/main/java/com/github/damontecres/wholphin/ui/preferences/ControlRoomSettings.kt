@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.preferences
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -134,7 +135,8 @@ internal fun ExpressiveSettingsRail(
                             focusedScale = ExpressiveTokens.rowFocusScale,
                             pressedScale = ExpressiveTokens.pressScale,
                         ).wholphinFocusRim(focused, selected = active && false, shape = shape)
-                        .then(if (active && focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+                        .then(if (active && focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                        .phoneTouchClick { onSelect(index) },
                 scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
                 glow = ClickableSurfaceDefaults.glow(Glow.None, Glow.None, Glow.None),
                 colors =
@@ -293,6 +295,7 @@ private fun LookOptionPill(
         modifier =
             modifier
                 .heightIn(min = 48.dp)
+                .phoneTouchClick(onClick = onClick)
                 .expressiveScale(
                     interactionSource = interactionSource,
                     focusedScale = 1.06f,
@@ -545,6 +548,7 @@ private fun PaletteSwatches(
                     modifier =
                         Modifier
                             .size(48.dp)
+                            .phoneTouchClick { onSelectTheme(theme) }
                             .expressiveScale(
                                 interactionSource = interactionSource,
                                 focusedScale = 1.08f,
@@ -762,6 +766,7 @@ private fun ContrastPill(
         modifier =
             modifier
                 .heightIn(min = 48.dp)
+                .phoneTouchClick(onClick = onClick)
                 .expressiveScale(
                     interactionSource = interactionSource,
                     focusedScale = 1.06f,

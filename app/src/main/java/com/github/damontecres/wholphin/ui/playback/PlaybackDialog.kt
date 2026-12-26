@@ -5,6 +5,7 @@ import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import com.github.damontecres.wholphin.ui.components.glassMenuRowColors
 import com.github.damontecres.wholphin.ui.components.glassMenuRowShape
 import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
@@ -539,6 +540,7 @@ fun SubtitleChoiceBottomDialog(
                         modifier =
                             Modifier
                                 .focusRequester(firstFocusRequester)
+                                .phoneTouchClick { onSelectChoice(TrackIndex.DISABLED) }
                                 .onKeyEvent {
                                     if (focused && isUp(it) && it.type == KeyEventType.KeyDown) {
                                         scope.launch {
@@ -568,6 +570,7 @@ fun SubtitleChoiceBottomDialog(
                             )
                         },
                         supportingContent = {},
+                        modifier = Modifier.phoneTouchClick { onSelectChoice(TrackIndex.ONLY_FORCED) },
                     )
                     if (choices.isNotEmpty()) {
                         HorizontalDivider()
@@ -594,7 +597,10 @@ fun SubtitleChoiceBottomDialog(
                             if (choice.streamTitle != null) Text(choice.displayTitle)
                         },
                         interactionSource = interactionSource,
-                        modifier = Modifier.focusRequester(choiceFocusRequesters[index]),
+                        modifier =
+                            Modifier
+                                .focusRequester(choiceFocusRequesters[index])
+                                .phoneTouchClick { onSelectChoice(choice.index) },
                     )
                 }
                 item {
@@ -618,6 +624,7 @@ fun SubtitleChoiceBottomDialog(
                         modifier =
                             Modifier
                                 .focusRequester(lastFocusRequester)
+                                .phoneTouchClick(enabled = hasDownloadPermission) { onSelectSearch() }
                                 .onKeyEvent {
                                     if (focused && isDown(it) && it.type == KeyEventType.KeyDown) {
                                         scope.launch {
@@ -712,7 +719,13 @@ fun StreamChoiceBottomDialog(
                             if (choice.streamTitle != null) Text(choice.displayTitle)
                         },
                         interactionSource = interactionSource,
-                        modifier = Modifier.focusRequester(focusRequesters[index]),
+                        modifier =
+                            Modifier
+                                .focusRequester(focusRequesters[index])
+                                .phoneTouchClick {
+                                    onDismissRequest()
+                                    onSelectChoice(index, choice)
+                                },
                     )
                 }
             }
