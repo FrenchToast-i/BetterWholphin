@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -1243,17 +1244,22 @@ fun PreferencesPage(
             PreferenceScreenOption.EXPERIMENTAL,
             PreferenceScreenOption.HDR_FORMATS,
             -> {
+                val phonePage = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
                 val pageModifier =
-                    Modifier
-                        // Glass settings are the one page that reads as a sheet rather than a
-                        // stage: wide enough for a title, a summary and a switch on one line,
-                        // centred so the artwork balances on both sides instead of being pushed
-                        // into a narrow strip on the left.
-                        // Two panes need more room than one list did: the rail is fixed at
-                        // ~200dp, so at 74% the preference rows were squeezed to a phone's width.
-                        .fillMaxWidth(if (expressive) 1f else if (liquidGlass) 0.84f else 0.4f)
-                        .fillMaxHeight()
-                        .align(if (liquidGlass || expressive) Alignment.Center else Alignment.TopEnd)
+                    if (phonePage) {
+                        Modifier.fillMaxWidth().fillMaxHeight().statusBarsPadding()
+                    } else {
+                        Modifier
+                            // Glass settings are the one page that reads as a sheet rather than a
+                            // stage: wide enough for a title, a summary and a switch on one line,
+                            // centred so the artwork balances on both sides instead of being pushed
+                            // into a narrow strip on the left.
+                            // Two panes need more room than one list did: the rail is fixed at
+                            // ~200dp, so at 74% the preference rows were squeezed to a phone's width.
+                            .fillMaxWidth(if (expressive) 1f else if (liquidGlass) 0.84f else 0.4f)
+                            .fillMaxHeight()
+                            .align(if (liquidGlass || expressive) Alignment.Center else Alignment.TopEnd)
+                    }
                 if (liquidGlass) {
                     // A single pane behind the whole list, so scrolling settings feel like one
                     // sheet of glass rather than a stack of unrelated rows.

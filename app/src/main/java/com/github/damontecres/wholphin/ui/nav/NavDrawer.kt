@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.nav
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -786,7 +787,7 @@ fun NavigationDrawerScope.ProfileIcon(
 ) {
     val focused by interactionSource.collectIsFocusedAsState()
     NavigationDrawerItem(
-        modifier = modifier,
+        modifier = modifier.phoneTouchClick(onClick = onClick),
         selected = false,
         onClick = onClick,
         leadingContent = {
@@ -828,7 +829,7 @@ fun NavigationDrawerScope.IconNavItem(
     val focused by interactionSource.collectIsFocusedAsState()
     val expressive = LocalMaterialExpressive.current
     NavigationDrawerItem(
-        modifier = modifier,
+        modifier = modifier.phoneTouchClick(onClick = onClick),
         selected = false,
         onClick = onClick,
         leadingContent = {
@@ -886,7 +887,7 @@ fun NavigationDrawerScope.NavItem(
             label = "navMoreRotation",
         )
     NavigationDrawerItem(
-        modifier = modifier,
+        modifier = modifier.phoneTouchClick(onClick = onClick),
         selected = false,
         onClick = onClick,
         colors =

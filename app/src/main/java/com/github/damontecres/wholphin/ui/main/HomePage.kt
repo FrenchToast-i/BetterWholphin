@@ -135,7 +135,11 @@ fun HomePage(
     val seerrRequestsViewModel: SeerrRequestsViewModel = hiltViewModel()
     val seerrRequestsState by seerrRequestsViewModel.state.collectAsStateWithLifecycle()
     val loading = homeState.loadingState
-    val expressive = LocalMaterialExpressive.current
+    // On a phone the Expressive stage is a television composition: two fixed columns cannot fit
+    // 393dp, so the phone keeps the ordinary home rows with the Expressive palette.
+    val expressive =
+        LocalMaterialExpressive.current &&
+            !com.github.damontecres.wholphin.ui.components.isPhoneLayout()
     val homeRows = homeState.homeRows
     // The holiday shelf is only asked for during the season, so a July home page makes no
     // query for it and draws exactly what it drew before.

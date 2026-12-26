@@ -1,5 +1,7 @@
 package com.github.damontecres.wholphin.ui.nav
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -130,6 +132,7 @@ fun ExpressiveShell(
     val libraries = allNavItems.filterNot { it.type == CollectionType.LIVETV }
     val discoverEnabled = (serviceState.items + serviceState.moreItems).any { it is NavDrawerItem.Discover }
     val livingRoom = preferences.livingRoom
+    val phone = isPhoneLayout()
 
     val isHomeDestination = destination is Destination.Home
     val onHome = isHomeDestination || selectedIndex == HOME_INDEX
@@ -190,7 +193,12 @@ fun ExpressiveShell(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(start = 136.dp, top = 28.dp, end = 48.dp, bottom = 28.dp)
+                    .padding(
+                        start = if (phone) 80.dp else 136.dp,
+                        top = if (phone) 8.dp else 28.dp,
+                        end = if (phone) 8.dp else 48.dp,
+                        bottom = if (phone) 8.dp else 28.dp,
+                    )
                     .onFocusChanged { if (it.hasFocus && !switcherOpen) expanded = false }
                     .focusGroup()
                     .focusRestorer()
@@ -210,7 +218,7 @@ fun ExpressiveShell(
                 modifier =
                     Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 40.dp, end = 64.dp),
+                        .padding(top = if (phone) 8.dp else 40.dp, end = if (phone) 12.dp else 64.dp),
             )
         }
 
@@ -232,7 +240,11 @@ fun ExpressiveShell(
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 48.dp, top = 28.dp, bottom = 28.dp)
+                    .padding(
+                        start = if (phone) 8.dp else 48.dp,
+                        top = if (phone) 8.dp else 28.dp,
+                        bottom = if (phone) 8.dp else 28.dp,
+                    )
                     .width(railWidth)
                     .fillMaxHeight()
                     .clip(railShape)
@@ -403,11 +415,19 @@ fun ExpressiveShell(
                     openDestination(target)
                 },
                 modifier =
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 312.dp, top = 28.dp, bottom = 28.dp)
-                        .width(520.dp)
-                        .fillMaxHeight(),
+                    if (phone) {
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .fillMaxWidth()
+                            .fillMaxHeight()
+                    } else {
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 312.dp, top = 28.dp, bottom = 28.dp)
+                            .width(520.dp)
+                            .fillMaxHeight()
+                    },
             )
         }
     }
@@ -470,6 +490,7 @@ private fun SpineProfile(
             modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
+                .phoneTouchClick(onClick = onClick)
                 .expressiveScale(
                     interactionSource = interactionSource,
                     focusedScale = 1.04f,
@@ -572,6 +593,7 @@ private fun SpineItemRow(
             modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
+                .phoneTouchClick(onClick = onClick)
                 .onFocusChanged { if (it.isFocused) onFocused() }
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown &&
@@ -772,6 +794,7 @@ private fun LibraryCard(
                 .height(84.dp)
                 .widthIn(min = 100.dp)
                 .fillMaxWidth()
+                .phoneTouchClick(onClick = onClick)
                 .expressiveScale(
                     interactionSource = interactionSource,
                     focusedScale = 1.04f,
@@ -857,7 +880,8 @@ private fun SwitcherExplorePill(
         shape = ClickableSurfaceDefaults.shape(shape),
         modifier =
             modifier
-                .heightIn(min = 44.dp)
+                .heightIn(min = if (isPhoneLayout()) 48.dp else 44.dp)
+                .phoneTouchClick(onClick = onClick)
                 .expressiveScale(
                     interactionSource = interactionSource,
                     focusedScale = 1.06f,
