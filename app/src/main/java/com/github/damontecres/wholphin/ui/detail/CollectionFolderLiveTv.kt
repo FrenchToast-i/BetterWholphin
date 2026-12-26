@@ -58,6 +58,7 @@ import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
 import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
 
 /**
  * Live TV as the listing page, and only the listing page.
@@ -245,7 +246,7 @@ fun CollectionFolderLiveTv(
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().padding(top = GlassTokens.contentTop)) {
                 androidx.compose.foundation.layout.Row(
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

@@ -40,6 +40,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.LiveSportsService
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.ui.multiview.HorizontalGamePickerDialog
 import com.github.damontecres.wholphin.ui.multiview.MultiViewLayoutDialog
 import com.github.damontecres.wholphin.ui.multiview.MultiViewViewModel
@@ -178,7 +179,8 @@ fun LiveTvSportsPage(
         viewModel.fetchProgramForDialog(program.id)
     }
 
-    Column(modifier.fillMaxSize()) {
+    val phone = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+    Column(modifier.fillMaxSize().then(if (phone) Modifier.padding(top = GlassTokens.contentTop) else Modifier)) {
         SportsPageHeader(
             activeFilterCount = filters.activeCount,
             onFilters = { showFilters = true },
@@ -356,7 +358,7 @@ private fun SportsPageHeader(
                 shape =
                     androidx.tv.material3.ClickableSurfaceDefaults.shape(pillShape),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                contentHeight = 40.dp,
+                contentHeight = if (isPhoneLayout()) 48.dp else 40.dp,
             ) {
                 Text(
                     text = stringResource(R.string.live_game_wall_open),
@@ -370,7 +372,7 @@ private fun SportsPageHeader(
             shape =
                 androidx.tv.material3.ClickableSurfaceDefaults.shape(pillShape),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-            contentHeight = 40.dp,
+            contentHeight = if (isPhoneLayout()) 48.dp else 40.dp,
         ) {
             Text(
                 text =
