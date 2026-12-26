@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.cards
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -86,7 +87,7 @@ fun ViewMoreCard(
     val liquidGlass = LocalLiquidGlass.current
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = modifier,
+        modifier = modifier.phoneTouchClick(onLongClick = onLongClick, onClick = onClick),
     ) {
         Card(
             modifier =

@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.cards
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -80,7 +81,7 @@ fun GridCard(
     val liquidGlass = LocalLiquidGlass.current
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = modifier,
+        modifier = modifier.phoneTouchClick(onLongClick = onLongClick, onClick = onClick),
     ) {
         Card(
             modifier =

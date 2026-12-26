@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.setup
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -349,7 +350,7 @@ fun AddServerCard(
     val cardShape = if (expressive && !glass) ExpressiveTokens.panelShape else CircleShape
 
     Column(
-        modifier = modifier,
+        modifier = modifier.phoneTouchClick(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (glass) GlassTokens.profileLabelGap else 24.dp),
     ) {

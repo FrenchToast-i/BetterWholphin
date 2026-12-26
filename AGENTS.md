@@ -79,6 +79,29 @@ a setting it never opens.
   software GPU rendering is slow and screenshot capture takes about a second. Stop only your own
   emulator (`adb -s emulator-5556 emu kill`) and remove `.emu-test/emulator-lock-b`; leave the
   shared relays running only while the main chat is still using them.
+- Phone emulator `wholphin_phone` for the `:mobile` app (separate from the TV AVDs). Create it
+  once from the newest installed phone image (Android 17, API 37, `google_apis_playstore_ps16k`
+  x86_64), 720×1280 at 320 dpi, 1536 MB RAM, 2 cores, 4 GB data:
+  `export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"; echo no | "$LOCALAPPDATA/Android/Sdk/cmdline-tools/latest/bin/avdmanager.bat" create avd -n wholphin_phone -k "system-images;android-37.0;google_apis_playstore_ps16k;x86_64" -d medium_phone --force`,
+  then set `hw.ramSize=1536M`, `hw.cpu.ncore=2`, `hw.lcd.width=720`, `hw.lcd.height=1280`,
+  `hw.lcd.density=320`, `hw.keyboard=yes`, `disk.dataPartition.size=4G` in
+  `~/.android/avd/wholphin_phone.avd/config.ini`.
+  Start it headless on port 5560 (serial `emulator-5560`) with:
+  `"$LOCALAPPDATA/Android/Sdk/emulator/emulator.exe" -avd wholphin_phone -no-window -no-audio -no-boot-anim -no-snapshot -memory 1536 -cores 2 -gpu host -port 5560`.
+  Use lock `.emu-test/emulator-lock-phone` and stop only this emulator
+  (`adb -s emulator-5560 emu kill`); remove the lock afterwards. The phone APK is
+  `mobile/build/outputs/apk/debug/mobile-debug.apk`, package
+  `com.github.damontecres.wholphin.mobile.debug`, launcher
+  `com.github.damontecres.wholphin.MainActivity`.
+  Give the emulator the Jellyfin host relay with
+  `adb -s emulator-5560 reverse tcp:18096 tcp:18096` (use server `http://127.0.0.1:18096`, or
+  `http://10.0.2.2:18096` directly since the relay listens on 0.0.0.0) and grant local-network
+  access with `adb -s emulator-5560 shell pm grant com.github.damontecres.wholphin.mobile.debug android.permission.ACCESS_LOCAL_NETWORK`.
+  Disable the soft keyboard with `adb -s emulator-5560 shell settings put secure show_ime_with_hard_keyboard 0`
+  when driving the UI with `adb shell input text/keyevent`; screenshots are 720×1280 (resize a
+  copy before viewing). The phone app shares the TV app's source and data layer, so the TV app's
+  debug data (`databases/wholphin*`, `files/datastore/*`, `shared_prefs/<pkg>_server.xml` renamed
+  to the mobile package) can be copied into it to sign in without a password.
 - `.emu-test/` and `movies/` are local-only and excluded through `.git/info/exclude`. `.emu-test/`
   holds helper scripts that may contain household credentials (`seerr_request.py`) and database
   copies. Never stage, commit, screenshot or paste them, and do not run `git add -A` in this repo.

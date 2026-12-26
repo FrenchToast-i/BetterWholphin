@@ -166,7 +166,7 @@ fun Button(
                             )
                         else -> Modifier
                     },
-                ),
+                ).phoneTouchClick(enabled = enabled, onLongClick = onLongClick, onClick = onClick),
         onClick = onClick,
         onLongClick = onLongClick,
         enabled = enabled,

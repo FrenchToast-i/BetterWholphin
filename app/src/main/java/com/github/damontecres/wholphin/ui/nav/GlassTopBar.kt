@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.nav
 
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -799,6 +800,7 @@ private fun ProfileButton(
         modifier =
             modifier
                 .fillMaxSize()
+                .phoneTouchClick(onClick = onClick)
                 .glassInteractive(
                     interactionSource = source,
                     shape = BarPillShape,
@@ -867,6 +869,7 @@ private fun SettingsPill(
             modifier =
                 modifier
                     .fillMaxSize()
+                    .phoneTouchClick(onClick = onClick)
                     .glassInteractive(
                         interactionSource = source,
                         shape = BarPillShape,
@@ -935,6 +938,7 @@ private fun IconPill(
             modifier =
                 modifier
                     .fillMaxSize()
+                    .phoneTouchClick(onClick = onClick)
                     .glassInteractive(
                         interactionSource = source,
                         shape = BarPillShape,
@@ -1024,6 +1028,7 @@ private fun BarPill(
             modifier =
                 Modifier
                     .fillMaxHeight()
+                    .phoneTouchClick(onClick = onClick)
                     .glassInteractive(
                         interactionSource = source,
                         shape = BarItemShape,
