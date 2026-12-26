@@ -1,0 +1,109 @@
+name: Mobile release
+
+# Builds the phone app (`:mobile`) and publishes it as its own artifact, separate from the TV
+# release in `fork-release.yml`.
+#
+# Triggers:
+#   - push a tag like `mobile-v1.26.0`: build the debug APK, upload the artifact and create a
+#     GitHub release named after the tag with the APK attached. The release is NOT marked latest,
+#     so the TV app's release (`v*`) stays the latest release GitHub reports.
+#   - manual dispatch: build and upload the artifact only; no release is created.
+#
+# `mobile-v*` tags do not match the TV workflow's `v*` pattern, and the mobile build reads the
+# newest app tag with `git tag --list v*` / `git describe --match=v*` for `versionName`, so the
+# two workflows never trigger each other and the mobile tag does not change the app version.
+#
+# Only the debug variant is built: it is debug-signed by the Android plugin, already tested, and
+# sideload-ready. `:mobile:assembleRelease` currently fails at dex merge because the module and
+# `:shared-ui` both contain `SukisuGlassSupportKt` (duplicate class), so it is left out until the
+# mobile module builds cleanly in release.
+#
+# Output:
+#   Wholphin-Mobile-debug.apk   package com.github.damontecres.wholphin.mobile.debug
+
+on:
+  push:
+    tags:
+      - "mobile-v*"
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.jvmargs='-Xmx12g -XX:MaxMetaspaceSize=1024m'"
+
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          # `versionName`/`versionCode` come from the app's `v*` tags and the commit count, so the
+          # full history and all tags are needed. `mobile-v*` tags are ignored by the v* pattern.
+          fetch-depth: 0
+
+      - name: Setup JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: "21"
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # The project compiles against 37 and builds tools 37.0.0.
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Build debug APK
+        env:
+          CI: "true"
+        run: ./gradlew :mobile:assembleDebug --no-daemon
+
+      - name: Prepare APK
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp mobile/build/outputs/apk/debug/mobile-debug.apk dist/Wholphin-Mobile-debug.apk
+          "$ANDROID_SDK_ROOT/build-tools/37.0.0/apksigner" verify --print-certs dist/Wholphin-Mobile-debug.apk
+          ls -l dist/*.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: wholphin-mobile
+          path: dist/Wholphin-Mobile-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/mobile-v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          notes="release-notes/$tag.md"
+          # Re-running a tag is safe: reuse the existing release and replace its APK.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/Wholphin-Mobile-debug.apk --clobber
+          elif [ -f "$notes" ]; then
+            gh release create "$tag" \
+              --verify-tag \
+              --latest=false \
+              --title "$tag" \
+              --notes-file "$notes" \
+              dist/Wholphin-Mobile-debug.apk
+          else
+            gh release create "$tag" \
+              --verify-tag \
+              --latest=false \
+              --title "$tag" \
+              --generate-notes \
+              dist/Wholphin-Mobile-debug.apk
+          fi
