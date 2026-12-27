@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -365,18 +367,12 @@ private fun PhoneBottomBar(
     val glass = LocalLiquidGlass.current
     val scheme = MaterialTheme.colorScheme
     val container = if (glass) Color.Transparent else scheme.surface
-    val itemColors =
-        if (glass) {
-            NavigationBarItemDefaults.colors(
-                selectedIconColor = Color.White,
-                selectedTextColor = Color.White,
-                indicatorColor = Color.White.copy(alpha = 0.24f),
-                unselectedIconColor = Color.White.copy(alpha = 0.72f),
-                unselectedTextColor = Color.White.copy(alpha = 0.72f),
-            )
-        } else {
-            NavigationBarItemDefaults.colors()
-        }
+    val selectedIcon = if (glass) Color.White else scheme.onSecondaryContainer
+    val selectedText = if (glass) Color.White else scheme.onSurface
+    val indicator =
+        if (glass) Color.White.copy(alpha = 0.24f) else scheme.secondaryContainer
+    val unselectedIcon = if (glass) Color.White.copy(alpha = 0.72f) else scheme.onSurfaceVariant
+    val unselectedText = if (glass) Color.White.copy(alpha = 0.76f) else scheme.onSurfaceVariant
     Box(
         modifier =
             modifier
@@ -385,101 +381,137 @@ private fun PhoneBottomBar(
                 .navigationBarsPadding()
                 .height(barHeight),
     ) {
-        Box(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier =
                 if (glass) {
                     Modifier
                         .fillMaxSize()
-                        .padding(horizontal = PhoneTokens.side, vertical = 6.dp)
+                        .padding(horizontal = PhoneTokens.side, vertical = 4.dp)
                         .glassCapsule(shape = GlassTokens.barShape)
                 } else {
                     Modifier.fillMaxSize()
                 },
         ) {
-            NavigationBar(
-                modifier = Modifier.fillMaxSize(),
-                containerColor = Color.Transparent,
-                contentColor = scheme.onSurface,
-                tonalElevation = 0.dp,
-                windowInsets = WindowInsets(0, 0, 0, 0),
-            ) {
-                val homeLabel = stringResource(R.string.home)
-                val liveLabel = stringResource(R.string.live_tv)
-                val librariesLabel = stringResource(R.string.spine_libraries)
-                val searchLabel = stringResource(R.string.search)
-                val settingsLabel = stringResource(R.string.settings)
-                PhoneTabItem(
-                    label = homeLabel,
-                    icon = Icons.Default.Home,
-                    selected = onHome,
-                    onClick = onClickHome,
-                    colors = itemColors,
-                )
-                PhoneTabItem(
-                    label = liveLabel,
-                    icon = Icons.Default.PlayArrow,
-                    selected = onLiveTv,
-                    enabled = liveTvAvailable,
-                    onClick = onClickLiveTv,
-                    colors = itemColors,
-                )
-                PhoneTabItem(
-                    label = librariesLabel,
-                    icon = Icons.Default.List,
-                    selected = onLibraries || librariesOpen,
-                    onClick = onClickLibraries,
-                    colors = itemColors,
-                )
-                PhoneTabItem(
-                    label = searchLabel,
-                    icon = Icons.Default.Search,
-                    selected = onSearch,
-                    onClick = onClickSearch,
-                    colors = itemColors,
-                )
-                PhoneTabItem(
-                    label = settingsLabel,
-                    icon = Icons.Default.Settings,
-                    selected = onSettings,
-                    onClick = onClickSettings,
-                    colors = itemColors,
-                )
-            }
+            val homeLabel = stringResource(R.string.home)
+            val liveLabel = stringResource(R.string.live_tv)
+            val librariesLabel = stringResource(R.string.spine_libraries)
+            val searchLabel = stringResource(R.string.search)
+            val settingsLabel = stringResource(R.string.settings)
+            PhoneTabItem(
+                label = homeLabel,
+                icon = Icons.Default.Home,
+                selected = onHome,
+                onClick = onClickHome,
+                indicatorColor = indicator,
+                selectedIconColor = selectedIcon,
+                selectedTextColor = selectedText,
+                unselectedIconColor = unselectedIcon,
+                unselectedTextColor = unselectedText,
+            )
+            PhoneTabItem(
+                label = liveLabel,
+                icon = Icons.Default.PlayArrow,
+                selected = onLiveTv,
+                enabled = liveTvAvailable,
+                onClick = onClickLiveTv,
+                indicatorColor = indicator,
+                selectedIconColor = selectedIcon,
+                selectedTextColor = selectedText,
+                unselectedIconColor = unselectedIcon,
+                unselectedTextColor = unselectedText,
+            )
+            PhoneTabItem(
+                label = librariesLabel,
+                icon = Icons.Default.List,
+                selected = onLibraries || librariesOpen,
+                onClick = onClickLibraries,
+                indicatorColor = indicator,
+                selectedIconColor = selectedIcon,
+                selectedTextColor = selectedText,
+                unselectedIconColor = unselectedIcon,
+                unselectedTextColor = unselectedText,
+            )
+            PhoneTabItem(
+                label = searchLabel,
+                icon = Icons.Default.Search,
+                selected = onSearch,
+                onClick = onClickSearch,
+                indicatorColor = indicator,
+                selectedIconColor = selectedIcon,
+                selectedTextColor = selectedText,
+                unselectedIconColor = unselectedIcon,
+                unselectedTextColor = unselectedText,
+            )
+            PhoneTabItem(
+                label = settingsLabel,
+                icon = Icons.Default.Settings,
+                selected = onSettings,
+                onClick = onClickSettings,
+                indicatorColor = indicator,
+                selectedIconColor = selectedIcon,
+                selectedTextColor = selectedText,
+                unselectedIconColor = unselectedIcon,
+                unselectedTextColor = unselectedText,
+            )
         }
     }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.PhoneTabItem(
+private fun RowScope.PhoneTabItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
-    colors: androidx.compose.material3.NavigationBarItemColors,
+    indicatorColor: Color,
+    selectedIconColor: Color,
+    selectedTextColor: Color,
+    unselectedIconColor: Color,
+    unselectedTextColor: Color,
     enabled: Boolean = true,
 ) {
-    NavigationBarItem(
-        selected = selected,
-        onClick = onClick,
-        enabled = enabled,
-        icon = {
-            M3Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-            )
-        },
-        label = {
+    val alpha = if (enabled) 1f else 0.38f
+    val iconColor = (if (selected) selectedIconColor else unselectedIconColor).copy(alpha = alpha)
+    val textColor = (if (selected) selectedTextColor else unselectedTextColor).copy(alpha = alpha)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .phoneTouchClick(enabled = enabled, onClick = onClick),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .size(width = 56.dp, height = 30.dp)
+                        .background(
+                            if (selected) indicatorColor else Color.Transparent,
+                            RoundedCornerShape(50),
+                        ),
+            ) {
+                M3Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconColor,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
             M3Text(
                 text = label,
                 style = if (selected) PhoneType.barLabelSelected else PhoneType.barLabel,
+                color = textColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        },
-        alwaysShowLabel = true,
-        colors = colors,
-    )
+        }
+    }
 }
 
 /**

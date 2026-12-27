@@ -42,6 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -89,8 +92,10 @@ import java.time.LocalDateTime
 internal const val HOME_CAROUSEL_ADVANCE_MS = 7_000L
 
 /**
- * Phone portrait hero art: a 3:4 poster frame centered under the top bar instead of stretching a
- * 16:9 backdrop across a tall screen.
+ * Phone portrait hero frame: the title's backdrop art fills the hero and fades into the page
+ * background at the top and bottom, with a 3:4 poster centered near the top instead of a 16:9
+ * slab stretched across a tall screen. The fade is drawn as an alpha mask and a soft scrim, so
+ * there is no hard edge or flat dark block against the glass or ambient background.
  */
 @Composable
 internal fun HeroPhonePoster(
@@ -99,7 +104,16 @@ internal fun HeroPhonePoster(
     modifier: Modifier = Modifier,
 ) {
     val imageService = LocalImageUrlService.current
-    val imageUrl =
+    val backdropUrl =
+        remember(item.id) {
+            imageService.getItemImageUrl(
+                item = item,
+                imageType = ImageType.BACKDROP,
+                fillWidth = 960,
+                useSeriesForPrimary = true,
+            )
+        }
+    val posterUrl =
         remember(item.id) {
             imageService.getItemImageUrl(
                 item = item,
@@ -113,41 +127,93 @@ internal fun HeroPhonePoster(
                 useSeriesForPrimary = true,
             )
         }
-    val scale = remember(item.id) { Animatable(if (reduced) 1f else 1.03f) }
+    val backdropScale = remember(item.id) { Animatable(if (reduced) 1f else 1.04f) }
+    val posterScale = remember(item.id) { Animatable(1f) }
     LaunchedEffect(item.id, reduced) {
         if (reduced) {
-            scale.snapTo(1f)
+            backdropScale.snapTo(1f)
         } else {
-            scale.snapTo(1.03f)
-            scale.animateTo(
-                targetValue = 1.08f,
+            backdropScale.snapTo(1.04f)
+            backdropScale.animateTo(
+                targetValue = 1.10f,
                 animationSpec = tween(durationMillis = 10_000, easing = LinearEasing),
             )
         }
     }
-    val topPadding =
-        WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 112.dp
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color(0xFF23202B), Color(0xFF0B0A0E))))
-                .padding(top = topPadding),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        if (imageUrl != null) {
+    LaunchedEffect(item.id, reduced) {
+        if (reduced) {
+            posterScale.snapTo(1f)
+        } else {
+            posterScale.snapTo(1f)
+            posterScale.animateTo(
+                targetValue = 1.03f,
+                animationSpec = tween(durationMillis = 10_000, easing = LinearEasing),
+            )
+        }
+    }
+    Box(modifier = modifier.fillMaxSize()) {
+        if (backdropUrl != null) {
             AsyncImage(
-                model = imageUrl,
+                model = backdropUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier =
                     Modifier
-                        .fillMaxWidth(0.62f)
-                        .aspectRatio(3f / 4f)
-                        .clip(RoundedCornerShape(20.dp))
+                        .fillMaxSize()
                         .graphicsLayer {
-                            scaleX = scale.value
-                            scaleY = scale.value
+                            scaleX = backdropScale.value
+                            scaleY = backdropScale.value
+                            compositingStrategy = CompositingStrategy.Offscreen
+                        }.drawWithContent {
+                            drawContent()
+                            // Fade the art in from the top and out again at the bottom so the hero
+                            // blends into whatever page background it sits on.
+                            drawRect(
+                                brush =
+                                    Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        0.12f to Color.Black,
+                                        0.60f to Color.Black,
+                                        0.93f to Color.Transparent,
+                                        1f to Color.Transparent,
+                                    ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+            )
+        }
+        // Soft scrim behind the copy that clears again at the very bottom so the hero does not
+        // end in a black slab above the bottom bar.
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.16f),
+                            0.22f to Color.Transparent,
+                            0.50f to Color.Transparent,
+                            0.72f to Color.Black.copy(alpha = 0.52f),
+                            0.88f to Color.Black.copy(alpha = 0.74f),
+                            1f to Color.Black.copy(alpha = 0.18f),
+                        ),
+                    ),
+        )
+        if (posterUrl != null) {
+            AsyncImage(
+                model = posterUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 18.dp)
+                        .fillMaxWidth(0.58f)
+                        .aspectRatio(3f / 4f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .graphicsLayer {
+                            scaleX = posterScale.value
+                            scaleY = posterScale.value
                         },
             )
         }
@@ -238,7 +304,7 @@ internal fun HomeHeroCarousel(
     Box(
         modifier =
             modifier
-                .background(Color.Black)
+                .background(if (phonePortrait) Color.Transparent else Color.Black)
                 .then(
                     if (phone) {
                         Modifier.pointerInput(safeIndex, slides.size) {
@@ -279,20 +345,20 @@ internal fun HomeHeroCarousel(
         }
         // Cinematic scrims: dark at the top for the floating chrome, dark from the left behind
         // the copy, and dark at the bottom so the hero settles into the rows below. Phone
-        // portrait has a centered poster and full-width copy below it, so it drops the left wash.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.50f),
-                        0.18f to Color.Transparent,
-                        0.55f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.92f),
-                    ),
-                ),
-        )
+        // portrait draws its own soft backdrop fade in HeroPhonePoster, so it skips both washes.
         if (!phonePortrait) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.50f),
+                            0.18f to Color.Transparent,
+                            0.55f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.92f),
+                        ),
+                    ),
+            )
             Box(
                 Modifier
                     .fillMaxSize()

@@ -171,6 +171,7 @@ internal fun RenovatedHomeContent(
     // The shelves below keep the same page inset the hero copy and the top bar use.
     // Phone shelves and the hero share one 16dp side margin, so their left edges line up.
     val phone = isPhoneLayout()
+    val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
     val shelfInset =
         when {
             phone -> Modifier.padding(horizontal = PhoneTokens.side)
@@ -440,10 +441,19 @@ internal fun RenovatedHomeContent(
                 }
             }
 
-            item(key = "bottom") { Spacer(Modifier.height(Cards.height2x3 + 24.dp)) }
+            item(key = "bottom") {
+                // The phone shell already keeps the page above the bottom bar, so the list needs
+                // only a small tail of air instead of a full card height.
+                Spacer(Modifier.height(if (phone) PhoneTokens.side else Cards.height2x3 + 24.dp))
+            }
     }
 
-    val shelfSpacing = if (expressive) 20.dp else 18.dp
+    val shelfSpacing =
+        when {
+            phonePortrait -> 16.dp
+            expressive -> 20.dp
+            else -> 18.dp
+        }
     if (glass) {
         // A focus scroll that leaves the collapsed hero as the leading item part-way under the
         // floating bar hides its title. Once scrolling settles, pull the list back to offset 0;
@@ -488,6 +498,22 @@ internal fun RenovatedHomeContent(
         // the shelves like any other row; pressing Up brings it back and expands it.
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
             val viewportHeight = maxHeight
+            if (phonePortrait) {
+                // Phone portrait shelves read over the page's artwork; a soft dark wash below the
+                // hero keeps white row titles and cards legible without a hard-edged panel.
+                Box(
+                    modifier =
+                        Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    0.45f to Color.Black.copy(alpha = 0.28f),
+                                    1f to Color.Black.copy(alpha = 0.58f),
+                                ),
+                            ),
+                )
+            }
             CompositionLocalProvider(LocalBringIntoViewSpec provides homeBringIntoViewSpec) {
             LazyColumn(
                 state = listState,
@@ -663,6 +689,7 @@ private fun LiveNowSection(
     onUpdateBackdrop: (BaseItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -682,7 +709,7 @@ private fun LiveNowSection(
             )
         }
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (phonePortrait) 8.dp else 12.dp),
             contentPadding = PaddingValues(end = 16.dp),
         ) {
             items(items, key = { it.item.id }) { live ->
@@ -708,6 +735,8 @@ private fun LiveNowCard(
 ) {
     val expressive = LocalMaterialExpressive.current
     val glass = LocalLiquidGlass.current
+    val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
+    val portraitHeight = com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight()
     val item = feedItem.item
     val timeRange = rememberLocalTimeRange(item.data.startDate, item.data.endDate)
     val title = item.name ?: item.title.orEmpty()
@@ -719,9 +748,19 @@ private fun LiveNowCard(
         modifier =
             Modifier
                 .phoneTouchClick(onClick = { onClick(feedItem.position, item) })
-                .width(if (expressive) 220.dp else 280.dp)
-                .height(if (expressive) 124.dp else 158.dp)
-                .then(
+                .width(
+                    when {
+                        phonePortrait -> portraitHeight * (2f / 3f)
+                        expressive -> 220.dp
+                        else -> 280.dp
+                    },
+                ).height(
+                    when {
+                        phonePortrait -> portraitHeight
+                        expressive -> 124.dp
+                        else -> 158.dp
+                    },
+                ).then(
                     if (expressive) {
                         Modifier.expressiveScale(
                             interactionSource = interactionSource,
@@ -801,7 +840,8 @@ private fun LiveNowCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+                    modifier = Modifier                    .align(Alignment.TopStart)
+                    .padding(if (phonePortrait) 8.dp else 10.dp),
                 ) {
                     Box(Modifier.size(8.dp).background(LiveRed, CircleShape))
                     Text(
@@ -827,18 +867,32 @@ private fun LiveNowCard(
                         Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                            .padding(
+                                start = if (phonePortrait) 8.dp else 12.dp,
+                                end = if (phonePortrait) 8.dp else 12.dp,
+                                bottom = if (phonePortrait) 10.dp else 12.dp,
+                            ),
                 ) {
                     Text(
                         text = title,
-                        style = ExpressiveType.cardTitle,
+                        style =
+                            if (phonePortrait) {
+                                ExpressiveType.cardTitle.copy(fontSize = 13.sp, lineHeight = 16.sp)
+                            } else {
+                                ExpressiveType.cardTitle
+                            },
                         color = Color.White,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = listOfNotNull(timeRange, remainingLiveLabel(item, now)).joinToString(" · "),
-                        style = ExpressiveType.cardMeta,
+                        style =
+                            if (phonePortrait) {
+                                ExpressiveType.cardMeta.copy(fontSize = 10.sp, lineHeight = 13.sp)
+                            } else {
+                                ExpressiveType.cardMeta
+                            },
                         color = Color.White.copy(alpha = 0.78f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1020,7 +1074,14 @@ private fun KeepGoingSection(
             subtitle = stringResource(R.string.home_pick_up),
         )
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(if (LocalMaterialExpressive.current) 16.dp else 14.dp),
+            horizontalArrangement =
+                Arrangement.spacedBy(
+                    when {
+                        com.github.damontecres.wholphin.ui.components.isPhonePortrait() -> 8.dp
+                        LocalMaterialExpressive.current -> 16.dp
+                        else -> 14.dp
+                    },
+                ),
             contentPadding = PaddingValues(end = 16.dp, top = 4.dp, bottom = 4.dp),
         ) {
             items(items, key = { it.item.data.seriesId ?: it.item.id }) { feedItem ->
@@ -1047,7 +1108,14 @@ private fun KeepGoingCard(
     onUpdateBackdrop: (BaseItem) -> Unit,
 ) {
     val item = feedItem.item
-    val imageUrl = rememberItemImage(item, ImageType.THUMB, fillWidth = 560, wideFallback = true)
+    val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
+    val portraitHeight = com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight()
+    val imageUrl =
+        if (phonePortrait) {
+            rememberItemImage(item, ImageType.PRIMARY, fillWidth = 240, wideFallback = true)
+        } else {
+            rememberItemImage(item, ImageType.THUMB, fillWidth = 560, wideFallback = true)
+        }
     val expressive = LocalMaterialExpressive.current
     val glass = LocalLiquidGlass.current
     val series = item.title.orEmpty()
@@ -1066,9 +1134,19 @@ private fun KeepGoingCard(
                     onClick = { onClick(feedItem.position, item) },
                     onLongClick = { onLongClick(feedItem.position, item) },
                 )
-                .width(if (expressive) 220.dp else 280.dp)
-                .height(if (expressive) 124.dp else 158.dp)
-                .then(
+                .width(
+                    when {
+                        phonePortrait -> portraitHeight * (2f / 3f)
+                        expressive -> 220.dp
+                        else -> 280.dp
+                    },
+                ).height(
+                    when {
+                        phonePortrait -> portraitHeight
+                        expressive -> 124.dp
+                        else -> 158.dp
+                    },
+                ).then(
                     if (LocalMaterialExpressive.current) {
                         Modifier.expressiveScale(
                             interactionSource = interactionSource,
@@ -1143,9 +1221,9 @@ private fun KeepGoingCard(
                     modifier =
                         Modifier
                             .align(Alignment.TopStart)
-                            .padding(10.dp)
+                            .padding(if (phonePortrait) 7.dp else 10.dp)
                             .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(50))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = if (phonePortrait) 6.dp else 8.dp, vertical = 3.dp),
                 )
             }
             Column(
@@ -1154,11 +1232,20 @@ private fun KeepGoingCard(
                     Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = if (expressive) 12.dp else 10.dp),
+                        .padding(
+                            start = if (phonePortrait) 8.dp else 12.dp,
+                            end = if (phonePortrait) 8.dp else 12.dp,
+                            bottom = if (phonePortrait) 10.dp else if (expressive) 12.dp else 10.dp,
+                        ),
             ) {
                 Text(
                     text = series,
-                    style = if (expressive) ExpressiveType.cardTitle else homeTabStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                    style =
+                        when {
+                            phonePortrait -> homeTabStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            expressive -> ExpressiveType.cardTitle
+                            else -> homeTabStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        },
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1208,7 +1295,14 @@ private fun NewSection(
             subtitle = stringResource(R.string.home_new_subtitle),
         )
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(if (LocalMaterialExpressive.current) 16.dp else 12.dp),
+            horizontalArrangement =
+                Arrangement.spacedBy(
+                    when {
+                        com.github.damontecres.wholphin.ui.components.isPhonePortrait() -> 8.dp
+                        LocalMaterialExpressive.current -> 16.dp
+                        else -> 12.dp
+                    },
+                ),
             contentPadding = PaddingValues(end = 16.dp, top = 4.dp, bottom = 4.dp),
         ) {
             itemsIndexed(items, key = { _, item -> item.item.id }) { index, feedItem ->
@@ -1237,8 +1331,16 @@ private fun NewCard(
     onUpdateBackdrop: (BaseItem) -> Unit,
 ) {
     val item = feedItem.item
-    val imageType = if (featured) ImageType.THUMB else ImageType.PRIMARY
-    val imageUrl = rememberItemImage(item, imageType, fillWidth = if (featured) 600 else 220, wideFallback = featured)
+    val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
+    val portraitHeight = com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight()
+    val imageType = if (phonePortrait || !featured) ImageType.PRIMARY else ImageType.THUMB
+    val imageUrl =
+        rememberItemImage(
+            item,
+            imageType,
+            fillWidth = if (phonePortrait) 240 else if (featured) 600 else 220,
+            wideFallback = phonePortrait || featured,
+        )
     val title = item.title.orEmpty()
     val meta = item.subtitleLong ?: item.subtitle
     val expressive = LocalMaterialExpressive.current
@@ -1254,8 +1356,23 @@ private fun NewCard(
                     onClick = { onClick(feedItem.position, item) },
                     onLongClick = { onLongClick(feedItem.position, item) },
                 )
-                .width(if (featured) (if (expressive) 260.dp else 300.dp) else (if (expressive) 112.dp else 100.dp))
-                .height(if (featured) (if (expressive) 146.dp else 169.dp) else (if (expressive) 168.dp else 169.dp))
+                .width(
+                    if (phonePortrait) {
+                        portraitHeight * (2f / 3f)
+                    } else if (featured) {
+                        if (expressive) 260.dp else 300.dp
+                    } else {
+                        if (expressive) 112.dp else 100.dp
+                    },
+                ).height(
+                    if (phonePortrait) {
+                        portraitHeight
+                    } else if (featured) {
+                        if (expressive) 146.dp else 169.dp
+                    } else {
+                        if (expressive) 168.dp else 169.dp
+                    },
+                )
                 .then(
                     if (expressive) {
                         Modifier.expressiveScale(
@@ -1337,8 +1454,9 @@ private fun NewCard(
                 )
             }
             // On glass the smaller posters are wordless like the For You shelf: the printed title
-            // is already the caption, and a second overlaid title read as clutter.
-            if (featured || (!expressive && !glass)) {
+            // is already the caption, and a second overlaid title read as clutter. Phone portrait
+            // cards are narrower and taller, so they carry their title on the poster.
+            if (featured || phonePortrait || (!expressive && !glass)) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier =
@@ -1346,15 +1464,17 @@ private fun NewCard(
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
                             .padding(
-                                start = if (featured) 14.dp else 8.dp,
-                                end = if (featured) 14.dp else 8.dp,
-                                bottom = if (expressive) 12.dp else 10.dp,
+                                start = if (phonePortrait) 8.dp else if (featured) 14.dp else 8.dp,
+                                end = if (phonePortrait) 8.dp else if (featured) 14.dp else 8.dp,
+                                bottom = if (phonePortrait) 9.dp else if (expressive) 12.dp else 10.dp,
                             ),
                 ) {
                     Text(
                         text = title,
                         style =
-                            if (featured) {
+                            if (phonePortrait) {
+                                homeTabStyle().copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            } else if (featured) {
                                 if (expressive) {
                                     ExpressiveType.cardTitle
                                 } else {

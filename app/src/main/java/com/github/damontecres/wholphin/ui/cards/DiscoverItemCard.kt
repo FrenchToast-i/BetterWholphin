@@ -83,18 +83,25 @@ fun DiscoverItemCard(
     }
     val expressive = LocalMaterialExpressive.current
     val glass = LocalLiquidGlass.current
+    val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
+    val effectiveWidth =
+        if (phonePortrait) {
+            com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight() * AspectRatios.TALL
+        } else {
+            width
+        }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier =
             modifier
                 .phoneTouchClick(onClick = onClick, onLongClick = onLongClick)
-                .size(width, Dp.Unspecified),
+                .size(effectiveWidth, Dp.Unspecified),
     ) {
         Card(
             modifier =
                 Modifier
-                    .size(width, Dp.Unspecified)
+                    .size(effectiveWidth, Dp.Unspecified)
                     .aspectRatio(AspectRatios.TALL)
                     .then(
                         if (expressive) {

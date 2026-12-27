@@ -59,7 +59,12 @@ fun SeasonCard(
     showImageOverlay: Boolean = false,
     aspectRatio: Float = item?.aspectRatio ?: AspectRatios.TALL,
 ) {
-    val imageUrl = rememberImageUrl(item, imageHeight, imageWidth)
+    val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
+    val effectiveHeight =
+        if (phonePortrait) com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight() else imageHeight
+    val effectiveWidth = if (phonePortrait) Dp.Unspecified else imageWidth
+    val effectiveAspect = if (phonePortrait) AspectRatios.TALL else aspectRatio
+    val imageUrl = rememberImageUrl(item, effectiveHeight, effectiveWidth)
     SeasonCard(
         title = item?.title,
         subtitle = item?.subtitle,
@@ -73,11 +78,11 @@ fun SeasonCard(
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = modifier,
-        imageHeight = imageHeight,
-        imageWidth = imageWidth,
+        imageHeight = effectiveHeight,
+        imageWidth = effectiveWidth,
         interactionSource = interactionSource,
         showImageOverlay = showImageOverlay,
-        aspectRatio = aspectRatio,
+        aspectRatio = effectiveAspect,
     )
 }
 
@@ -157,9 +162,12 @@ fun SeasonCard(
     val glass = LocalLiquidGlass.current
 
     val focusedAfterDelay by rememberFocusedAfterDelay(interactionSource)
-    val aspectRationToUse = aspectRatio.coerceAtLeast(AspectRatios.MIN)
-    val width = imageHeight * aspectRationToUse
-    val height = imageWidth * (1f / aspectRationToUse)
+    val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
+    val effectiveHeight = if (phonePortrait) com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight() else imageHeight
+    val effectiveWidth = if (phonePortrait) Dp.Unspecified else imageWidth
+    val aspectRationToUse = (if (phonePortrait) AspectRatios.TALL else aspectRatio).coerceAtLeast(AspectRatios.MIN)
+    val width = effectiveHeight * aspectRationToUse
+    val height = effectiveWidth * (1f / aspectRationToUse)
 
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp), // Fixed base spacing
@@ -171,7 +179,7 @@ fun SeasonCard(
         Card(
             modifier =
                 Modifier
-                    .size(imageWidth, imageHeight)
+                    .size(effectiveWidth, effectiveHeight)
                     .aspectRatio(aspectRationToUse)
                     .then(
                         if (expressive) {
@@ -216,6 +224,12 @@ fun SeasonCard(
                     watchedPercent = playedPercentage,
                     numberOfVersions = numberOfVersions,
                     useFallbackText = false,
+                    contentScale =
+                        if (phonePortrait) {
+                            androidx.compose.ui.layout.ContentScale.Crop
+                        } else {
+                            androidx.compose.ui.layout.ContentScale.Fit
+                        },
                     modifier =
                         Modifier
                             .fillMaxSize(),

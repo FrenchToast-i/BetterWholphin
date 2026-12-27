@@ -27,10 +27,10 @@ object PhoneTokens {
     val topBarHeight = 56.dp
 
     /** Height of the bottom navigation bar above the system navigation bar. */
-    val bottomBarHeight = 68.dp
+    val bottomBarHeight = 80.dp
 
     /** The bottom bar is shorter in landscape so the page keeps more vertical room. */
-    val bottomBarHeightLandscape = 60.dp
+    val bottomBarHeightLandscape = 68.dp
 
     /** Row height inside the phone library sheet. */
     val rowHeight = 52.dp
@@ -68,8 +68,8 @@ object PhoneType {
     val topTitle = style(size = 20, weight = FontWeight.Bold, lineHeight = 24)
 
     /** Bottom navigation label. */
-    val barLabel = style(size = 15, weight = FontWeight.Medium, lineHeight = 18)
-    val barLabelSelected = style(size = 15, weight = FontWeight.SemiBold, lineHeight = 18)
+    val barLabel = style(size = 12, weight = FontWeight.Medium, lineHeight = 16)
+    val barLabelSelected = style(size = 12, weight = FontWeight.SemiBold, lineHeight = 16)
 
     /** Meta line, e.g. the clock in the top bar. */
     val meta = style(size = 14, weight = FontWeight.Medium, lineHeight = 18)

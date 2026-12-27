@@ -452,30 +452,21 @@ internal fun GlassHomeHeroStage(
                     } else {
                         HeroBackdrop(item = slide.item, reduced = reduced)
                     }
-                    // Cinematic scrims. Phone portrait has a centered poster and full-width copy
-                    // below it, so it keeps a vertical vignette and drops the left-side wash.
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(
-                                if (phonePortrait) {
-                                    Brush.verticalGradient(
-                                        0f to Color.Black.copy(alpha = 0.50f),
-                                        0.22f to Color.Transparent,
-                                        0.55f to Color.Transparent,
-                                        1f to Color.Black.copy(alpha = 0.92f),
-                                    )
-                                } else {
+                    // Cinematic scrims. Phone portrait draws its own soft backdrop fade in
+                    // HeroPhonePoster, so it skips both the vertical vignette and the left wash.
+                    if (!phonePortrait) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(
                                     Brush.verticalGradient(
                                         0f to Color.Black.copy(alpha = 0.50f),
                                         0.18f to Color.Transparent,
                                         0.55f to Color.Transparent,
                                         1f to Color.Black.copy(alpha = 0.90f),
-                                    )
-                                },
-                            ),
-                    )
-                    if (!phonePortrait) {
+                                    ),
+                                ),
+                        )
                         Box(
                             Modifier
                                 .fillMaxSize()

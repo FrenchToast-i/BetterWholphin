@@ -69,7 +69,13 @@ fun DiscoverGenreRow(
                         onLongClick = onLongClick,
                         modifier =
                             mod
-                                .height(Cards.heightEpisode)
+                                .then(
+                                    if (com.github.damontecres.wholphin.ui.components.isPhonePortrait()) {
+                                        Modifier
+                                    } else {
+                                        Modifier.height(Cards.heightEpisode)
+                                    },
+                                )
                                 .onFocusChanged {
                                     if (it.isFocused) onCardFocus.invoke(index)
                                 },

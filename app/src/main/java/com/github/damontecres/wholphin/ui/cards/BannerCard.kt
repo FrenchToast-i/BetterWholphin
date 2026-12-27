@@ -79,11 +79,15 @@ fun BannerCard(
 ) {
     val imageUrlService = LocalImageUrlService.current
     val density = LocalDensity.current
+    val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
+    val effectiveHeight = if (phonePortrait) com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight() else cardHeight
+    val effectiveAspect = if (phonePortrait) AspectRatios.TALL else aspectRatio
+    val effectiveContentScale = if (phonePortrait) ContentScale.Crop else imageContentScale
     val fillHeight =
-        remember(cardHeight, density) {
-            if (cardHeight.isSpecified) {
+        remember(effectiveHeight, density) {
+            if (effectiveHeight.isSpecified) {
                 with(density) {
-                    cardHeight.roundToPx()
+                    effectiveHeight.roundToPx()
                 }
             } else {
                 null
@@ -126,7 +130,7 @@ fun BannerCard(
     Card(
         modifier =
             Modifier
-                .size(cardHeight * aspectRatio, cardHeight)
+                .size(effectiveHeight * effectiveAspect, effectiveHeight)
                 .then(
                     when {
                         expressive ->
@@ -203,7 +207,7 @@ fun BannerCard(
                 AsyncImage(
                     model = imageUrl,
                     contentDescription = null,
-                    contentScale = imageContentScale,
+                    contentScale = effectiveContentScale,
                     onSuccess = { imageLoaded = true },
                     onError = remember { { imageError = true } },
                     modifier = Modifier.fillMaxSize(),
@@ -301,8 +305,11 @@ fun BannerCardWithTitle(
 ) {
     val focused by interactionSource.collectIsFocusedAsState()
     val focusedAfterDelay by rememberFocusedAfterDelay(interactionSource)
-    val aspectRationToUse = aspectRatio.coerceAtLeast(AspectRatios.MIN)
-    val width = cardHeight * aspectRationToUse
+    val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
+    val effectiveHeight = if (phonePortrait) com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight() else cardHeight
+    val effectiveAspect = if (phonePortrait) AspectRatios.TALL else aspectRatio
+    val aspectRationToUse = effectiveAspect.coerceAtLeast(AspectRatios.MIN)
+    val width = effectiveHeight * aspectRationToUse
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier =
@@ -320,8 +327,8 @@ fun BannerCardWithTitle(
             played = played,
             favorite = favorite,
             playPercent = playPercent,
-            cardHeight = cardHeight,
-            aspectRatio = aspectRatio,
+            cardHeight = effectiveHeight,
+            aspectRatio = effectiveAspect,
             interactionSource = interactionSource,
             imageType = imageType,
             imageContentScale = imageContentScale,
@@ -331,7 +338,7 @@ fun BannerCardWithTitle(
         SlidingCardText(focused) {
             Text(
                 text = title ?: "",
-                style = MaterialTheme.typography.bodyLarge,
+                style = if (phonePortrait) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -344,7 +351,7 @@ fun BannerCardWithTitle(
             )
             Text(
                 text = subtitle ?: "",
-                style = MaterialTheme.typography.bodyMedium,
+                style = if (phonePortrait) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

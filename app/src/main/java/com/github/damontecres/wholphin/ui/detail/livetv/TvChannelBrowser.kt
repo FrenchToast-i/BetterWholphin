@@ -113,6 +113,8 @@ fun LiveTvChannelsTab(
     tabFocusRequester: FocusRequester,
     channelFilter: (TvChannel) -> Boolean = { true },
     categoryForChannel: (UUID) -> ProgramCategory? = { null },
+    /** Leading controls shown at the start of the toolbar (phone portrait puts Filters/Search here). */
+    leadingActions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
     viewModel: LiveTvViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -180,45 +182,97 @@ fun LiveTvChannelsTab(
                                 )
                         }
                     }
+                val phonePortrait =
+                    isPhoneLayout() &&
+                        LocalConfiguration.current.let { it.screenHeightDp >= it.screenWidthDp }
                 Column(modifier = modifier) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(start = pageStartPadding(), end = 24.dp, bottom = 10.dp),
-                    ) {
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = sortLabel(sort),
-                            style = if (LocalLiquidGlass.current) GlassType.meta else MaterialTheme.typography.bodySmall,
-                            color = copyColor(0.55f),
-                        )
-                        TextButton(
-                            onClick = {
-                                sort =
-                                    when (sort) {
-                                        ChannelSort.NUMBER -> ChannelSort.NAME
-                                        ChannelSort.NAME -> ChannelSort.RECENT
-                                        ChannelSort.RECENT -> ChannelSort.NUMBER
-                                    }
-                            },
+                    if (phonePortrait) {
+                        // One toolbar row that fits the phone width: Filters/Search come in from the
+                        // page, then the sort cycle and the grid/list toggle.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier =
                                 Modifier
-                                    .focusRequester(listActionsFocus)
-                                    .focusProperties { up = tabFocusRequester },
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
                         ) {
-                            Text(stringResource(R.string.live_tv_sort))
+                            if (leadingActions != null) {
+                                leadingActions.invoke(this)
+                            }
+                            Spacer(Modifier.weight(1f))
+                            TextButton(
+                                onClick = {
+                                    sort =
+                                        when (sort) {
+                                            ChannelSort.NUMBER -> ChannelSort.NAME
+                                            ChannelSort.NAME -> ChannelSort.RECENT
+                                            ChannelSort.RECENT -> ChannelSort.NUMBER
+                                        }
+                                },
+                                contentHeight = 48.dp,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier =
+                                    Modifier
+                                        .focusRequester(listActionsFocus)
+                                        .focusProperties { up = tabFocusRequester },
+                            ) {
+                                Text(
+                                    text = "${stringResource(R.string.live_tv_sort)}: ${sortLabel(sort)}",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontSize = 13.sp,
+                                )
+                            }
+                            ExpandableFaButton(
+                                title = if (list) R.string.live_tv_grid else R.string.live_tv_list,
+                                iconStringRes = if (list) R.string.fa_table_cells_large else R.string.fa_list_ul,
+                                onClick = { showList = !list },
+                                size = 48.dp,
+                                expandLabel = false,
+                                modifier = Modifier.focusProperties { up = tabFocusRequester },
+                            )
                         }
-                        ExpandableFaButton(
-                            title = if (list) R.string.live_tv_grid else R.string.live_tv_list,
-                            iconStringRes = if (list) R.string.fa_table_cells_large else R.string.fa_list_ul,
-                            onClick = { showList = !list },
-                            size = 40.dp,
-                            expandLabel = true,
-                            modifier = Modifier.focusProperties { up = tabFocusRequester },
-                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = pageStartPadding(), end = 24.dp, bottom = 10.dp),
+                        ) {
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = sortLabel(sort),
+                                style = if (LocalLiquidGlass.current) GlassType.meta else MaterialTheme.typography.bodySmall,
+                                color = copyColor(0.55f),
+                            )
+                            TextButton(
+                                onClick = {
+                                    sort =
+                                        when (sort) {
+                                            ChannelSort.NUMBER -> ChannelSort.NAME
+                                            ChannelSort.NAME -> ChannelSort.RECENT
+                                            ChannelSort.RECENT -> ChannelSort.NUMBER
+                                        }
+                                },
+                                modifier =
+                                    Modifier
+                                        .focusRequester(listActionsFocus)
+                                        .focusProperties { up = tabFocusRequester },
+                            ) {
+                                Text(stringResource(R.string.live_tv_sort))
+                            }
+                            ExpandableFaButton(
+                                title = if (list) R.string.live_tv_grid else R.string.live_tv_list,
+                                iconStringRes = if (list) R.string.fa_table_cells_large else R.string.fa_list_ul,
+                                onClick = { showList = !list },
+                                size = 40.dp,
+                                expandLabel = true,
+                                modifier = Modifier.focusProperties { up = tabFocusRequester },
+                            )
+                        }
                     }
                     if (list) {
                         ChannelList(
@@ -551,33 +605,34 @@ fun TvChannelGrid(
 ) {
     val configuration = LocalConfiguration.current
     val compactPortrait =
-        LocalLiquidGlass.current &&
-            isPhoneLayout() &&
+        isPhoneLayout() &&
             configuration.screenHeightDp >= configuration.screenWidthDp
     if (compactPortrait) {
-        // Phone portrait has room for a few whole rows. Measure the grid first and size the cards
-        // to fill it exactly, then snap each fling to a row: no half card is left resting above
-        // the bottom bar.
+        // Phone portrait: three thin 2:3 channel cards per row. Measure the grid first and size
+        // the rows to fill it exactly, then snap each fling to a row so no card row is ever left
+        // half cut above the bottom bar.
         BoxWithConstraints(modifier) {
-            val startPad = pageStartPadding()
-            val endPad = 24.dp
-            val topPad = contentPadding.calculateTopPadding()
-            val bottomPad = 8.dp
-            val spacing = 18.dp
-            val cardWidth = (maxWidth - startPad - endPad).coerceAtLeast(1.dp)
-            val targetHeight = cardWidth * 9f / 16f
+            val startPad = 16.dp
+            val endPad = 16.dp
+            val topPad = contentPadding.calculateTopPadding().coerceAtLeast(4.dp)
+            val bottomPad = 12.dp
+            val spacing = 12.dp
+            val columns = 3
+            val cardWidth =
+                ((maxWidth - startPad - endPad - spacing * (columns - 1)) / columns).coerceAtLeast(1.dp)
+            val targetHeight = cardWidth * 3f / 2f
             val rows =
                 ((maxHeight - topPad + spacing) / (targetHeight + spacing))
                     .roundToInt()
                     .coerceAtLeast(1)
             val cardHeight =
-                ((maxHeight - topPad - spacing * (rows - 1)) / rows).coerceAtLeast(96.dp)
+                ((maxHeight - topPad - spacing * (rows - 1) - bottomPad) / rows).coerceAtLeast(132.dp)
             val gridState = rememberLazyGridState()
             LazyVerticalGrid(
-                columns = GridCells.Fixed(1),
+                columns = GridCells.Fixed(columns),
                 state = gridState,
                 flingBehavior = rememberSnapFlingBehavior(gridState, SnapPosition.Start),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
                 verticalArrangement = Arrangement.spacedBy(spacing),
                 contentPadding =
                     PaddingValues(
@@ -612,6 +667,7 @@ fun TvChannelGrid(
                                     },
                                 ),
                         fixedHeight = cardHeight,
+                        portraitCard = true,
                     )
                 }
             }
@@ -676,6 +732,8 @@ private fun TvChannelCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     fixedHeight: Dp? = null,
+    /** Phone portrait: a thin channel card with a badge and readable number and name. */
+    portraitCard: Boolean = false,
 ) {
     val context = LocalContext.current
     val glass = LocalLiquidGlass.current
@@ -689,7 +747,9 @@ private fun TvChannelCard(
         modifier =
             modifier
                 .then(
-                    if (fixedHeight != null) {
+                    if (portraitCard) {
+                        Modifier.fillMaxWidth().height(fixedHeight ?: 172.dp)
+                    } else if (fixedHeight != null) {
                         Modifier.height(fixedHeight)
                     } else {
                         Modifier.aspectRatio(16f / 9f)
@@ -707,6 +767,17 @@ private fun TvChannelCard(
                 containerColor = if (expressive) scheme.surfaceVariant else Color.Transparent,
             ),
     ) {
+        if (portraitCard) {
+            TvChannelPortraitCardBody(
+                channel = channel,
+                current = current,
+                next = next,
+                now = now,
+                live = live,
+                expressive = expressive,
+            )
+            return@Card
+        }
         Box(
             modifier =
                 Modifier
@@ -880,6 +951,142 @@ private fun TvChannelCard(
                         .background(LiveRed),
                 )
             }
+        }
+    }
+}
+
+/**
+ * The phone portrait channel card: a thin 2:3 tile with a small logo or initials badge at the
+ * top and the channel number, name and current programme at the bottom.
+ */
+@Composable
+private fun TvChannelPortraitCardBody(
+    channel: TvChannel,
+    current: TvProgram?,
+    next: TvProgram?,
+    now: LocalDateTime,
+    live: Boolean,
+    expressive: Boolean,
+) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val ink = if (expressive) scheme.onSurface else Color.White
+    val inkDim = if (expressive) scheme.onSurfaceVariant else Color.White.copy(alpha = 0.76f)
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(
+                    if (expressive) {
+                        Brush.linearGradient(
+                            listOf(scheme.surfaceVariant, scheme.surfaceVariant.copy(alpha = 0.82f)),
+                        )
+                    } else {
+                        Brush.linearGradient(listOf(Color(0xFF232A31), Color(0xFF101418)))
+                    },
+                ),
+    ) {
+        val badgeShape = RoundedCornerShape(10.dp)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .size(34.dp)
+                    .clip(badgeShape)
+                    .background(
+                        if (expressive) scheme.surface.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
+                    ),
+        ) {
+            if (channel.imageUrl != null) {
+                AsyncImage(
+                    model =
+                        ImageRequest
+                            .Builder(context)
+                            .data(channel.imageUrl)
+                            .crossfade(true)
+                            .build(),
+                    contentDescription = channel.name,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(4.dp),
+                )
+            } else {
+                val initials =
+                    channel.name
+                        .orEmpty()
+                        .trim()
+                        .split(" ")
+                        .filter { it.isNotBlank() }
+                        .take(2)
+                        .joinToString("") { it.take(1) }
+                        .uppercase()
+                        .ifBlank { channel.number?.let { "#$it" }.orEmpty() }
+                Text(
+                    text = initials,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = ink,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (live) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(8.dp)
+                    .background(LiveRed, CircleShape),
+            )
+        }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+        ) {
+            channel.number?.let {
+                Text(
+                    text = "#$it",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = inkDim,
+                    maxLines = 1,
+                )
+            }
+            Text(
+                text = channel.name.orEmpty(),
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val nowName = current?.name?.takeIf { !it.equals(channel.name, ignoreCase = true) }
+            val line =
+                nowName
+                    ?: current?.takeIf { it.isLiveAt(now) }?.quickDetails?.toString()
+                    ?: next?.let { stringResource(R.string.live_tv_next_label, it.name.orEmpty()) }
+            line?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                    color = inkDim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (live && current != null) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(current.progressAt(now))
+                    .height(if (expressive) 3.dp else 2.dp)
+                    .background(LiveRed),
+            )
         }
     }
 }

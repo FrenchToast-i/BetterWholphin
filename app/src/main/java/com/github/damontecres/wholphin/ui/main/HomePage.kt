@@ -1081,7 +1081,12 @@ fun HomePageCardContent(
                 imageUrl = item.imageUrlOverride,
                 onClick = onClick,
                 onLongClick = onLongClick,
-                modifier = modifier.height(viewOptions.heightDp.dp),
+                modifier =
+                    if (com.github.damontecres.wholphin.ui.components.isPhonePortrait()) {
+                        modifier
+                    } else {
+                        modifier.height(viewOptions.heightDp.dp)
+                    },
             )
         }
 

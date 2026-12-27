@@ -71,9 +71,20 @@ fun GenreCard(
     val background = rememberIdColor(genreId).copy(alpha = .6f)
     val expressive = LocalMaterialExpressive.current
     val glass = LocalLiquidGlass.current
+    val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
+    val cardRatio = if (phonePortrait) AspectRatios.TALL else AspectRatios.WIDE
     Card(
         modifier =
             modifier
+                .then(
+                    if (phonePortrait) {
+                        Modifier.width(
+                            com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight() * AspectRatios.TALL,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .phoneTouchClick(onClick = onClick, onLongClick = onLongClick)
                 .then(
                 if (expressive) {
@@ -107,7 +118,7 @@ fun GenreCard(
             contentAlignment = Alignment.Center,
             modifier =
                 Modifier
-                    .aspectRatio(AspectRatios.WIDE)
+                    .aspectRatio(cardRatio)
                     .fillMaxSize()
                     .clip(
                         when {
@@ -126,31 +137,36 @@ fun GenreCard(
                             .data(imageUrl)
                             .crossfade(true)
                             .build(),
-                    contentScale = ContentScale.FillBounds,
+                    contentScale = if (phonePortrait) ContentScale.Crop else ContentScale.FillBounds,
                     contentDescription = null,
                     modifier =
                         Modifier
                             .alpha(.75f)
-                            .aspectRatio(AspectRatios.WIDE)
+                            .aspectRatio(cardRatio)
                             .fillMaxSize(),
                 )
             }
             Box(
                 modifier =
                     Modifier
-                        .aspectRatio(AspectRatios.WIDE)
+                        .aspectRatio(cardRatio)
                         .fillMaxSize()
                         .background(background),
             ) {
                 Text(
                     text = name ?: "",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.titleLarge,
+                    style =
+                        if (phonePortrait) {
+                            MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        },
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     modifier =
                         Modifier
-                            .padding(16.dp)
+                            .padding(if (phonePortrait) 8.dp else 16.dp)
                             .align(Alignment.Center),
                 )
             }

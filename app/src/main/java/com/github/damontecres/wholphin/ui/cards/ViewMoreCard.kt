@@ -75,13 +75,24 @@ fun ViewMoreCard(
     } else {
         focusedAfterDelay = false
     }
+    val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
+    val effectiveRatio = if (phonePortrait) AspectRatio.TALL else aspectRatio
+    val portraitHeight = com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight()
     val width =
-        remember(size, aspectRatio) {
-            size.width.takeIf { it.isSpecified } ?: (size.height * aspectRatio.ratio)
+        if (phonePortrait) {
+            portraitHeight * effectiveRatio.ratio
+        } else {
+            remember(size, aspectRatio) {
+                size.width.takeIf { it.isSpecified } ?: (size.height * aspectRatio.ratio)
+            }
         }
     val height =
-        remember(size, aspectRatio) {
-            size.height.takeIf { it.isSpecified } ?: (size.height * (1f / aspectRatio.ratio))
+        if (phonePortrait) {
+            portraitHeight
+        } else {
+            remember(size, aspectRatio) {
+                size.height.takeIf { it.isSpecified } ?: (size.height * (1f / aspectRatio.ratio))
+            }
         }
     val expressive = LocalMaterialExpressive.current
     val liquidGlass = LocalLiquidGlass.current
@@ -93,7 +104,7 @@ fun ViewMoreCard(
             modifier =
                 Modifier
                     .size(width, height)
-                    .aspectRatio(aspectRatio.ratio)
+                    .aspectRatio(effectiveRatio.ratio)
                     .then(
                         when {
                             expressive ->

@@ -246,36 +246,72 @@ fun CollectionFolderLiveTv(
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = com.github.damontecres.wholphin.ui.theme.PhoneTokens.side),
-            ) {
-                androidx.compose.foundation.layout.Row(
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                ) {
-                    com.github.damontecres.wholphin.ui.components.TextButton(
-                        onClick = { showFilters = true },
-                    ) {
-                        androidx.tv.material3.Text(androidx.compose.ui.res.stringResource(R.string.live_tv_filters))
-                    }
-                    com.github.damontecres.wholphin.ui.components.TextButton(
-                        onClick = { showSearch = true },
-                    ) {
-                        androidx.tv.material3.Text(androidx.compose.ui.res.stringResource(R.string.search))
-                    }
-                }
+            if (com.github.damontecres.wholphin.ui.components.isPhonePortrait()) {
+                // Phone portrait has one toolbar row: the page's Filters and Search actions sit in
+                // the channel browser's own toolbar beside Sort and the grid/list toggle.
                 com.github.damontecres.wholphin.ui.detail.livetv.LiveTvChannelsTab(
                     onClickChannel = { channel -> viewModel.tuneChannel(channel) },
                     onLongClickChannel = { channel -> channelActions = channel },
                     onClearFilters = { filters = LiveTvFilters() },
-                    modifier = Modifier.fillMaxSize().weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                     tabFocusRequester = filterFocusRequester,
                     channelFilter = { it.id in filteredIds },
                     viewModel = viewModel,
+                    leadingActions = {
+                        com.github.damontecres.wholphin.ui.components.TextButton(
+                            onClick = { showFilters = true },
+                            contentHeight = 48.dp,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        ) {
+                            androidx.tv.material3.Text(
+                                androidx.compose.ui.res.stringResource(R.string.live_tv_filters),
+                                maxLines = 1,
+                            )
+                        }
+                        com.github.damontecres.wholphin.ui.components.TextButton(
+                            onClick = { showSearch = true },
+                            contentHeight = 48.dp,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        ) {
+                            androidx.tv.material3.Text(
+                                androidx.compose.ui.res.stringResource(R.string.search),
+                                maxLines = 1,
+                            )
+                        }
+                    },
                 )
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = com.github.damontecres.wholphin.ui.theme.PhoneTokens.side),
+                ) {
+                    androidx.compose.foundation.layout.Row(
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    ) {
+                        com.github.damontecres.wholphin.ui.components.TextButton(
+                            onClick = { showFilters = true },
+                        ) {
+                            androidx.tv.material3.Text(androidx.compose.ui.res.stringResource(R.string.live_tv_filters))
+                        }
+                        com.github.damontecres.wholphin.ui.components.TextButton(
+                            onClick = { showSearch = true },
+                        ) {
+                            androidx.tv.material3.Text(androidx.compose.ui.res.stringResource(R.string.search))
+                        }
+                    }
+                    com.github.damontecres.wholphin.ui.detail.livetv.LiveTvChannelsTab(
+                        onClickChannel = { channel -> viewModel.tuneChannel(channel) },
+                        onLongClickChannel = { channel -> channelActions = channel },
+                        onClearFilters = { filters = LiveTvFilters() },
+                        modifier = Modifier.fillMaxSize().weight(1f),
+                        tabFocusRequester = filterFocusRequester,
+                        channelFilter = { it.id in filteredIds },
+                        viewModel = viewModel,
+                    )
+                }
             }
         } else {
             Column(Modifier.fillMaxSize()) {

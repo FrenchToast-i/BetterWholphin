@@ -29,6 +29,14 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 fun isPhoneLayout(): Boolean = BuildConfig.APPLICATION_ID.contains(".mobile")
 
+/** True only in the phone build while the window is taller than it is wide (portrait). */
+@Composable
+fun isPhonePortrait(): Boolean {
+    if (!isPhoneLayout()) return false
+    val configuration = LocalConfiguration.current
+    return configuration.screenHeightDp >= configuration.screenWidthDp
+}
+
 /**
  * Adds tap handling on phones to a component that only listens for D-pad input on Android TV.
  * Outside phone layout this is a no-op, so the TV app behaves exactly as before.

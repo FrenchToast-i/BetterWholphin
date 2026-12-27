@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.cards
 import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+import com.github.damontecres.wholphin.ui.components.isPhonePortrait
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -91,6 +92,9 @@ fun GridCard(
 
     val expressive = LocalMaterialExpressive.current
     val liquidGlass = LocalLiquidGlass.current
+    val phonePortrait = isPhonePortrait()
+    val effectiveAspect = if (phonePortrait) AspectRatios.TALL else imageAspectRatio
+    val effectiveScale = if (phonePortrait) ContentScale.Crop else imageContentScale
     Box(modifier = modifier) {
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -141,13 +145,13 @@ fun GridCard(
                 watchedPercent = dto?.userData?.playedPercentage,
                 numberOfVersions = dto?.mediaSourceCount ?: 0,
                 useFallbackText = false,
-                contentScale = imageContentScale,
+                contentScale = effectiveScale,
                 fillWidth = fillWidth,
                 fillHeight = fillHeight,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .aspectRatio(imageAspectRatio.coerceAtLeast(AspectRatios.MIN))
+                        .aspectRatio(effectiveAspect.coerceAtLeast(AspectRatios.MIN))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
             )
         }
