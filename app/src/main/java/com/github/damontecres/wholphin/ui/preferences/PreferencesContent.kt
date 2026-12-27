@@ -444,8 +444,11 @@ fun PreferencesContent(
                     }
                 }
             } else if (expressive) {
-                ExpressiveSettingsHeader(title = stringResource(screenTitle))
-            } else {
+                // The phone shell's top bar already names the page in every look.
+                if (!phoneLayout) {
+                    ExpressiveSettingsHeader(title = stringResource(screenTitle))
+                }
+            } else if (!phoneLayout) {
                 Text(
                     text = stringResource(screenTitle),
                     style = MaterialTheme.typography.headlineSmall,

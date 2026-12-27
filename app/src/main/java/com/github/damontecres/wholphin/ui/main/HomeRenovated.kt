@@ -923,7 +923,12 @@ private fun LiveNowCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = listOfNotNull(timeRange, remainingLiveLabel(item, now)).joinToString(" · "),
+                        text =
+                            if (phonePortrait) {
+                                remainingLiveLabel(item, now) ?: timeRange.orEmpty()
+                            } else {
+                                listOfNotNull(timeRange, remainingLiveLabel(item, now)).joinToString(" · ")
+                            },
                         style =
                             if (phonePortrait) {
                                 ExpressiveType.cardMeta.copy(fontSize = 10.sp, lineHeight = 13.sp)
