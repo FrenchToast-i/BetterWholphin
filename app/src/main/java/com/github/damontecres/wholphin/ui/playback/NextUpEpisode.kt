@@ -2,6 +2,8 @@ package com.github.damontecres.wholphin.ui.playback
 
 import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 
+import com.github.damontecres.wholphin.ui.components.isPhonePortrait
+
 import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
@@ -91,28 +93,37 @@ fun NextUpEpisode(
     // their own onSurface.
     val ink =
         if (LocalLiquidGlass.current) Color.White else MaterialTheme.colorScheme.onSurface
+    val phone = isPhoneLayout()
+    val phonePortrait = isPhonePortrait()
     LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
     Box(
         modifier = modifier,
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 8.dp),
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = if (isPhoneLayout()) 12.dp else 24.dp, vertical = 16.dp),
+                    .padding(
+                        horizontal = if (phone) 8.dp else 24.dp,
+                        vertical = if (phone) 8.dp else 16.dp,
+                    ),
         ) {
             Text(
                 text = stringResource(R.string.next_up) + "...",
-                style = MaterialTheme.typography.titleLarge,
+                style = if (phone) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 color = ink,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(if (isPhoneLayout()) 12.dp else 32.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 32.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(8.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(if (phone) 4.dp else 8.dp),
             ) {
                 NextUpCard(
                     imageUrl = imageUrl,
@@ -120,23 +131,30 @@ fun NextUpEpisode(
                     timeLeft = timeLeft,
                     interactionSource = interactionSource,
                     modifier =
-                        Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(aspectRatio.coerceAtLeast(AspectRatios.MIN))
-//                            .fillMaxSize()
-//                            .weight(1f)
-                            .focusRequester(focusRequester),
+                        if (phonePortrait) {
+                            // Portrait: the card takes a share of the width so it cannot grow
+                            // wider than the panel; the text keeps the rest.
+                            Modifier
+                                .weight(0.45f)
+                                .aspectRatio(aspectRatio.coerceAtLeast(AspectRatios.MIN))
+                                .focusRequester(focusRequester)
+                        } else {
+                            Modifier
+                                .fillMaxHeight()
+                                .aspectRatio(aspectRatio.coerceAtLeast(AspectRatios.MIN))
+                                .focusRequester(focusRequester)
+                        },
                 )
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 8.dp),
                     modifier =
                         Modifier
-                            .fillMaxHeight()
-                            .weight(1f),
+                            .weight(if (phonePortrait) 0.55f else 1f)
+                            .then(if (phonePortrait) Modifier else Modifier.fillMaxHeight()),
                 ) {
                     Text(
                         text = title ?: "",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (phone) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                         color = ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -144,9 +162,14 @@ fun NextUpEpisode(
                     )
                     Text(
                         text = description ?: "",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = if (phone) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                         color = ink.copy(alpha = 0.86f),
-                        maxLines = 4,
+                        maxLines =
+                            if (phone) {
+                                if (phonePortrait) 3 else 2
+                            } else {
+                                4
+                            },
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier,
                     )

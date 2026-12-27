@@ -239,7 +239,7 @@ private fun SeekBarDisplay(
     )
 
     val phoneSeek = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(if (phoneSeek) 8.dp else 16.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(if (phoneSeek) 4.dp else 16.dp)) {
         Box(
             modifier =
                 Modifier

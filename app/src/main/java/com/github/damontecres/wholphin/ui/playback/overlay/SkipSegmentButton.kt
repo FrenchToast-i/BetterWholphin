@@ -24,6 +24,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.ui.skipStringRes
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
@@ -40,6 +41,7 @@ fun SkipSegmentButton(
     interactionSource: MutableInteractionSource? = null,
 ) {
     val expressive = LocalMaterialExpressive.current
+    val phone = isPhoneLayout()
     val restingColor =
         if (expressive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
     val reduced = LocalReduceMotion.current
@@ -77,13 +79,22 @@ fun SkipSegmentButton(
         onLongClick = onLongClick,
         enabled = true,
         contentPadding =
-            PaddingValues(
-                start = 8.dp,
-                top = 4.dp,
-                end = 8.dp,
-                bottom = 4.dp,
-            ),
-        contentHeight = 32.dp,
+            if (phone) {
+                PaddingValues(
+                    start = 20.dp,
+                    top = 0.dp,
+                    end = 20.dp,
+                    bottom = 0.dp,
+                )
+            } else {
+                PaddingValues(
+                    start = 8.dp,
+                    top = 4.dp,
+                    end = 8.dp,
+                    bottom = 4.dp,
+                )
+            },
+        contentHeight = if (phone) 48.dp else 32.dp,
         interactionSource = interactionSource,
         content = {
             Text(text = stringResource(type.skipStringRes))

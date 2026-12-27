@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +55,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.WatchParty
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.ui.detail.livetv.LiveBadge
 import com.github.damontecres.wholphin.ui.formatTime
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
@@ -102,13 +104,26 @@ fun PlaybackController(
     // transport, so this order is what makes the chip reachable with the D-pad.
     val transportFocusRequester = remember { FocusRequester() }
     val rowChipFocusRequester = remember { FocusRequester() }
+    // On a phone a live channel's line under the title carries what is on now instead of an
+    // empty production year, so the viewer can see the programme the channel is showing.
+    val liveProgram = item?.data?.currentProgram
+    val subtitle =
+        if (isPhoneLayout() && isLive && liveProgram != null) {
+            listOfNotNull(liveProgram.seriesName, liveProgram.name)
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(" - ")
+                .takeIf { it.isNotBlank() }
+        } else {
+            item?.subtitleLong
+        }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
     ) {
         Controller(
             title = item?.title,
-            subtitle = item?.subtitleLong,
+            subtitle = subtitle,
             itemId = item?.id?.toString(),
             player = player,
             controllerViewState = controllerViewState,
@@ -233,6 +248,12 @@ fun Controller(
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
     val reduceMotion = LocalReduceMotion.current
+    val phone = isPhoneLayout()
+    val configuration = LocalConfiguration.current
+    // A landscape phone is only about 411dp tall. Stacking title, subtitle and the Remote / Play
+    // on TV buttons put the title block over the logo and left little picture above the deck, so
+    // in landscape the title and subtitle collapse into one row beside those buttons.
+    val compactTitle = phone && configuration.screenWidthDp > configuration.screenHeightDp
     // While the seek bar owns focus the trickplay preview sits above the deck, where the title
     // and subtitle used to be. Fade that block out instead of nudging it up into the preview.
     val titleAlpha by androidx.compose.animation.core.animateFloatAsState(
@@ -240,118 +261,147 @@ fun Controller(
         label = "TitleSeekFade",
         animationSpec = androidx.compose.animation.core.tween(if (reduceMotion) 0 else 150),
     )
+    val titleText: @Composable (Modifier) -> Unit = { mod ->
+        title?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.titleLarge,
+                fontSize =
+                    if (compactTitle) {
+                        18.sp
+                    } else if (phone) {
+                        20.sp
+                    } else {
+                        titleTextSize
+                    },
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
+                modifier = mod,
+            )
+        }
+    }
+    val subtitleText: @Composable (Modifier) -> Unit = { mod ->
+        subtitle?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.titleMedium,
+                fontSize = if (phone) 14.sp else subtitleTextSize,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
+                modifier = mod,
+            )
+        }
+    }
+    val headerEnd: @Composable () -> Unit = {
+        val context = LocalContext.current
+        var endTimeStr by remember { mutableStateOf("...") }
+        LaunchedEffect(player, context) {
+            while (isActive) {
+                val remaining =
+                    (player.duration - player.currentPosition)
+                        .div(player.playbackParameters.speed)
+                        .toLong()
+                        .milliseconds
+                val endTime = LocalTime.now().plusSeconds(remaining.inWholeSeconds)
+                endTimeStr = formatTime(context, endTime)
+                delay(1.seconds)
+            }
+        }
+        val party = watchParty
+        if (isLive) {
+            // "Ends at 11:20" is a file's sentence. A channel's end time belongs to the
+            // programme, and the readout here is what tells the sofa the picture is on
+            // the air rather than an hour into a recording.
+            LiveBadge(modifier = Modifier.padding(end = if (phone) 0.dp else 32.dp))
+        } else if (party != null) {
+            // A party replaces the end-time readout rather than sitting beside it: the
+            // header row has one spare slot, and "who is in this with me" is the more
+            // useful fact while the room controls the transport. It is also the way back
+            // to the dialog (leave, or see who joined) without leaving the player.
+            Button(
+                onClick = onWatchPartyClick,
+                glassFilled = true,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                contentHeight = if (phone) 48.dp else 32.dp,
+                modifier = Modifier.padding(end = if (phone) 0.dp else 32.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.fa_users),
+                    fontFamily = FontAwesome,
+                    fontSize = 14.sp,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.watch_party_members, party.members),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (phone) {
+                    com.github.damontecres.wholphin.ui.phone.PhoneRemoteLauncher(compact = true)
+                }
+                com.github.damontecres.wholphin.ui.phone.PhonePlayOnTvAction(
+                    itemId = itemId,
+                    positionMs = player.currentPosition,
+                    compact = true,
+                )
+                if (!phone) {
+                    Text(
+                        text = stringResource(R.string.ends_at, endTimeStr),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier =
+                            Modifier
+                                .padding(end = 32.dp),
+                    )
+                }
+            }
+        }
+    }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compactTitle) 4.dp else 8.dp),
         modifier = modifier,
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactTitle) 2.dp else 8.dp),
             modifier =
                 Modifier
-                    .padding(start = if (glass) 24.dp else 16.dp)
-                    .graphicsLayer { alpha = titleAlpha },
+                    .padding(
+                        start = if (glass) 24.dp else 16.dp,
+                        end = if (phone) (if (glass) 24.dp else 16.dp) else 0.dp,
+                    ).graphicsLayer { alpha = titleAlpha },
         ) {
-            title?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontSize = if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) 20.sp else titleTextSize,
-                    maxLines = 1,
-                    overflow = TextOverflow.MiddleEllipsis,
-                    modifier = Modifier.fillMaxWidth(.75f),
-                )
-            }
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.End),
-            ) {
-                subtitle?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontSize = if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) 14.sp else subtitleTextSize,
-                        maxLines = 1,
-                        overflow = TextOverflow.MiddleEllipsis,
-                        modifier =
-                            if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
-                                Modifier.weight(1f)
-                            } else {
-                                Modifier.fillMaxWidth(.75f)
-                            },
-                    )
-                }
-
-                val context = LocalContext.current
-                var endTimeStr by remember { mutableStateOf("...") }
-                LaunchedEffect(player, context) {
-                    while (isActive) {
-                        val remaining =
-                            (player.duration - player.currentPosition)
-                                .div(player.playbackParameters.speed)
-                                .toLong()
-                                .milliseconds
-                        val endTime = LocalTime.now().plusSeconds(remaining.inWholeSeconds)
-                        endTimeStr = formatTime(context, endTime)
-                        delay(1.seconds)
-                    }
-                }
-                val party = watchParty
-                if (isLive) {
-                    // "Ends at 11:20" is a file's sentence. A channel's end time belongs to the
-                    // programme, and the readout here is what tells the sofa the picture is on
-                    // the air rather than an hour into a recording.
-                    LiveBadge(modifier = Modifier.padding(end = 32.dp))
-                } else if (party != null) {
-                    // A party replaces the end-time readout rather than sitting beside it: the
-                    // header row has one spare slot, and "who is in this with me" is the more
-                    // useful fact while the room controls the transport. It is also the way back
-                    // to the dialog (leave, or see who joined) without leaving the player.
-                    Button(
-                        onClick = onWatchPartyClick,
-                        glassFilled = true,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                        contentHeight = 32.dp,
-                        modifier = Modifier.padding(end = 32.dp),
+            if (compactTitle) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Text(
-                            text = stringResource(R.string.fa_users),
-                            fontFamily = FontAwesome,
-                            fontSize = 14.sp,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.watch_party_members, party.members),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                        titleText(Modifier.fillMaxWidth())
+                        subtitleText(Modifier.fillMaxWidth())
                     }
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
-                            com.github.damontecres.wholphin.ui.phone.PhoneRemoteLauncher(compact = true)
-                        }
-                        com.github.damontecres.wholphin.ui.phone.PhonePlayOnTvAction(
-                            itemId = itemId,
-                            positionMs = player.currentPosition,
-                            compact = true,
-                        )
-                        if (!com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
-                            Text(
-                                text = stringResource(R.string.ends_at, endTimeStr),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier =
-                                    Modifier
-                                        .padding(end = 32.dp),
-                            )
-                        }
-                    }
+                    headerEnd()
+                }
+            } else {
+                titleText(Modifier.fillMaxWidth(if (phone) .9f else .75f))
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.End),
+                ) {
+                    subtitleText(if (phone) Modifier.weight(1f) else Modifier.fillMaxWidth(.75f))
+                    headerEnd()
                 }
             }
         }
@@ -383,6 +433,7 @@ fun Controller(
             onShowGames = onShowGames,
             showRecord = showRecord,
             onRecord = onRecord,
+            onShowChannelGuide = onShowChannelGuide,
         )
     }
 }

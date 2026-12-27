@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -61,6 +62,7 @@ import com.github.damontecres.wholphin.data.model.PlaylistItem
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.components.TimeDisplay
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.playback.AnalyticsState
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
@@ -121,6 +123,8 @@ fun PlaybackOverlay(
     showRecord: Boolean = false,
     onRecord: () -> Unit = {},
     onShowChannelGuide: () -> Unit = {},
+    /** Height of the deck (title, controls, chip) so phone subtitles can clear it. */
+    onControllerHeightChange: (Dp) -> Unit = {},
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     // Will be used for preview/trick play images
@@ -331,6 +335,7 @@ fun PlaybackOverlay(
                                 .padding(bottom = 8.dp)
                                 .onGloballyPositioned {
                                     controllerHeight = with(density) { it.size.height.toDp() }
+                                    onControllerHeightChange(controllerHeight)
                                 },
                         seekBarInteractionSource = seekBarInteractionSource,
                         watchParty = watchParty,
@@ -437,8 +442,11 @@ fun PlaybackOverlay(
 
         // Top
         val logoImageUrl = LocalImageUrlService.current.rememberImageUrl(item, ImageType.LOGO)
+        // The movie logo only has room on a television. On a phone in landscape the open deck
+        // reaches the top-left corner, so the logo overlapped the title text; the title already
+        // names the movie, so the logo is left out on phones.
         AnimatedVisibility(
-            visible = !showDebugInfo && logoImageUrl.isNotNullOrBlank() && controllerViewState.controlsVisible,
+            visible = !showDebugInfo && !isPhoneLayout() && logoImageUrl.isNotNullOrBlank() && controllerViewState.controlsVisible,
             enter = slideIn(animationSpec = overlaySlide) { IntOffset(x = -it.width / 2, y = -it.height / 2) } + fadeIn(animationSpec = overlayFade),
             exit = slideOut(animationSpec = overlaySlide) { IntOffset(x = -it.width / 2, y = -it.height / 2) } + fadeOut(animationSpec = overlayFade),
             modifier =
