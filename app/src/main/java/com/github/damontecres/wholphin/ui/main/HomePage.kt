@@ -161,7 +161,7 @@ fun HomePage(
             null
         }
     val pageModifier =
-        if (LocalLiquidGlass.current) {
+        if (LocalLiquidGlass.current && !com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
             modifier.padding(top = GlassTokens.contentTop)
         } else {
             modifier

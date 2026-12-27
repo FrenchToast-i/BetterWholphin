@@ -297,8 +297,8 @@ fun SeriesOverviewContent(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    start = GlassTokens.screenInset,
-                                    end = GlassTokens.screenInset,
+                                    start = if (isPhoneLayout()) 0.dp else GlassTokens.screenInset,
+                                    end = if (isPhoneLayout()) 0.dp else GlassTokens.screenInset,
                                     top = 8.dp,
                                     bottom = 10.dp,
                                 ).onGloballyPositioned {

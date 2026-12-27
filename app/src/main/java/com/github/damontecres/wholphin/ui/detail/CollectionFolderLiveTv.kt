@@ -246,11 +246,15 @@ fun CollectionFolderLiveTv(
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
-            Column(Modifier.fillMaxSize().padding(top = GlassTokens.contentTop)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = com.github.damontecres.wholphin.ui.theme.PhoneTokens.side),
+            ) {
                 androidx.compose.foundation.layout.Row(
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 ) {
                     com.github.damontecres.wholphin.ui.components.TextButton(
                         onClick = { showFilters = true },

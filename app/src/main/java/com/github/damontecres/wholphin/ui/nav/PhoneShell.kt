@@ -1,0 +1,664 @@
+package com.github.damontecres.wholphin.ui.nav
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon as M3Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Text as M3Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.model.JellyfinServer
+import com.github.damontecres.wholphin.data.model.JellyfinUser
+import com.github.damontecres.wholphin.preferences.UserPreferences
+import com.github.damontecres.wholphin.services.NavDrawerItemState
+import com.github.damontecres.wholphin.services.SetupDestination
+import com.github.damontecres.wholphin.ui.FontAwesome
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
+import com.github.damontecres.wholphin.ui.setup.UserIconCardImage
+import com.github.damontecres.wholphin.ui.theme.ExpressiveAmbientBackground
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.PhoneTokens
+import com.github.damontecres.wholphin.ui.theme.PhoneType
+import com.github.damontecres.wholphin.ui.theme.glassCapsule
+import com.github.damontecres.wholphin.ui.theme.glassSurface
+import com.github.damontecres.wholphin.ui.util.LocalClock
+import org.jellyfin.sdk.model.api.CollectionType
+
+/**
+ * The phone shell: a compact single-row top app bar, the page between two bars, and a Material 3
+ * bottom navigation bar.
+ *
+ * This replaces every look's TV chrome on a phone: Glass mode's two-row top capsule bar, Classic's
+ * 64dp icon rail and Expressive's 72dp Spine. The looks keep their palette, backdrop and
+ * animations inside the pages; only the navigation frame is shared.
+ *
+ * The five bottom destinations are Home, Live TV, Libraries, Search and Settings. Libraries opens
+ * the library sheet, which carries every pinned and unpinned library, Favorites, Kids, Discover
+ * and Sports — the things the TV bar and drawer carry.
+ */
+@Composable
+fun PhoneShell(
+    destination: Destination,
+    preferences: UserPreferences,
+    user: JellyfinUser,
+    server: JellyfinServer,
+    userImageUrl: String?,
+    serviceState: NavDrawerItemState,
+    selectedIndex: Int,
+    onClearBackdrop: () -> Unit,
+    viewModel: NavDrawerViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val glass = LocalLiquidGlass.current
+    val expressive = LocalMaterialExpressive.current
+    val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val topBarTotal = statusTop + PhoneTokens.topBarHeight
+    val bottomBarTotal = PhoneTokens.bottomBarHeight + navBottom
+    var librariesOpen by rememberSaveable { mutableStateOf(false) }
+
+    val allItems = remember(serviceState.items, serviceState.moreItems) {
+        serviceState.items + serviceState.moreItems
+    }
+    val liveTvIndex =
+        remember(allItems) {
+            allItems.indexOfFirst { it is ServerNavDrawerItem && it.type == CollectionType.LIVETV }
+        }
+    val liveTvItem = allItems.getOrNull(liveTvIndex)
+    val liveTvServerItem = liveTvItem as? ServerNavDrawerItem
+    val settingsDestination =
+        destination is Destination.Settings ||
+            destination is Destination.SubtitleSettings ||
+            destination is Destination.UserAppPreferences
+    val onHome = destination is Destination.Home
+    val onSearch = destination is Destination.Search
+    val onLiveTv =
+        liveTvServerItem != null &&
+            (
+                destination == liveTvServerItem.destination ||
+                    (destination is Destination.Recordings && liveTvServerItem.itemId == destination.itemId)
+            )
+    val onLibraries = !onHome && !onSearch && !onLiveTv && !settingsDestination
+    val liveTvGuide =
+        destination is Destination.MediaItem && destination.collectionType == CollectionType.LIVETV
+    val kidsPage = destination is Destination.Kids || destination is Destination.PbsShowPage
+    val fullBleed = onHome || kidsPage || liveTvGuide
+    val backVisible = !onHome
+
+    fun goHome() {
+        if (onHome) {
+            viewModel.navigationManager.reloadHome()
+            onClearBackdrop.invoke()
+        } else {
+            viewModel.navigationManager.goToHome()
+        }
+        librariesOpen = false
+    }
+
+    fun openSearch() {
+        if (onSearch) return
+        viewModel.setIndex(SEARCH_INDEX)
+        viewModel.navigationManager.navigateToFromDrawer(Destination.Search())
+        librariesOpen = false
+    }
+
+    fun openSettings() {
+        if (settingsDestination) return
+        viewModel.navigationManager.navigateToFromDrawer(
+            Destination.Settings(
+                com.github.damontecres.wholphin.ui.preferences.PreferenceScreenOption.BASIC,
+            ),
+        )
+        librariesOpen = false
+    }
+
+    fun openLiveTv() {
+        val item = liveTvItem ?: return
+        if (onLiveTv) return
+        viewModel.onClickDrawerItem(liveTvIndex, item)
+        librariesOpen = false
+    }
+
+    BackHandler(enabled = librariesOpen) {
+        librariesOpen = false
+    }
+
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(if (liveTvGuide) Color.Black else Color.Unspecified),
+    ) {
+        if (expressive && !glass) {
+            ExpressiveAmbientBackground(Modifier.matchParentSize(), animated = !onHome)
+        }
+        // The page sits below the top app bar and above the bottom bar. The padding is computed
+        // once here from the real bar heights so a page never adds its own status-bar inset or
+        // TV contentTop a second time.
+        DestinationContent(
+            destination = destination,
+            preferences = preferences,
+            onClearBackdrop = onClearBackdrop,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = if (fullBleed) 0.dp else PhoneTokens.side,
+                        end = if (fullBleed) 0.dp else PhoneTokens.side,
+                        top = topBarTotal,
+                        bottom = bottomBarTotal,
+                    ),
+        )
+
+        if (librariesOpen) {
+            LibrariesSheet(
+                user = user,
+                userImageUrl = userImageUrl,
+                items = allItems,
+                selectedIndex = selectedIndex,
+                onSelect = { index, item ->
+                    librariesOpen = false
+                    viewModel.onClickDrawerItem(index, item)
+                },
+                onProfileClick = {
+                    librariesOpen = false
+                    viewModel.navigateToSetup(SetupDestination.UserList(server))
+                },
+                onDismiss = { librariesOpen = false },
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .padding(
+                            start = PhoneTokens.side,
+                            end = PhoneTokens.side,
+                            top = topBarTotal,
+                            bottom = bottomBarTotal,
+                        ),
+            )
+        }
+
+        PhoneTopBar(
+            title = phoneDestinationTitle(destination, serviceState),
+            showBack = backVisible,
+            onBack = {
+                librariesOpen = false
+                viewModel.navigationManager.goBack()
+            },
+            showClock = preferences.appPreferences.interfacePreferences.showClock,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+
+        PhoneBottomBar(
+            onHome = onHome,
+            onLiveTv = onLiveTv,
+            liveTvAvailable = liveTvItem != null,
+            onLibraries = onLibraries,
+            librariesOpen = librariesOpen,
+            onSearch = onSearch,
+            onSettings = settingsDestination,
+            landscape = landscape,
+            onClickHome = ::goHome,
+            onClickLiveTv = ::openLiveTv,
+            onClickLibraries = { librariesOpen = !librariesOpen },
+            onClickSearch = ::openSearch,
+            onClickSettings = ::openSettings,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+@Composable
+private fun PhoneTopBar(
+    title: String,
+    showBack: Boolean,
+    onBack: () -> Unit,
+    showClock: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val glass = LocalLiquidGlass.current
+    val scheme = MaterialTheme.colorScheme
+    val time = LocalClock.current.timeString.value
+    val ink = scheme.onSurface
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(if (glass) Modifier else Modifier.background(scheme.surface))
+                .statusBarsPadding()
+                .height(PhoneTokens.topBarHeight),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier
+                    .then(
+                        if (glass) {
+                            Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = PhoneTokens.side, vertical = 4.dp)
+                                .glassCapsule(shape = GlassTokens.barShape)
+                        } else {
+                            Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = PhoneTokens.side)
+                        },
+                    ).padding(horizontal = if (glass) 8.dp else 0.dp),
+        ) {
+            if (showBack) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier =
+                        Modifier
+                            .size(44.dp)
+                            .phoneTouchClick(onClick = onBack),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = stringResource(R.string.phone_back),
+                        tint = ink,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            } else {
+                Spacer(Modifier.size(4.dp))
+            }
+            Text(
+                text = title,
+                style = PhoneType.topTitle,
+                color = ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = if (showBack) 4.dp else 8.dp),
+            )
+            if (showClock) {
+                Text(
+                    text = time,
+                    style = PhoneType.meta,
+                    color = ink.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhoneBottomBar(
+    onHome: Boolean,
+    onLiveTv: Boolean,
+    liveTvAvailable: Boolean,
+    onLibraries: Boolean,
+    librariesOpen: Boolean,
+    onSearch: Boolean,
+    onSettings: Boolean,
+    landscape: Boolean,
+    onClickHome: () -> Unit,
+    onClickLiveTv: () -> Unit,
+    onClickLibraries: () -> Unit,
+    onClickSearch: () -> Unit,
+    onClickSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val glass = LocalLiquidGlass.current
+    val scheme = MaterialTheme.colorScheme
+    val barHeight = if (landscape) 60.dp else PhoneTokens.bottomBarHeight
+    val container = if (glass) Color.Transparent else scheme.surface
+    val itemColors =
+        if (glass) {
+            NavigationBarItemDefaults.colors(
+                selectedIconColor = Color.White,
+                selectedTextColor = Color.White,
+                indicatorColor = Color.White.copy(alpha = 0.24f),
+                unselectedIconColor = Color.White.copy(alpha = 0.72f),
+                unselectedTextColor = Color.White.copy(alpha = 0.72f),
+            )
+        } else {
+            NavigationBarItemDefaults.colors()
+        }
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(if (glass) Modifier else Modifier.background(container))
+                .navigationBarsPadding()
+                .height(barHeight),
+    ) {
+        Box(
+            modifier =
+                if (glass) {
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = PhoneTokens.side, vertical = 6.dp)
+                        .glassCapsule(shape = GlassTokens.barShape)
+                } else {
+                    Modifier.fillMaxSize()
+                },
+        ) {
+            NavigationBar(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                contentColor = scheme.onSurface,
+                tonalElevation = 0.dp,
+                windowInsets = WindowInsets(0, 0, 0, 0),
+            ) {
+                val homeLabel = stringResource(R.string.home)
+                val liveLabel = stringResource(R.string.live_tv)
+                val librariesLabel = stringResource(R.string.spine_libraries)
+                val searchLabel = stringResource(R.string.search)
+                val settingsLabel = stringResource(R.string.settings)
+                PhoneTabItem(
+                    label = homeLabel,
+                    icon = Icons.Default.Home,
+                    selected = onHome,
+                    onClick = onClickHome,
+                    colors = itemColors,
+                )
+                PhoneTabItem(
+                    label = liveLabel,
+                    icon = Icons.Default.PlayArrow,
+                    selected = onLiveTv,
+                    enabled = liveTvAvailable,
+                    onClick = onClickLiveTv,
+                    colors = itemColors,
+                )
+                PhoneTabItem(
+                    label = librariesLabel,
+                    icon = Icons.Default.List,
+                    selected = onLibraries || librariesOpen,
+                    onClick = onClickLibraries,
+                    colors = itemColors,
+                )
+                PhoneTabItem(
+                    label = searchLabel,
+                    icon = Icons.Default.Search,
+                    selected = onSearch,
+                    onClick = onClickSearch,
+                    colors = itemColors,
+                )
+                PhoneTabItem(
+                    label = settingsLabel,
+                    icon = Icons.Default.Settings,
+                    selected = onSettings,
+                    onClick = onClickSettings,
+                    colors = itemColors,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.PhoneTabItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    colors: androidx.compose.material3.NavigationBarItemColors,
+    enabled: Boolean = true,
+) {
+    NavigationBarItem(
+        selected = selected,
+        onClick = onClick,
+        enabled = enabled,
+        icon = {
+            M3Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+            )
+        },
+        label = {
+            M3Text(
+                text = label,
+                style = if (selected) PhoneType.barLabelSelected else PhoneType.barLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        alwaysShowLabel = true,
+        colors = colors,
+    )
+}
+
+/**
+ * The library sheet behind the Libraries tab. Every pinned and unpinned destination is listed,
+ * with the profile row at the top so switching user is still one tap away.
+ */
+@Composable
+private fun LibrariesSheet(
+    user: JellyfinUser,
+    userImageUrl: String?,
+    items: List<NavDrawerItem>,
+    selectedIndex: Int,
+    onSelect: (Int, NavDrawerItem) -> Unit,
+    onProfileClick: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val glass = LocalLiquidGlass.current
+    val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val ink = if (glass) Color.White else scheme.onSurface
+    val shape = RoundedCornerShape(PhoneTokens.sheetCorner)
+    Box(modifier = modifier.fillMaxSize()) {
+        // Scrim behind the sheet; a tap outside closes it.
+        Box(
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .phoneTouchClick(onClick = onDismiss),
+        )
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (glass) {
+                            Modifier.glassSurface(
+                                shape = shape,
+                                tint = Color.Black.copy(alpha = 0.40f),
+                                scrim = 0.7f,
+                            )
+                        } else {
+                            Modifier.background(scheme.surface, shape)
+                        },
+                    ).padding(horizontal = PhoneTokens.side, vertical = PhoneTokens.gap),
+        ) {
+            Text(
+                text = stringResource(R.string.spine_libraries),
+                style = PhoneType.sheetTitle,
+                color = ink,
+                maxLines = 1,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            // Profile row.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PhoneTokens.gap),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(PhoneTokens.rowHeight)
+                        .phoneTouchClick(onClick = onProfileClick)
+                        .padding(horizontal = 4.dp),
+            ) {
+                UserIconCardImage(
+                    id = user.id,
+                    name = user.name,
+                    imageUrl = userImageUrl,
+                    alpha = 1f,
+                    modifier = Modifier.size(36.dp),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = user.name ?: user.id.toString(),
+                        style = PhoneType.listTitle,
+                        color = ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.switch_user),
+                        style = PhoneType.caption,
+                        color = ink.copy(alpha = 0.72f),
+                        maxLines = 1,
+                    )
+                }
+            }
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+                    val selected = selectedIndex == index
+                    val rowBg =
+                        if (selected) {
+                            if (glass) Color.White.copy(alpha = 0.18f) else scheme.primaryContainer
+                        } else {
+                            Color.Transparent
+                        }
+                    val rowInk = if (selected && !glass) scheme.onPrimaryContainer else ink
+                    val (iconRes, useFont) = rememberNavDrawerItemIcon(item)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PhoneTokens.gap),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(PhoneTokens.rowHeight)
+                                .background(rowBg, RoundedCornerShape(14.dp))
+                                .phoneTouchClick(onClick = { onSelect(index, item) })
+                                .padding(horizontal = 8.dp),
+                    ) {
+                        if (useFont) {
+                            Text(
+                                text = stringResource(iconRes),
+                                fontFamily = FontAwesome,
+                                fontSize = 17.sp,
+                                color = rowInk,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(iconRes),
+                                contentDescription = null,
+                                tint = rowInk,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        Text(
+                            text = item.name(context),
+                            style = PhoneType.listTitle,
+                            color = rowInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun phoneDestinationTitle(
+    destination: Destination,
+    serviceState: NavDrawerItemState,
+): String {
+    val matchName =
+        remember(destination, serviceState.items, serviceState.moreItems) {
+            val id =
+                when (destination) {
+                    is Destination.MediaItem -> destination.itemId
+                    is Destination.Recordings -> destination.itemId
+                    else -> null
+                }
+            if (id == null) {
+                null
+            } else {
+                (serviceState.items + serviceState.moreItems)
+                    .filterIsInstance<ServerNavDrawerItem>()
+                    .firstOrNull { it.itemId == id }
+                    ?.name
+            }
+        }
+    return when (destination) {
+        is Destination.Home -> stringResource(R.string.home)
+        is Destination.Search -> stringResource(R.string.search)
+        is Destination.Settings,
+        is Destination.SubtitleSettings,
+        Destination.UserAppPreferences,
+        -> stringResource(R.string.settings)
+        is Destination.Sports -> stringResource(R.string.sports)
+        is Destination.Discover -> stringResource(R.string.discover)
+        Destination.Favorites -> stringResource(R.string.favorites)
+        Destination.Kids,
+        is Destination.PbsShowPage,
+        -> stringResource(R.string.kids)
+        is Destination.MediaItem -> {
+            when {
+                matchName != null -> matchName
+                destination.collectionType == CollectionType.LIVETV -> stringResource(R.string.live_tv)
+                else -> stringResource(R.string.phone_details)
+            }
+        }
+        is Destination.Recordings -> matchName ?: stringResource(R.string.phone_details)
+        is Destination.SeriesOverview -> stringResource(R.string.phone_details)
+        is Destination.ItemGrid<*> -> destination.title.getString()
+        is Destination.MoreHomeRow -> destination.title.getString()
+        else -> stringResource(R.string.app_name)
+    }
+}

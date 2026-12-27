@@ -429,7 +429,7 @@ fun ArtistDetailsPage(
                                     .fillMaxWidth()
                                     .then(
                                         if (glass) {
-                                            Modifier.padding(horizontal = GlassTokens.screenInset, vertical = 4.dp)
+                                            Modifier.padding(horizontal = if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) 0.dp else GlassTokens.screenInset, vertical = 4.dp)
                                         } else {
                                             Modifier
                                         },

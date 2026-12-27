@@ -312,7 +312,7 @@ fun DiscoverMovieDetailsContent(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp)
+                                .padding(horizontal = if (isPhoneLayout()) 0.dp else GlassTokens.screenInset, vertical = 4.dp)
                                 .bringIntoViewRequester(bringIntoViewRequester),
                     ) {
                         GlassPanel(

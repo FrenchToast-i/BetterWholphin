@@ -305,9 +305,14 @@ fun ApplicationContent(
                         // a page built before the drawer service saw living room mode is still
                         // sent home. Discover is the door the switch removes.
                         val livingRoom = (LocalUserPreferences.current ?: preferences).livingRoom
+                        val phone = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+                        // On a phone the navigation shell wraps every page, fullScreen ones
+                        // included (Settings and its subpages), so the bottom bar and Back arrow
+                        // stay available. Player surfaces keep the whole frame.
+                        val phoneBare = phone && key.isPlayerSurface
                         if (key == Destination.Discover && livingRoom) {
                             LaunchedEffect(key) { navigationManager.replace(Destination.Home()) }
-                        } else if (key.fullScreen && !keepRail) {
+                        } else if ((key.fullScreen && !keepRail && !phone) || phoneBare) {
                             DestinationContent(
                                 destination = key,
                                 preferences = LocalUserPreferences.current ?: preferences,

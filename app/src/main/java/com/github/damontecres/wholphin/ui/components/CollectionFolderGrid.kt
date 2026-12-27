@@ -306,7 +306,17 @@ fun GridTitle(
         modifier =
             modifier
                 .fillMaxWidth()
-                .then(if (glass) Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp) else Modifier),
+                .then(
+                    if (glass) {
+                        Modifier.padding(
+                            start = if (isPhoneLayout()) 0.dp else 16.dp,
+                            top = 4.dp,
+                            bottom = 4.dp,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
     )
 }
 
@@ -433,7 +443,12 @@ fun CollectionFolderHeader(
             if (isPhoneLayout()) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(start = 16.dp, end = endPadding).fillMaxWidth(),
+                    modifier =
+                        Modifier
+                            .padding(
+                                start = if (isPhoneLayout()) 0.dp else 16.dp,
+                                end = if (isPhoneLayout()) 0.dp else endPadding,
+                            ).fillMaxWidth(),
                 ) {
                     leftControls()
                     if (playEnabled) rightControls()
