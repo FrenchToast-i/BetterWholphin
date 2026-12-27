@@ -91,7 +91,6 @@ fun GridCard(
 
     val expressive = LocalMaterialExpressive.current
     val liquidGlass = LocalLiquidGlass.current
-    val phone = isPhoneLayout()
     Box(modifier = modifier) {
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -197,27 +196,5 @@ fun GridCard(
             }
         }
     }
-        if (phone) {
-            Button(
-                onClick = onLongClick,
-                modifier =
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(48.dp),
-                glassFilled = true,
-                contentPadding = PaddingValues(0.dp),
-                contentHeight = 40.dp,
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = stringResource(R.string.more),
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
     }
 }

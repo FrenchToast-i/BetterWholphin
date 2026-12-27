@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
@@ -207,6 +208,10 @@ fun ItemCardImageOverlay(
     modifier: Modifier = Modifier,
 ) {
     val badgeShape = if (LocalMaterialExpressive.current) ExpressiveTokens.pillShape else RoundedCornerShape(25)
+    val phone = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+    val badgeBg = if (phone) Color.Black.copy(alpha = 0.34f) else AppColors.TransparentBlack50
+    val badgePadding = if (phone) 2.dp else 4.dp
+    val badgeTextStyle = if (phone) MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp) else MaterialTheme.typography.bodyMedium
     Box(modifier = modifier.fillMaxSize()) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -214,28 +219,27 @@ fun ItemCardImageOverlay(
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
-                    .padding(4.dp),
+                    .padding(badgePadding),
         ) {
             if (numberOfVersions > 1) {
                 Box(
                     modifier =
                         Modifier
                             .background(
-                                AppColors.TransparentBlack50,
+                                badgeBg,
                                 shape = badgeShape,
                             ),
                 ) {
                     Text(
                         text = numberOfVersions.toString(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyMedium,
-//                            fontSize = 16.sp,
-                        modifier = Modifier.padding(4.dp),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (phone) 0.86f else 1f),
+                        style = badgeTextStyle,
+                        modifier = Modifier.padding(badgePadding),
                     )
                 }
             }
             if (favorite) {
-                FavoriteIndicator()
+                FavoriteIndicator(fontSize = if (phone) 15.sp else 20.sp)
             }
         }
         Row(
@@ -243,27 +247,26 @@ fun ItemCardImageOverlay(
             verticalAlignment = Alignment.CenterVertically,
             modifier =
                 Modifier
-                    .padding(4.dp)
+                    .padding(badgePadding)
                     .align(Alignment.TopEnd),
         ) {
             if (watched && (watchedPercent == null || watchedPercent <= 0.0 || watchedPercent >= 100.0)) {
-                WatchedIcon(Modifier.size(24.dp))
+                WatchedIcon(Modifier.size(if (phone) 18.dp else 24.dp))
             }
             if (unwatchedCount > 0) {
                 Box(
                     modifier =
                         Modifier
                             .background(
-                                AppColors.TransparentBlack50,
+                                badgeBg,
                                 shape = badgeShape,
                             ),
                 ) {
                     Text(
                         text = unwatchedCount.toString(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyMedium,
-//                            fontSize = 16.sp,
-                        modifier = Modifier.padding(4.dp),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (phone) 0.86f else 1f),
+                        style = badgeTextStyle,
+                        modifier = Modifier.padding(badgePadding),
                     )
                 }
             }

@@ -247,6 +247,7 @@
     <string name="italic_font">Italicize font</string>
     <string name="font">Font</string>
     <string name="background">Background</string>
+    <string name="back">Back</string>
     <string name="success">Success</string>
     <string name="official_rating">Parental Rating</string>
     <string name="runtime_sort">Runtime</string>

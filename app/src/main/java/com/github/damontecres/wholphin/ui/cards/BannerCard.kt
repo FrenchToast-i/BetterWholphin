@@ -105,6 +105,8 @@ fun BannerCard(
             }
         }
     var imageError by remember(imageUrl) { mutableStateOf(false) }
+    var imageLoaded by remember(imageUrl) { mutableStateOf(false) }
+    val phone = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
 
     // Stabilize callbacks to prevent AsyncImage from recomposing
     val currentOnClick by rememberUpdatedState(onClick)
@@ -160,15 +162,53 @@ fun BannerCard(
                     .fillMaxSize(),
 //                    .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
+            if (phone && (imageUrl == null || !imageLoaded)) {
+                // On a phone a result card sits on screen while its image is still in flight;
+                // without this it is a blank dark rectangle. Show a small glyph and the label.
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(8.dp),
+                    ) {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(R.drawable.video_solid),
+                            contentDescription = null,
+                            colorFilter =
+                                androidx.compose.ui.graphics.ColorFilter.tint(
+                                    MaterialTheme.colorScheme.onSurfaceVariant,
+                                    androidx.compose.ui.graphics.BlendMode.SrcIn,
+                                ),
+                            modifier = Modifier.size(20.dp),
+                        )
+                        if (!name.isNullOrBlank()) {
+                            Text(
+                                text = name,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
             if (!imageError && imageUrl != null) {
                 AsyncImage(
                     model = imageUrl,
                     contentDescription = null,
                     contentScale = imageContentScale,
+                    onSuccess = { imageLoaded = true },
                     onError = remember { { imageError = true } },
                     modifier = Modifier.fillMaxSize(),
                 )
-            } else {
+            } else if (!phone) {
                 Text(
                     text = name ?: "",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -271,7 +311,7 @@ fun BannerCardWithTitle(
                 .width(width),
     ) {
         BannerCard(
-            name = null,
+            name = if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) title else null,
             item = item,
             onClick = onClick,
             onLongClick = onLongClick,
