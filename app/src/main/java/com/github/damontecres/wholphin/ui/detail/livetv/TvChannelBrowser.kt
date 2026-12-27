@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -330,7 +331,16 @@ private fun ChannelList(
         }
     val order = listOf(ProgramCategory.SPORTS, ProgramCategory.NEWS, ProgramCategory.KIDS, ProgramCategory.MOVIE, null)
     val groups = order.mapNotNull { category -> grouped[category]?.let { category to it } }
+    val listState = rememberLazyListState()
+    val phoneTabReselect = com.github.damontecres.wholphin.ui.components.LocalPhoneTabReselect.current
+    val reducedMotion = com.github.damontecres.wholphin.ui.theme.LocalReduceMotion.current
+    LaunchedEffect(phoneTabReselect) {
+        if (phoneTabReselect > 0) {
+            if (reducedMotion) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+        }
+    }
     LazyColumn(
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(start = pageStartPadding(), end = 24.dp, bottom = 32.dp),
         modifier = modifier,
@@ -628,6 +638,13 @@ fun TvChannelGrid(
             val cardHeight =
                 ((maxHeight - topPad - spacing * (rows - 1) - bottomPad) / rows).coerceAtLeast(132.dp)
             val gridState = rememberLazyGridState()
+            val phoneTabReselect = com.github.damontecres.wholphin.ui.components.LocalPhoneTabReselect.current
+            val reducedMotion = com.github.damontecres.wholphin.ui.theme.LocalReduceMotion.current
+            LaunchedEffect(phoneTabReselect) {
+                if (phoneTabReselect > 0) {
+                    if (reducedMotion) gridState.scrollToItem(0) else gridState.animateScrollToItem(0)
+                }
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 state = gridState,

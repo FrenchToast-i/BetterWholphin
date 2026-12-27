@@ -154,6 +154,14 @@ fun <T : CardGridItem> CardGrid(
             cacheWindow = LazyLayoutCacheWindow(aheadFraction = 2f, behindFraction = 0.5f),
             initialFirstVisibleItemIndex = focusedIndex,
         )
+    // Tapping the active bottom tab scrolls the library grid back to its first row.
+    val phoneTabReselect = com.github.damontecres.wholphin.ui.components.LocalPhoneTabReselect.current
+    val phoneReducedMotion = com.github.damontecres.wholphin.ui.theme.LocalReduceMotion.current
+    LaunchedEffect(phoneTabReselect) {
+        if (phoneTabReselect > 0) {
+            if (phoneReducedMotion) gridState.scrollToItem(0) else gridState.animateScrollToItem(0)
+        }
+    }
     val scope = rememberCoroutineScope()
     val firstFocus = remember { FocusRequester() }
     val zeroFocus = remember { FocusRequester() }

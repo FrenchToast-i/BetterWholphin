@@ -339,7 +339,7 @@ internal fun HomeHeroCarousel(
     ) {
         Crossfade(
             targetState = safeIndex,
-            animationSpec = tween(durationMillis = if (reduced) 0 else 700),
+            animationSpec = tween(durationMillis = if (reduced) 0 else if (phone) 300 else 700),
             label = "homeHeroBackdrop",
         ) { index ->
             val slide = slides.getOrNull(index) ?: active
@@ -409,7 +409,7 @@ internal fun HomeHeroCarousel(
             }
             Crossfade(
                 targetState = safeIndex,
-                animationSpec = tween(durationMillis = if (reduced) 0 else 450),
+                animationSpec = tween(durationMillis = if (reduced) 0 else if (phone) 220 else 450),
                 label = "homeHeroCopy",
             ) { index ->
                 val slide = slides.getOrNull(index) ?: active

@@ -114,6 +114,7 @@ import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.glassSurface
+import com.github.damontecres.wholphin.ui.components.LocalPhoneTabReselect
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.ExceptionHandler
@@ -151,6 +152,11 @@ fun PreferencesContent(
     // the previous one dropped the viewer into the middle of a list they had not seen.
     LaunchedEffect(selectedGroup) {
         state.scrollToItem(0)
+    }
+    // Tapping the active Settings tab returns to the top of the settings list.
+    val phoneTabReselect = LocalPhoneTabReselect.current
+    LaunchedEffect(phoneTabReselect) {
+        if (phoneTabReselect > 0) state.animateScrollToItem(0)
     }
     var preferences by remember { mutableStateOf(initialPreferences) }
     val currentUser by viewModel.currentUser.collectAsState()

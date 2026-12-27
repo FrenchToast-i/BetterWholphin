@@ -64,6 +64,9 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import com.valentinilk.shimmer.ShimmerBounds
+import com.valentinilk.shimmer.rememberShimmer
+import com.valentinilk.shimmer.shimmer
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
@@ -113,6 +116,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import com.github.damontecres.wholphin.ui.components.LocalPhoneTabReselect
 import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 
@@ -183,6 +187,13 @@ internal fun RenovatedHomeContent(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
+    // Tapping the active Home tab brings the page back to the hero instead of reloading it.
+    val phoneTabReselect = LocalPhoneTabReselect.current
+    LaunchedEffect(phoneTabReselect) {
+        if (phoneTabReselect > 0) {
+            if (reduceMotion) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+        }
+    }
     // Height of the compact hero item, used to pull it clear of the top bar after a collapse.
     val compactHeroPx = with(LocalDensity.current) { GlassHeroCompactTotalHeight.toPx().toInt() }
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
@@ -686,6 +697,19 @@ private fun LazyItemScope.homeItemMotion(): Modifier =
                 fadeOutSpec = expressiveEffectsSpec(),
             )
         LocalLiquidGlass.current -> glassAnimateItem()
+        // Phone Classic keeps the shelves just as calm: each shelf fades up as it arrives and
+        // settles into place on the same light spring instead of popping in.
+        isPhoneLayout() ->
+            Modifier.animateItem(
+                fadeInSpec = androidx.compose.animation.core.tween(220),
+                placementSpec =
+                    androidx.compose.animation.core.spring(
+                        dampingRatio = 0.86f,
+                        stiffness = 420f,
+                        visibilityThreshold = androidx.compose.ui.unit.IntOffset(1, 1),
+                    ),
+                fadeOutSpec = androidx.compose.animation.core.tween(140),
+            )
         else -> Modifier
     }
 
@@ -1642,6 +1666,9 @@ private fun HomeSectionHeader(
 @Composable
 private fun HomeLeadSkeleton() {
     val expressive = LocalMaterialExpressive.current
+    val reduced = LocalReduceMotion.current
+    val shimmer = rememberShimmer(shimmerBounds = ShimmerBounds.View)
+    val shimmerMod = if (reduced) Modifier else Modifier.shimmer(shimmer)
     if (LocalLiquidGlass.current) {
         GlassPanel(
             modifier =
@@ -1652,7 +1679,7 @@ private fun HomeLeadSkeleton() {
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.align(Alignment.CenterStart).padding(24.dp),
+                modifier = Modifier.align(Alignment.CenterStart).then(shimmerMod).padding(24.dp),
             ) {
                 Box(Modifier.width(72.dp).height(10.dp).background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(50)))
                 Box(Modifier.width(280.dp).height(28.dp).background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(6.dp)))
@@ -1678,7 +1705,7 @@ private fun HomeLeadSkeleton() {
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.align(Alignment.CenterStart).padding(24.dp),
+            modifier = Modifier.align(Alignment.CenterStart).then(shimmerMod).padding(24.dp),
         ) {
             Box(Modifier.width(72.dp).height(10.dp).background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(50)))
             Box(

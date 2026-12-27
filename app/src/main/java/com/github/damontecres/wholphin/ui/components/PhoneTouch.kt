@@ -1,18 +1,24 @@
 package com.github.damontecres.wholphin.ui.components
 
 import com.github.damontecres.wholphin.BuildConfig
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
@@ -20,8 +26,18 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Incremented when the viewer taps the bottom tab they are already on, so the visible page can
+ * scroll back to its top instead of reloading. Always 0 on television.
+ */
+val LocalPhoneTabReselect = compositionLocalOf { 0 }
+
+/** Spring that drives the phone's press scale: quick, lightly under-damped. */
+internal val PhonePressSpring =
+    spring<Float>(dampingRatio = 0.7f, stiffness = 650f, visibilityThreshold = 0.001f)
 
 /**
  * True only in the phone build. The TV build must never get phone layout or phone touch
@@ -50,6 +66,7 @@ fun isPhonePortrait(): Boolean {
 fun Modifier.phoneTouchClick(
     enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
+    pressScale: Float = 0.97f,
     onClick: () -> Unit,
 ): Modifier {
     if (!isPhoneLayout()) return this
@@ -57,12 +74,33 @@ fun Modifier.phoneTouchClick(
     val currentOnLongClick by rememberUpdatedState(onLongClick)
     val pressed = remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
+    val reduced = LocalReduceMotion.current
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(pressed.value, reduced, pressScale) {
+        val target = if (pressed.value) pressScale else 1f
+        if (reduced) {
+            scale.snapTo(1f)
+        } else if (scale.value != target) {
+            scale.animateTo(target, PhonePressSpring)
+        }
+    }
     return this
         .focusRequester(focusRequester)
+        .graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        }
         .drawWithContent {
             drawContent()
-            if (pressed.value) {
-                drawRect(Color.White.copy(alpha = 0.14f))
+            // Soft animated press shade instead of a flat flash: it fades in with the press
+            // spring and disappears with it, so a quick tap reads as a touch, not a blink.
+            val progress = if (reduced) {
+                if (pressed.value) 1f else 0f
+            } else {
+                ((1f - scale.value) / (1f - pressScale).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+            }
+            if (progress > 0.01f) {
+                drawRect(Color.White.copy(alpha = 0.08f * progress))
             }
         }
         .pointerInput(enabled) {
