@@ -4,12 +4,14 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -237,33 +239,38 @@ fun ApplicationContent(
                 } else {
                     tween(durationMillis = GlassTiming.SceneFadeOut)
                 }
+            val phoneLayout = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
             NavDisplay(
                 backStack = navigationManager.backStack,
                 onBack = { navigationManager.goBack() },
                 transitionSpec = {
-                    if (reduceMotion) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        sceneTransform(
-                            forward = true,
-                            slideSpec = sceneSlide,
-                            settleSpec = sceneSettle,
-                            fadeInSpec = sceneFadeIn,
-                            fadeOutSpec = sceneFadeOut,
-                        )
+                    when {
+                        reduceMotion -> EnterTransition.None togetherWith ExitTransition.None
+                        phoneLayout && navigationManager.lastNavigationWasTabSwitch -> phoneTabTransform()
+                        phoneLayout -> phoneSceneTransform(forward = true)
+                        else ->
+                            sceneTransform(
+                                forward = true,
+                                slideSpec = sceneSlide,
+                                settleSpec = sceneSettle,
+                                fadeInSpec = sceneFadeIn,
+                                fadeOutSpec = sceneFadeOut,
+                            )
                     }
                 },
                 popTransitionSpec = {
-                    if (reduceMotion) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        sceneTransform(
-                            forward = false,
-                            slideSpec = sceneSlide,
-                            settleSpec = sceneSettle,
-                            fadeInSpec = sceneFadeIn,
-                            fadeOutSpec = sceneFadeOut,
-                        )
+                    when {
+                        reduceMotion -> EnterTransition.None togetherWith ExitTransition.None
+                        phoneLayout && navigationManager.lastNavigationWasTabSwitch -> phoneTabTransform()
+                        phoneLayout -> phoneSceneTransform(forward = false)
+                        else ->
+                            sceneTransform(
+                                forward = false,
+                                slideSpec = sceneSlide,
+                                settleSpec = sceneSettle,
+                                fadeInSpec = sceneFadeIn,
+                                fadeOutSpec = sceneFadeOut,
+                            )
                     }
                 },
                 entryDecorators =
@@ -349,6 +356,41 @@ fun ApplicationContent(
             }
         }
     }
+}
+
+/**
+ * Phone bottom-bar tab change: a quick fade-through with a slight settle. The old page leaves in
+ * 90ms, the new one fades in over 200ms and rises from 97%, so switching tabs never hard-cuts or
+ * slides like a pushed page.
+ */
+private fun AnimatedContentTransitionScope<Scene<Destination>>.phoneTabTransform(): ContentTransform =
+    (
+        fadeIn(animationSpec = tween(durationMillis = 200, delayMillis = 50)) +
+            scaleIn(animationSpec = tween(durationMillis = 220), initialScale = 0.97f)
+        ) togetherWith fadeOut(animationSpec = tween(durationMillis = 90))
+
+/**
+ * Phone page push/pop: the entering page slides in a short distance from the edge while fading in,
+ * the old page slips slightly the other way and fades out. Short (240ms) and light, so opening a
+ * library or a detail page feels connected to the tap that opened it.
+ */
+private fun AnimatedContentTransitionScope<Scene<Destination>>.phoneSceneTransform(
+    forward: Boolean,
+): ContentTransform {
+    val direction = if (forward) 1 else -1
+    return (
+        fadeIn(animationSpec = tween(durationMillis = 200)) +
+            slideInHorizontally(
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+            ) { width -> direction * (width / 10) } +
+            scaleIn(animationSpec = tween(durationMillis = 240), initialScale = 0.985f)
+        ) togetherWith
+        (
+            fadeOut(animationSpec = tween(durationMillis = 140)) +
+                slideOutHorizontally(
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                ) { width -> -direction * (width / 16) }
+            )
 }
 
 /**

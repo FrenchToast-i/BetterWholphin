@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -224,6 +225,16 @@ fun SearchPage(
     val showTabs =
         seerrActive && state.discoverEnabled && query.isNotBlank() && showHeader && combinedMode
     val isLibraryTab = selectedTab == 0
+    // Tapping the active Search tab scrolls the discovery page back to the top.
+    val phoneTabReselect = com.github.damontecres.wholphin.ui.components.LocalPhoneTabReselect.current
+    val discoveryScroll = rememberScrollState()
+    val resultListState = rememberLazyListState()
+    LaunchedEffect(phoneTabReselect) {
+        if (phoneTabReselect > 0) {
+            discoveryScroll.animateScrollTo(0)
+            resultListState.animateScrollToItem(0)
+        }
+    }
 
     LaunchedEffect(seerrActive, query) {
         if (!seerrActive || query.isBlank()) {
@@ -455,7 +466,7 @@ fun SearchPage(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(discoveryScroll)
                             .padding(
                                 start = if (glass) 0.dp else 16.dp,
                                 end = if (glass) 0.dp else 16.dp,
@@ -587,6 +598,7 @@ fun SearchPage(
                                 top = 8.dp,
                                 bottom = 44.dp,
                             ),
+                        state = resultListState,
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                         modifier = Modifier.focusGroup(),
                     ) {

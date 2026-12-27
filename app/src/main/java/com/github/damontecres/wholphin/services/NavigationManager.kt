@@ -46,10 +46,19 @@ class NavigationManager
      */
     val stackVersion = MutableStateFlow(0)
 
+    /**
+     * True when the latest navigation came from the phone's bottom bar (a tab change or a return
+     * home) rather than a push into a detail page. The phone shell uses it to choose a quick
+     * fade-through for tab changes and a directional glide for pushes.
+     */
+    var lastNavigationWasTabSwitch: Boolean = false
+        private set
+
         /**
          * Go to the specified [com.github.damontecres.wholphin.ui.nav.Destination]
          */
         fun navigateTo(destination: Destination) {
+            lastNavigationWasTabSwitch = false
             backStack.add(destination)
             log()
         }
@@ -58,6 +67,7 @@ class NavigationManager
          * Go to the specified [Destination], but reset the back stack to Home first
          */
         fun navigateToFromDrawer(destination: Destination) {
+            lastNavigationWasTabSwitch = true
             goToHome()
             backStack.add(destination)
             log()
@@ -77,6 +87,7 @@ class NavigationManager
                     }
                 }
             if (popped) {
+                lastNavigationWasTabSwitch = false
                 log()
             } else {
                 onExit?.invoke()
@@ -87,6 +98,7 @@ class NavigationManager
          * Go all the way back to the home page
          */
         fun goToHome() {
+            lastNavigationWasTabSwitch = true
             while (backStack.size > 1) {
                 backStack.removeLastOrNull()
             }
@@ -100,6 +112,7 @@ class NavigationManager
          * Go all the way back to the home page, and reload it from scratch
          */
         fun reloadHome() {
+            lastNavigationWasTabSwitch = true
             goToHome()
             val id = (backStack[0] as Destination.Home).id + 1
             backStack[0] = Destination.Home(id)
@@ -110,6 +123,7 @@ class NavigationManager
          * Resets the backstack to the specified destination
          */
         fun replace(destination: Destination) {
+            lastNavigationWasTabSwitch = false
             while (backStack.size > 1) {
                 backStack.removeLastOrNull()
             }
@@ -128,6 +142,7 @@ class NavigationManager
          * current place changed, and continuity has to record what was restored.
          */
         fun replaceStack(destinations: List<Destination>) {
+            lastNavigationWasTabSwitch = false
             backStack.clear()
             backStack.addAll(destinations)
             log()

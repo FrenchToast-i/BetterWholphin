@@ -89,7 +89,15 @@ fun CoilConfig(
                     memoryCache(null)
                     diskCache(null)
                 }
-            }.crossfade(false)
+            }.apply {
+                // Phones fade a poster in over 180ms so cards do not pop from blank to artwork.
+                // Television keeps its instant swap.
+                if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
+                    crossfade(180)
+                } else {
+                    crossfade(false)
+                }
+            }
             .logger(if (debugLogging) DebugLogger() else null)
             .components {
                 add(

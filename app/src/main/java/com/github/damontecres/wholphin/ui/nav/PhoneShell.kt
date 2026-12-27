@@ -1,6 +1,19 @@
 package com.github.damontecres.wholphin.ui.nav
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +49,9 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,12 +60,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
@@ -63,6 +80,7 @@ import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.services.NavDrawerItemState
 import com.github.damontecres.wholphin.services.SetupDestination
 import com.github.damontecres.wholphin.ui.FontAwesome
+import com.github.damontecres.wholphin.ui.components.LocalPhoneTabReselect
 import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import com.github.damontecres.wholphin.ui.setup.UserIconCardImage
@@ -70,6 +88,7 @@ import com.github.damontecres.wholphin.ui.theme.ExpressiveAmbientBackground
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.PhoneTokens
 import com.github.damontecres.wholphin.ui.theme.PhoneType
 import com.github.damontecres.wholphin.ui.theme.glassCapsule
@@ -117,6 +136,9 @@ fun PhoneShell(
     val bottomBarHeight = phoneBottomBarHeight(landscape)
     val bottomBarTotal = bottomBarHeight + navBottom
     var librariesOpen by rememberSaveable { mutableStateOf(false) }
+    val reduceMotion = LocalReduceMotion.current
+    // Bumped when the active bottom tab is tapped again, so the visible page scrolls to its top.
+    var reselectTick by remember { mutableIntStateOf(0) }
 
     val allItems = remember(serviceState.items, serviceState.moreItems) {
         serviceState.items + serviceState.moreItems
@@ -148,8 +170,8 @@ fun PhoneShell(
 
     fun goHome() {
         if (onHome) {
-            viewModel.navigationManager.reloadHome()
-            onClearBackdrop.invoke()
+            // Already home: scroll back to the top instead of rebuilding the page.
+            reselectTick++
         } else {
             viewModel.navigationManager.goToHome()
         }
@@ -157,14 +179,22 @@ fun PhoneShell(
     }
 
     fun openSearch() {
-        if (onSearch) return
+        if (onSearch) {
+            reselectTick++
+            librariesOpen = false
+            return
+        }
         viewModel.setIndex(SEARCH_INDEX)
         viewModel.navigationManager.navigateToFromDrawer(Destination.Search())
         librariesOpen = false
     }
 
     fun openSettings() {
-        if (settingsDestination) return
+        if (settingsDestination) {
+            reselectTick++
+            librariesOpen = false
+            return
+        }
         viewModel.navigationManager.navigateToFromDrawer(
             Destination.Settings(
                 com.github.damontecres.wholphin.ui.preferences.PreferenceScreenOption.BASIC,
@@ -175,7 +205,11 @@ fun PhoneShell(
 
     fun openLiveTv() {
         val item = liveTvItem ?: return
-        if (onLiveTv) return
+        if (onLiveTv) {
+            reselectTick++
+            librariesOpen = false
+            return
+        }
         viewModel.onClickDrawerItem(liveTvIndex, item)
         librariesOpen = false
     }
@@ -184,6 +218,7 @@ fun PhoneShell(
         librariesOpen = false
     }
 
+    CompositionLocalProvider(LocalPhoneTabReselect provides reselectTick) {
     Box(
         modifier =
             modifier
@@ -214,7 +249,38 @@ fun PhoneShell(
                     ).clipToBounds(),
         )
 
-        if (librariesOpen) {
+        AnimatedVisibility(
+            visible = librariesOpen,
+            enter =
+                if (reduceMotion) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(tween(200)) +
+                        slideInVertically(
+                            animationSpec =
+                                spring<IntOffset>(
+                                    dampingRatio = 0.86f,
+                                    stiffness = 420f,
+                                    visibilityThreshold = IntOffset(1, 1),
+                                ),
+                        ) { fullHeight -> fullHeight / 5 }
+                },
+            exit =
+                if (reduceMotion) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(tween(140)) + slideOutVertically(tween(180)) { fullHeight -> fullHeight / 6 }
+                },
+            modifier =
+                Modifier
+                    .align(Alignment.Center)
+                    .padding(
+                        start = PhoneTokens.side,
+                        end = PhoneTokens.side,
+                        top = topBarTotal,
+                        bottom = bottomBarTotal,
+                    ),
+        ) {
             LibrariesSheet(
                 user = user,
                 userImageUrl = userImageUrl,
@@ -229,15 +295,7 @@ fun PhoneShell(
                     viewModel.navigateToSetup(SetupDestination.UserList(server))
                 },
                 onDismiss = { librariesOpen = false },
-                modifier =
-                    Modifier
-                        .align(Alignment.Center)
-                        .padding(
-                            start = PhoneTokens.side,
-                            end = PhoneTokens.side,
-                            top = topBarTotal,
-                            bottom = bottomBarTotal,
-                        ),
+                modifier = Modifier,
             )
         }
 
@@ -268,6 +326,7 @@ fun PhoneShell(
             onClickSettings = ::openSettings,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+    }
     }
 }
 
@@ -308,7 +367,11 @@ private fun PhoneTopBar(
                         },
                     ).padding(horizontal = if (glass) 8.dp else 0.dp),
         ) {
-            if (showBack) {
+            AnimatedVisibility(
+                visible = showBack,
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(100)),
+            ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier =
@@ -323,17 +386,25 @@ private fun PhoneTopBar(
                         modifier = Modifier.size(28.dp),
                     )
                 }
-            } else {
+            }
+            if (!showBack) {
                 Spacer(Modifier.size(4.dp))
             }
-            Text(
-                text = title,
-                style = PhoneType.topTitle,
-                color = ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Crossfade(
+                targetState = title,
+                animationSpec = tween(180),
+                label = "phoneTopTitle",
                 modifier = Modifier.weight(1f).padding(start = if (showBack) 4.dp else 8.dp),
-            )
+            ) { currentTitle ->
+                Text(
+                    text = currentTitle,
+                    style = PhoneType.topTitle,
+                    color = ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             if (showClock) {
                 Text(
                     text = time,
@@ -472,8 +543,31 @@ private fun RowScope.PhoneTabItem(
     enabled: Boolean = true,
 ) {
     val alpha = if (enabled) 1f else 0.38f
-    val iconColor = (if (selected) selectedIconColor else unselectedIconColor).copy(alpha = alpha)
-    val textColor = (if (selected) selectedTextColor else unselectedTextColor).copy(alpha = alpha)
+    val reduced = LocalReduceMotion.current
+    val colorSpec = if (reduced) snap<Color>() else tween(180)
+    val iconColor by
+        animateColorAsState(
+            targetValue = (if (selected) selectedIconColor else unselectedIconColor).copy(alpha = alpha),
+            animationSpec = colorSpec,
+            label = "barIconColor",
+        )
+    val textColor by
+        animateColorAsState(
+            targetValue = (if (selected) selectedTextColor else unselectedTextColor).copy(alpha = alpha),
+            animationSpec = colorSpec,
+            label = "barTextColor",
+        )
+    val selectedProgress by
+        animateFloatAsState(
+            targetValue = if (selected) 1f else 0f,
+            animationSpec =
+                if (reduced) {
+                    snap()
+                } else {
+                    spring(dampingRatio = 0.8f, stiffness = 500f, visibilityThreshold = 0.001f)
+                },
+            label = "barSelection",
+        )
     Box(
         contentAlignment = Alignment.Center,
         modifier =
@@ -491,8 +585,15 @@ private fun RowScope.PhoneTabItem(
                 modifier =
                     Modifier
                         .size(width = 56.dp, height = 30.dp)
+                        .graphicsLayer {
+                            val p = selectedProgress.coerceIn(0f, 1f)
+                            this.alpha = p
+                            val s = 0.72f + 0.28f * p
+                            scaleX = s
+                            scaleY = s
+                        }
                         .background(
-                            if (selected) indicatorColor else Color.Transparent,
+                            indicatorColor,
                             RoundedCornerShape(50),
                         ),
             ) {

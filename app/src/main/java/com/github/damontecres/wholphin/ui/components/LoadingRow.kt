@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -25,6 +26,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.SeasonCard
+import com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight
 import com.github.damontecres.wholphin.ui.data.RowColumn
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
@@ -85,7 +87,7 @@ fun LoadingRow(
         RowLoadingState.Pending,
         RowLoadingState.Loading,
         -> {
-            if (LocalMaterialExpressive.current) {
+            if (LocalMaterialExpressive.current || isPhoneLayout()) {
                 LoadingRowSkeleton(
                     title = title,
                     modifier = modifier,
@@ -136,8 +138,14 @@ private fun LoadingRowSkeleton(
     horizontalPadding: Dp = 16.dp,
 ) {
     val reduced = LocalReduceMotion.current
+    val glass = LocalLiquidGlass.current
+    val phone = isPhoneLayout()
     val shimmer = rememberShimmer(shimmerBounds = ShimmerBounds.View)
-    val skeletonColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    val skeletonColor =
+        if (glass) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    val cardHeight = if (phone) phonePortraitCardHeight() else Cards.height2x3
+    val posterWidth = cardHeight * (2f / 3f)
+    val posterShape = if (phone) RoundedCornerShape(16.dp) else ExpressiveTokens.cardShape
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.padding(bottom = 32.dp),
@@ -145,25 +153,23 @@ private fun LoadingRowSkeleton(
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = if (glass) Color.White else MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(start = horizontalPadding),
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(horizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(if (phone) 8.dp else horizontalPadding),
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = horizontalPadding)
                     .then(if (reduced) Modifier else Modifier.shimmer(shimmer)),
         ) {
-            val posterWidth = Cards.height2x3 * (2f / 3f)
-            val posterShape = ExpressiveTokens.cardShape
             repeat(6) {
                 Box(
                     modifier =
                         Modifier
                             .width(posterWidth)
-                            .height(Cards.height2x3)
+                            .height(cardHeight)
                             .clip(posterShape)
                             .background(skeletonColor),
                 )
