@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1004,8 +1005,15 @@ fun PlaybackPageContent(
                     modifier =
                         Modifier
                             .padding(8.dp)
-//                                    .height(128.dp)
-                            .fillMaxHeight(1 - playerSize)
+                            // Portrait phones wrap the next-up prompt around its content so the
+                            // card and text stay close together instead of floating in a tall panel.
+                            .then(
+                                if (phonePortrait) {
+                                    Modifier.wrapContentHeight()
+                                } else {
+                                    Modifier.fillMaxHeight(1 - playerSize)
+                                },
+                            )
                             .fillMaxWidth(
                                 if (phone) {
                                     if (phonePortrait) .94f else .86f

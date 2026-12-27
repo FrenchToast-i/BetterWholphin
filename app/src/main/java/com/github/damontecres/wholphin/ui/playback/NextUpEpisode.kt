@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -103,7 +104,9 @@ fun NextUpEpisode(
             verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 8.dp),
             modifier =
                 Modifier
-                    .fillMaxSize()
+                    // A portrait phone hugs the card and text instead of filling the whole
+                    // bottom panel, so the next-up prompt has no empty space above and below it.
+                    .then(if (phonePortrait) Modifier.wrapContentHeight() else Modifier.fillMaxSize())
                     .padding(
                         horizontal = if (phone) 8.dp else 24.dp,
                         vertical = if (phone) 8.dp else 16.dp,
@@ -122,7 +125,7 @@ fun NextUpEpisode(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .weight(1f)
+                        .then(if (phonePortrait) Modifier else Modifier.weight(1f))
                         .padding(if (phone) 4.dp else 8.dp),
             ) {
                 NextUpCard(

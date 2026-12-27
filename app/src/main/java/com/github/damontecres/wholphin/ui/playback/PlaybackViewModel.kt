@@ -2890,6 +2890,33 @@ class PlaybackViewModel
                     tracks = checkForSupport(tracks),
                 )
             }
+            keepSelectedSubtitle(tracks)
+        }
+
+        /**
+         * Re-assert the chosen subtitle track after every track refresh. Subtitle overrides are
+         * tied to the current Tracks.Group, so a manifest refresh after a seek can drop the
+         * override while the playback state still names the track. The Subtitles sheet then
+         * still marks it selected even though no cues arrive until the row is tapped again.
+         */
+        @OptIn(UnstableApi::class)
+        private fun keepSelectedSubtitle(tracks: Tracks) {
+            if (!::player.isInitialized || player !is ExoPlayer || tracks.groups.isEmpty()) return
+            val playback = state.value.currentPlayback ?: return
+            val subtitleIndex = playback.subtitleIndex
+            if (subtitleIndex < 0) return
+            val current = player.trackSelectionParameters
+            val result =
+                TrackSelectionUtils.createTrackSelections(
+                    trackSelectionParams = current,
+                    tracks = tracks,
+                    audioIndex = null,
+                    subtitleIndex = subtitleIndex,
+                    source = playback.mediaSourceInfo,
+                )
+            if (result.subtitleSelected && result.trackSelectionParameters != current) {
+                player.trackSelectionParameters = result.trackSelectionParameters
+            }
         }
 
         override fun onCues(cueGroup: CueGroup) {
