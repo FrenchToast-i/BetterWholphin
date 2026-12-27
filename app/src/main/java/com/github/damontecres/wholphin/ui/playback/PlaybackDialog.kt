@@ -17,6 +17,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -40,6 +41,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -505,11 +507,12 @@ fun SubtitleChoiceBottomDialog(
                     )
                     .playbackPopupSurface(),
         ) {
+            val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.72f).dp
             LazyColumn(
                 state = listState,
                 modifier =
                     if (phoneDialog) {
-                        Modifier.fillMaxWidth()
+                        Modifier.fillMaxWidth().heightIn(max = maxSheetHeight)
                     } else {
                         Modifier
                             .fillMaxWidth()
@@ -686,10 +689,11 @@ fun StreamChoiceBottomDialog(
                     )
                     .playbackPopupSurface(),
         ) {
+            val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.72f).dp
             LazyColumn(
                 modifier =
                     if (phoneDialog) {
-                        Modifier.fillMaxWidth()
+                        Modifier.fillMaxWidth().heightIn(max = maxSheetHeight)
                     } else {
                         Modifier
                             .fillMaxWidth()

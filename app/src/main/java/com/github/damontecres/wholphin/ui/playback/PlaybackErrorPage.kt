@@ -2,6 +2,8 @@ package com.github.damontecres.wholphin.ui.playback
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.ErrorViewModel
 import com.github.damontecres.wholphin.ui.components.TextButton
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
@@ -58,6 +61,7 @@ fun PlaybackErrorPage(
 ) {
     val transcodingHint = stringResource(R.string.transcoding_disabled_error)
     val canTranscode = onPlayWithTranscoding != null && error.message == transcodingHint
+    val phone = isPhoneLayout()
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current && !glass
     val panelShape =
@@ -79,7 +83,7 @@ fun PlaybackErrorPage(
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 18.dp),
             modifier =
                 Modifier
                     .then(
@@ -89,7 +93,7 @@ fun PlaybackErrorPage(
                             else -> Modifier
                         },
                     ).widthIn(max = 760.dp)
-                    .fillMaxWidth(0.74f)
+                    .fillMaxWidth(if (phone) 0.92f else 0.74f)
                     .then(
                         when {
                             // Over the player there is no Compose backdrop to sample, so the
@@ -110,45 +114,100 @@ fun PlaybackErrorPage(
                                     .background(Color.Black.copy(alpha = 0.42f), panelShape)
                             else -> Modifier
                         },
-                    ).padding(horizontal = 32.dp, vertical = 28.dp),
+                    ).then(if (phone) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .padding(
+                        horizontal = if (phone) 20.dp else 32.dp,
+                        vertical = if (phone) 20.dp else 28.dp,
+                    ),
         ) {
             Text(
                 text = stringResource(R.string.playback_error_title),
-                style = if (glass) GlassType.pageTitle else MaterialTheme.typography.headlineMedium,
+                style =
+                    if (phone) {
+                        MaterialTheme.typography.titleLarge
+                    } else if (glass) {
+                        GlassType.pageTitle
+                    } else {
+                        MaterialTheme.typography.headlineMedium
+                    },
                 color = Color.White,
             )
             error.message?.let { message ->
                 Text(
                     text = message,
-                    style = if (glass) GlassType.subtitle else MaterialTheme.typography.titleLarge,
+                    style =
+                        if (phone) {
+                            MaterialTheme.typography.bodyMedium
+                        } else if (glass) {
+                            GlassType.subtitle
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        },
                     color = Color.White.copy(alpha = 0.92f),
                 )
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (canTranscode) {
-                    Button(
-                        onClick = { onPlayWithTranscoding?.invoke() },
-                        glassProminent = true,
-                        modifier = Modifier.focusRequester(focusRequester),
-                    ) {
-                        Text(text = stringResource(R.string.play_with_transcoding))
+            if (phone) {
+                // Phone: full-width stacked actions. Side by side they clipped in landscape,
+                // and a touch screen needs a visible Back button instead of a remote hint.
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (canTranscode) {
+                        Button(
+                            onClick = { onPlayWithTranscoding?.invoke() },
+                            glassProminent = true,
+                            contentHeight = 48.dp,
+                            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                        ) {
+                            Text(text = stringResource(R.string.play_with_transcoding))
+                        }
                     }
+                    TextButton(
+                        stringRes = R.string.send_app_logs,
+                        onClick = { errorViewModel.sendLogs() },
+                        glassFilled = true,
+                        contentHeight = 48.dp,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .then(if (canTranscode) Modifier else Modifier.focusRequester(focusRequester)),
+                    )
+                    TextButton(
+                        stringRes = R.string.back,
+                        onClick = onBack,
+                        glassFilled = true,
+                        contentHeight = 48.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                TextButton(
-                    stringRes = R.string.send_app_logs,
-                    onClick = { errorViewModel.sendLogs() },
-                    glassFilled = true,
-                    modifier = if (canTranscode) Modifier else Modifier.focusRequester(focusRequester),
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (canTranscode) {
+                        Button(
+                            onClick = { onPlayWithTranscoding?.invoke() },
+                            glassProminent = true,
+                            modifier = Modifier.focusRequester(focusRequester),
+                        ) {
+                            Text(text = stringResource(R.string.play_with_transcoding))
+                        }
+                    }
+                    TextButton(
+                        stringRes = R.string.send_app_logs,
+                        onClick = { errorViewModel.sendLogs() },
+                        glassFilled = true,
+                        modifier = if (canTranscode) Modifier else Modifier.focusRequester(focusRequester),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.playback_error_back_hint),
+                    style = if (glass) GlassType.meta else MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.62f),
                 )
             }
-            Text(
-                text = stringResource(R.string.playback_error_back_hint),
-                style = if (glass) GlassType.meta else MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.62f),
-            )
         }
     }
 }

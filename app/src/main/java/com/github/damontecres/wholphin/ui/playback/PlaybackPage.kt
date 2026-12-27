@@ -21,6 +21,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -41,7 +42,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -102,6 +105,8 @@ import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.LoadingPage
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+import com.github.damontecres.wholphin.ui.components.isPhonePortrait
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.playback.overlay.DpadSeekOverlay
 import com.github.damontecres.wholphin.ui.playback.overlay.PauseIndicator
@@ -227,6 +232,10 @@ fun PlaybackPageContent(
     val subtitleSearchState by viewModel.subtitleSearchState.collectAsState()
     val player = playerInstance.player
     val playerBackend = playerInstance.backend
+    val phone = isPhoneLayout()
+    val phonePortrait = isPhonePortrait()
+    // Measured height of the player deck, used to lift subtitles clear of the controls.
+    var controllerHeight by remember { mutableStateOf(0.dp) }
 
     val prefs = preferences.appPreferences.playbackPreferences
     val scope = rememberCoroutineScope()
@@ -653,7 +662,9 @@ fun PlaybackPageContent(
             // Subtitles
             val subtitleMaxSize by
                 animateFloatAsState(
-                    targetValue = if (controllerViewState.controlsVisible) .45f else 1f,
+                    // Phone subtitles stay at full height and shift up above the open deck below;
+                    // shrinking the view instead put them behind the deck in landscape.
+                    targetValue = if (phone) 1f else if (controllerViewState.controlsVisible) .7f else 1f,
                     animationSpec =
                         if (LocalMaterialExpressive.current) {
                             expressiveSpatialSpec<Float>()
@@ -661,6 +672,18 @@ fun PlaybackPageContent(
                             androidx.compose.animation.core.spring()
                         },
                     label = "subtitleMaxSize",
+                )
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val subtitleBottomPadding by
+                animateDpAsState(
+                    targetValue =
+                        if (phone && controllerViewState.controlsVisible) {
+                            controllerHeight + navBottom + 16.dp
+                        } else {
+                            0.dp
+                        },
+                    animationSpec = tween(if (reduceMotion) 0 else 180),
+                    label = "subtitleBottomPadding",
                 )
             val isImageSubtitles =
                 remember(state.subtitleCues) { state.subtitleCues.firstOrNull()?.bitmap != null }
@@ -731,6 +754,7 @@ fun PlaybackPageContent(
                 modifier =
                     Modifier
                         .fillMaxSize(subtitleMaxSize)
+                        .padding(bottom = subtitleBottomPadding)
                         .align(Alignment.TopCenter)
                         .background(Color.Transparent)
                         .graphicsLayer {
@@ -747,7 +771,7 @@ fun PlaybackPageContent(
             // Touch background for showing/hiding controls on phones. It sits above the video
             // and subtitles but below the controls, so a tap on a control never also toggles the
             // overlay (which used to dismiss the Remote dialog the moment it opened).
-            if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
+            if (phone) {
                 Box(
                     modifier =
                         Modifier
@@ -769,7 +793,7 @@ fun PlaybackPageContent(
             PlaybackOverlay(
                 modifier =
                     Modifier
-                        .padding(WindowInsets.systemBars.asPaddingValues())
+                        .padding(WindowInsets.safeDrawing.asPaddingValues())
                         .fillMaxSize()
                         .background(Color.Transparent),
                 item = state.currentPlayback?.item,
@@ -808,6 +832,7 @@ fun PlaybackPageContent(
                 showRecord = state.isLiveTv,
                 onRecord = viewModel::recordCurrentProgram,
                 onShowChannelGuide = { channelGuide = true },
+                onControllerHeightChange = { controllerHeight = it },
             )
 
             if (channelGuide) {
@@ -868,8 +893,15 @@ fun PlaybackPageContent(
                 },
             modifier =
                 Modifier
-                    .padding(40.dp)
-                    .align(Alignment.BottomEnd),
+                    .then(
+                        if (phone) {
+                            Modifier
+                                .padding(WindowInsets.safeDrawing.asPaddingValues())
+                                .padding(16.dp)
+                        } else {
+                            Modifier.padding(40.dp)
+                        },
+                    ).align(Alignment.BottomEnd),
         ) {
             state.currentSegment?.let { segment ->
                 val focusRequester = remember { FocusRequester() }
@@ -965,16 +997,22 @@ fun PlaybackPageContent(
                     },
                     timeLeft = if (autoPlayEnabled) timeLeft.seconds else null,
                     // The Next key starts the episode now, so the card says so instead of leaving
-                    // the viewer to find the one key that skips their own countdown.
-                    hint = stringResource(R.string.playback_next_up_hint),
+                    // the viewer to find the one key that skips their own countdown. Phones have
+                    // no Next key, so the hint is for televisions only.
+                    hint = if (phone) null else stringResource(R.string.playback_next_up_hint),
                     runtime = it.data.runTimeTicks?.ticks,
                     modifier =
                         Modifier
                             .padding(8.dp)
 //                                    .height(128.dp)
                             .fillMaxHeight(1 - playerSize)
-                            .fillMaxWidth(.66f)
-                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(
+                                if (phone) {
+                                    if (phonePortrait) .94f else .86f
+                                } else {
+                                    .66f
+                                },
+                            ).align(Alignment.BottomCenter)
                             .background(
                                 // Over video there is nothing to refract, so glass mode uses the
                                 // player's smoked tint instead of the theme's opaque surface.
