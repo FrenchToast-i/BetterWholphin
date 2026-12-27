@@ -223,7 +223,7 @@ fun PinEntryCreate(
                 onConfirm = onConfirm?.let { { it(input) } },
             )
         }
-        if (onConfirm != null) {
+        if (onConfirm != null && !isPhoneLayout()) {
             Text(
                 text = stringResource(R.string.press_enter_to_confirm),
                 style = if (glass) GlassType.sectionTitle else MaterialTheme.typography.headlineSmall,

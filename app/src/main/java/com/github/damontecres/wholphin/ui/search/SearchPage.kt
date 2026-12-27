@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -38,7 +39,11 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -292,6 +297,24 @@ fun SearchPage(
         }
 
     val phoneSearch = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+    // A touch scroll through results should put the keyboard away instead of leaving half a
+    // screen of keys over the results the viewer is browsing.
+    val hideKeyboardOnScroll =
+        remember(phoneSearch, keyboardController) {
+            if (phoneSearch) {
+                object : NestedScrollConnection {
+                    override fun onPreScroll(
+                        available: Offset,
+                        source: NestedScrollSource,
+                    ): Offset {
+                        if (available.y != 0f) keyboardController?.hide()
+                        return Offset.Zero
+                    }
+                }
+            } else {
+                null
+            }
+        }
     val phoneSearchLandscape =
         phoneSearch &&
             androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >
@@ -441,7 +464,16 @@ fun SearchPage(
             )
         }
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (hideKeyboardOnScroll != null) {
+                            Modifier.imePadding().nestedScroll(hideKeyboardOnScroll)
+                        } else {
+                            Modifier
+                        },
+                    ),
         ) {
 //            SideEffect {
 //                Timber.v("isLibraryTab=%s, combinedMode=%s", isLibraryTab, combinedMode)

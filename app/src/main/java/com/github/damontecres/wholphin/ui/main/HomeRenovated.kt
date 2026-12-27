@@ -759,13 +759,17 @@ private fun LiveNowCard(
                 .phoneTouchClick(onClick = { onClick(feedItem.position, item) })
                 .width(
                     when {
-                        phonePortrait -> portraitHeight * (2f / 3f)
+                        // A program's only art is a 16:9 logo tile with its title baked in.
+                        // Cropping that into a 2:3 card put its baked title directly under
+                        // the card's own title, reading as a ghosted duplicate. Phone
+                        // portrait uses the 16:9 shape the art was made for.
+                        phonePortrait -> 220.dp
                         expressive -> 220.dp
                         else -> 280.dp
                     },
                 ).height(
                     when {
-                        phonePortrait -> portraitHeight
+                        phonePortrait -> 124.dp
                         expressive -> 124.dp
                         else -> 158.dp
                     },

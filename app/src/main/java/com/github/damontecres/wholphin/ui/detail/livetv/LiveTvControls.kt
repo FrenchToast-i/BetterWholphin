@@ -339,7 +339,13 @@ fun GuideToolbar(
                         channel?.number?.let { number -> "$number  ${channel.name.orEmpty()}" },
                         formatGuideWindow(context, program, now),
                     ).joinToString("  ·  ")
-                } ?: stringResource(R.string.live_tv_guide_pick)
+                } ?: stringResource(
+                    if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
+                        R.string.live_tv_guide_pick_touch
+                    } else {
+                        R.string.live_tv_guide_pick
+                    },
+                )
             Text(
                 text = details,
                 style = if (glass) GlassType.meta else MaterialTheme.typography.bodySmall,

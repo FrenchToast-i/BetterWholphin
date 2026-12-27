@@ -340,51 +340,81 @@ fun DialogPopupContent(
                     }
 
                     is DialogItem -> {
-                        val interactionSource = remember { MutableInteractionSource() }
-                        val focused by interactionSource.collectIsFocusedAsState()
-                        ListItem(
-                            selected = item.selected,
-                            enabled = item.enabled,
-                            shape = glassMenuRowShape(),
-                            colors = glassMenuRowColors(),
-                            glow = glassMenuRowGlow(),
-                            onClick = {
-                                if (dismissOnClick || item.dismissOnClick) {
-                                    onDismissRequest.invoke()
+                        val phone = isPhoneLayout()
+                        val performClick = {
+                            if (dismissOnClick || item.dismissOnClick) {
+                                onDismissRequest.invoke()
+                            }
+                            item.onClick.invoke()
+                        }
+                        if (phone) {
+                            // The TV ListItem centres its content inside the row, which on a
+                            // phone made every choice sit in the middle with the selected one
+                            // shifted right by its dot. A touch dialog gets a simple left-aligned
+                            // row with the dot column always reserved.
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .phoneTouchClick(
+                                            enabled = item.enabled,
+                                            onClick = performClick,
+                                        ).padding(horizontal = 16.dp, vertical = 14.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier.width(16.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    item.leadingContent?.invoke(this)
                                 }
-                                item.onClick.invoke()
-                            },
-                            headlineContent = item.headlineContent,
-                            overlineContent = item.overlineContent,
-                            supportingContent = item.supportingContent,
-                            leadingContent = item.leadingContent,
-                            trailingContent = item.trailingContent,
-                            interactionSource = interactionSource,
-                            modifier =
-                                Modifier
-                                    .phoneTouchClick(
-                                        enabled = item.enabled,
-                                        onClick = {
-                                            if (dismissOnClick || item.dismissOnClick) {
-                                                onDismissRequest.invoke()
-                                            }
-                                            item.onClick.invoke()
-                                        },
-                                    )
-                                    .focusRequester(focusRequesters[index])
-                                    // A disabled row is information, not an action. Leaving it
-                                    // focusable put a dead stop between Refresh and Close and
-                                    // drew a focus ring around a row that could not be activated.
-                                    .focusProperties { canFocus = item.enabled }
-                                    .lazyListWrapScrolling(
-                                        listState,
-                                        focused,
-                                        index == 0,
-                                        index == dialogItems.lastIndex,
-                                        focusRequesters[0],
-                                        focusRequesters[dialogItems.lastIndex],
-                                    ),
-                        )
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    item.overlineContent?.invoke()
+                                    item.headlineContent()
+                                    item.supportingContent?.invoke()
+                                }
+                                item.trailingContent?.invoke()
+                            }
+                        } else {
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val focused by interactionSource.collectIsFocusedAsState()
+                            ListItem(
+                                selected = item.selected,
+                                enabled = item.enabled,
+                                shape = glassMenuRowShape(),
+                                colors = glassMenuRowColors(),
+                                glow = glassMenuRowGlow(),
+                                onClick = performClick,
+                                headlineContent = item.headlineContent,
+                                overlineContent = item.overlineContent,
+                                supportingContent = item.supportingContent,
+                                leadingContent = item.leadingContent,
+                                trailingContent = item.trailingContent,
+                                interactionSource = interactionSource,
+                                modifier =
+                                    Modifier
+                                        .phoneTouchClick(
+                                            enabled = item.enabled,
+                                            onClick = performClick,
+                                        ).focusRequester(focusRequesters[index])
+                                        // A disabled row is information, not an action. Leaving it
+                                        // focusable put a dead stop between Refresh and Close and
+                                        // drew a focus ring around a row that could not be activated.
+                                        .focusProperties { canFocus = item.enabled }
+                                        .lazyListWrapScrolling(
+                                            listState,
+                                            focused,
+                                            index == 0,
+                                            index == dialogItems.lastIndex,
+                                            focusRequesters[0],
+                                            focusRequesters[dialogItems.lastIndex],
+                                        ),
+                            )
+                        }
                     }
                 }
             }
