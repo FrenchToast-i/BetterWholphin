@@ -292,6 +292,9 @@ fun GridTitle(
     title: String,
     modifier: Modifier = Modifier,
 ) {
+    // On a phone the shell's top bar already names the page, so the grid must not draw the
+    // same title again underneath it in any look.
+    if (isPhoneLayout()) return
     // A centred 36sp title over artwork is the classic look. In glass mode it aligns with the
     // grid it labels and drops to a heading size, so the page title, the filters and the cards
     // share one left margin.

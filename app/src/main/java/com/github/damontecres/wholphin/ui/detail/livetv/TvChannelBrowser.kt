@@ -614,29 +614,35 @@ fun TvChannelGrid(
     now: LocalDateTime = LocalDateTime.now(),
 ) {
     val configuration = LocalConfiguration.current
-    val compactPortrait =
-        isPhoneLayout() &&
-            configuration.screenHeightDp >= configuration.screenWidthDp
-    if (compactPortrait) {
-        // Phone portrait: three thin 2:3 channel cards per row. Measure the grid first and size
-        // the rows to fill it exactly, then snap each fling to a row so no card row is ever left
-        // half cut above the bottom bar.
+    val phoneLayout = isPhoneLayout()
+    val compactLandscape = phoneLayout && configuration.screenWidthDp > configuration.screenHeightDp
+    if (phoneLayout) {
+        // Phone portrait: three thin 2:3 channel cards per row. Phone landscape: four 16:9
+        // cards per row, sized to the shorter viewport so a whole row clears the bottom bar.
+        // Measure the grid first and size the rows to fill it exactly, then snap each fling to
+        // a row so no card row is ever left half cut above the bottom bar.
         BoxWithConstraints(modifier) {
             val startPad = 16.dp
             val endPad = 16.dp
             val topPad = contentPadding.calculateTopPadding().coerceAtLeast(4.dp)
-            val bottomPad = 12.dp
-            val spacing = 12.dp
-            val columns = 3
+            val bottomPad = if (compactLandscape) 16.dp else 12.dp
+            val spacing = if (compactLandscape) 10.dp else 12.dp
+            val columns = if (compactLandscape) 4 else 3
             val cardWidth =
                 ((maxWidth - startPad - endPad - spacing * (columns - 1)) / columns).coerceAtLeast(1.dp)
-            val targetHeight = cardWidth * 3f / 2f
+            val targetHeight = if (compactLandscape) cardWidth * 9f / 16f else cardWidth * 3f / 2f
             val rows =
-                ((maxHeight - topPad + spacing) / (targetHeight + spacing))
+                ((maxHeight - topPad - bottomPad + spacing) / (targetHeight + spacing))
                     .roundToInt()
                     .coerceAtLeast(1)
+            val availableHeight =
+                (maxHeight - topPad - bottomPad - spacing * (rows - 1)) / rows
             val cardHeight =
-                ((maxHeight - topPad - spacing * (rows - 1) - bottomPad) / rows).coerceAtLeast(132.dp)
+                if (compactLandscape) {
+                    availableHeight.coerceAtMost(targetHeight).coerceAtLeast(96.dp)
+                } else {
+                    availableHeight.coerceAtLeast(132.dp)
+                }
             val gridState = rememberLazyGridState()
             val phoneTabReselect = com.github.damontecres.wholphin.ui.components.LocalPhoneTabReselect.current
             val reducedMotion = com.github.damontecres.wholphin.ui.theme.LocalReduceMotion.current
@@ -684,7 +690,7 @@ fun TvChannelGrid(
                                     },
                                 ),
                         fixedHeight = cardHeight,
-                        portraitCard = true,
+                        portraitCard = !compactLandscape,
                     )
                 }
             }

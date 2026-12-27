@@ -833,7 +833,24 @@ private fun LiveNowCard(
         colors = CardDefaults.colors(containerColor = Color.Black.copy(alpha = if (expressive) 0.42f else 0.34f)),
     ) {
         if (expressive) {
-            val imageUrl = rememberItemImage(item, ImageType.THUMB, fillWidth = 440, wideFallback = true)
+            // A guide programme's only art is its square primary (the team-logo tile the tuner
+            // publishes), so ask for that directly, like the other looks do. A THUMB URL without
+            // a tag is a 404 and left the card a dark brick while it loaded.
+            val imageUrl =
+                if (item.type == org.jellyfin.sdk.model.api.BaseItemKind.PROGRAM ||
+                    item.type == org.jellyfin.sdk.model.api.BaseItemKind.TV_PROGRAM
+                ) {
+                    val imageService = LocalImageUrlService.current
+                    remember(item.id) {
+                        imageService.getItemImageUrl(
+                            item = item,
+                            imageType = ImageType.PRIMARY,
+                            fillWidth = 560,
+                        )
+                    }
+                } else {
+                    rememberItemImage(item, ImageType.THUMB, fillWidth = 560, wideFallback = true)
+                }
             val progress =
                 remember(item.data.startDate, item.data.endDate, now) {
                     val start = item.data.startDate
@@ -847,18 +864,24 @@ private fun LiveNowCard(
                     }
                 }
             Box(Modifier.fillMaxSize()) {
+                // Same live-tinted bed as the other looks, under the art, so the card keeps its
+                // colour while the poster loads or if the channel has no image.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF35202B), Color(0xFF17121C)),
+                            ),
+                        ),
+                )
                 if (imageUrl != null) {
                     AsyncImage(
                         model = imageUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        alpha = 0.78f,
                         modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(Brush.linearGradient(listOf(Color(0xFF292532), Color(0xFF121116)))),
                     )
                 }
                 Box(

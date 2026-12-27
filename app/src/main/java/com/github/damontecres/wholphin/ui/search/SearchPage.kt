@@ -240,6 +240,17 @@ fun SearchPage(
             resultListState.animateScrollToItem(0)
         }
     }
+    // On a phone the keyboard opening shrinks the results viewport, and the result list could
+    // keep a scrolled offset from that resize so the first row started halfway under the
+    // search field. Pin the list to its first item whenever the phone results change; the
+    // viewer can still scroll normally once the list is stable.
+    val phoneResults =
+        com.github.damontecres.wholphin.ui.components.isPhoneLayout() && query.isNotBlank()
+    LaunchedEffect(phoneResults, query, state.results, state.combinedResults) {
+        if (phoneResults) {
+            resultListState.scrollToItem(0)
+        }
+    }
 
     LaunchedEffect(seerrActive, query) {
         if (!seerrActive || query.isBlank()) {
