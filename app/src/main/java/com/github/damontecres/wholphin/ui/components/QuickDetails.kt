@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.components
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.layout.Layout
 import androidx.compose.foundation.text.InlineTextContent
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -203,6 +205,9 @@ private fun PhoneQuickDetailsText(
                         style = textStyle,
                         color = textColor.copy(alpha = 0.7f),
                         maxLines = 1,
+                        // The dots run up against the segments without air; the phone meta line
+                        // read as one run of text. Give every separator 3dp on each side.
+                        modifier = Modifier.padding(horizontal = 3.dp),
                     )
                 }
                 Text(

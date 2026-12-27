@@ -383,17 +383,26 @@ fun PreferencesContent(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 12.dp),
-                    ) {
-                        Text(
-                            text = stringResource(screenTitle),
-                            style =
-                                GlassType.pageTitle.copy(
-                                    fontSize = if (phoneLayout) 22.sp else 34.sp,
-                                    lineHeight = if (phoneLayout) 26.sp else 38.sp,
+                                .padding(
+                                    start = 28.dp,
+                                    end = 28.dp,
+                                    top = if (phoneLayout) 12.dp else 20.dp,
+                                    bottom = 10.dp,
                                 ),
-                            color = Color.White,
-                        )
+                    ) {
+                        // The phone top bar already carries the page title; the sheet drew it
+                        // again as a 22sp heading right below it.
+                        if (!phoneLayout) {
+                            Text(
+                                text = stringResource(screenTitle),
+                                style =
+                                    GlassType.pageTitle.copy(
+                                        fontSize = 34.sp,
+                                        lineHeight = 38.sp,
+                                    ),
+                                color = Color.White,
+                            )
+                        }
                         Text(
                             text =
                                 listOfNotNull(
