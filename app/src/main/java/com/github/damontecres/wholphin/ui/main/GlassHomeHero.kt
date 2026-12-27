@@ -160,6 +160,7 @@ internal fun GlassHomeHeroStage(
     val phonePortrait =
         phone &&
             LocalConfiguration.current.let { it.screenHeightDp >= it.screenWidthDp }
+    val phoneLandscape = phone && !phonePortrait
     val showLogo = LocalUserPreferences.current?.appPreferences?.interfacePreferences?.showLogos ?: true
     val initialIndex =
         remember(slides) {
@@ -314,9 +315,36 @@ internal fun GlassHomeHeroStage(
     val compactDotsBottomPx = with(density) { HeroCompactDotsBottom.toPx() }
     val compactActionBottomPx = with(density) { HeroCompactActionBottom.toPx() }
     val compactCopyBottomPx = with(density) { HeroCompactCopyBottom.toPx() }
-    val expandedDotsBottomPx = with(density) { (if (phonePortrait) 24.dp else HeroExpandedDotsBottom).toPx() }
-    val expandedActionBottomPx = with(density) { (if (phonePortrait) 66.dp else HeroExpandedActionBottom).toPx() }
-    val expandedCopyBottomPx = with(density) { (if (phonePortrait) 128.dp else HeroExpandedCopyBottom).toPx() }
+    val expandedDotsBottomPx =
+        with(density) {
+            (
+                when {
+                    phoneLandscape -> 8.dp
+                    phonePortrait -> 24.dp
+                    else -> HeroExpandedDotsBottom
+                }
+            ).toPx()
+        }
+    val expandedActionBottomPx =
+        with(density) {
+            (
+                when {
+                    phoneLandscape -> 26.dp
+                    phonePortrait -> 66.dp
+                    else -> HeroExpandedActionBottom
+                }
+            ).toPx()
+        }
+    val expandedCopyBottomPx =
+        with(density) {
+            (
+                when {
+                    phoneLandscape -> 74.dp
+                    phonePortrait -> 128.dp
+                    else -> HeroExpandedCopyBottom
+                }
+            ).toPx()
+        }
 
     val isLive = active.kind == HomeLeadKind.LIVE
     val playLabel =
@@ -474,10 +502,10 @@ internal fun GlassHomeHeroStage(
                                     bottomExpandedPx = expandedCopyBottomPx,
                                 ).graphicsLayer {
                                     alpha = ((expansion.value - 0.25f) / 0.35f).coerceIn(0f, 1f)
-                                }.fillMaxWidth(if (phonePortrait) 1f else 0.60f)
-                                    .padding(end = if (phonePortrait) 16.dp else 0.dp),
+                                }.fillMaxWidth(if (phonePortrait) 1f else if (phoneLandscape) 0.62f else 0.60f)
+                                    .padding(end = if (phonePortrait || phoneLandscape) 16.dp else 0.dp),
                     ) {
-                        if (greeting != null) {
+                        if (greeting != null && !phoneLandscape) {
                             Text(
                                 text = greeting,
                                 style = GlassType.sectionLabel,
@@ -495,7 +523,13 @@ internal fun GlassHomeHeroStage(
                                 )
                             }
                         }
-                        HeroCopy(slide = slide, now = now, showLogo = showLogo, fullWidth = phonePortrait)
+                        HeroCopy(
+                            slide = slide,
+                            now = now,
+                            showLogo = showLogo,
+                            fullWidth = phonePortrait || phoneLandscape,
+                            phoneLandscape = phoneLandscape,
+                        )
                     }
                     // Compact copy for the collapsed row: the title/logo and the metadata line.
                     Column(
@@ -509,8 +543,8 @@ internal fun GlassHomeHeroStage(
                                     bottomExpandedPx = expandedCopyBottomPx,
                                 ).graphicsLayer {
                                     alpha = ((0.75f - expansion.value) / 0.35f).coerceIn(0f, 1f)
-                                }.fillMaxWidth(if (phonePortrait) 1f else 0.72f)
-                                    .padding(end = if (phonePortrait) 16.dp else 0.dp),
+                                }.fillMaxWidth(if (phonePortrait) 1f else if (phoneLandscape) 0.62f else 0.72f)
+                                    .padding(end = if (phonePortrait || phoneLandscape) 16.dp else 0.dp),
                     ) {
                         HeroCopy(
                             slide = slide,
@@ -547,7 +581,7 @@ internal fun GlassHomeHeroStage(
                         Modifier
                             .onFocusChanged { if (it.isFocused) interactionTick++ }
                             .focusRequester(focusRequester),
-                    contentHeight = if (phone) 48.dp else 46.dp,
+                    contentHeight = if (phoneLandscape) 40.dp else if (phone) 48.dp else 46.dp,
                 )
                 GlassActionButton(
                     text = detailsLabel,
@@ -555,7 +589,7 @@ internal fun GlassHomeHeroStage(
                     primary = false,
                     onClick = { onDetails(active.item) },
                     modifier = Modifier.focusProperties { canFocus = false },
-                    contentHeight = if (phone) 48.dp else 46.dp,
+                    contentHeight = if (phoneLandscape) 40.dp else if (phone) 48.dp else 46.dp,
                 )
             }
 

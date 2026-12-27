@@ -219,7 +219,7 @@ internal fun LookSelectorPreference(
             overflow = TextOverflow.Ellipsis,
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             UiLook.entries.forEach { look ->
@@ -322,21 +322,23 @@ private fun LookOptionPill(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp),
         ) {
             if (selected) {
                 Box(
                     Modifier
-                        .size(6.dp)
+                        .size(5.dp)
                         .background(content, CircleShape),
                 )
-                Spacer(Modifier.width(7.dp))
+                Spacer(Modifier.width(4.dp))
             }
             Text(
                 text = label,
                 style = if (glass) GlassType.button else MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
             )
         }
     }

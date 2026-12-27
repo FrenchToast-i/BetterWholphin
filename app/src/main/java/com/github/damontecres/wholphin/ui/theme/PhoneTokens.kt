@@ -4,6 +4,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -27,6 +28,9 @@ object PhoneTokens {
 
     /** Height of the bottom navigation bar above the system navigation bar. */
     val bottomBarHeight = 68.dp
+
+    /** The bottom bar is shorter in landscape so the page keeps more vertical room. */
+    val bottomBarHeightLandscape = 60.dp
 
     /** Row height inside the phone library sheet. */
     val rowHeight = 52.dp

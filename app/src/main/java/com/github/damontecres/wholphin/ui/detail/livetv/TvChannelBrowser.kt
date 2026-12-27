@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.ui.detail.livetv
 
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
@@ -76,6 +77,7 @@ import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.PhoneTokens
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
 import java.time.LocalDateTime
@@ -549,7 +551,9 @@ fun TvChannelGrid(
                 start = pageStartPadding(),
                 end = 24.dp,
                 top = contentPadding.calculateTopPadding(),
-                bottom = 32.dp,
+                // On a phone the bottom bar sits at the foot of the shell; keep one bar-height of
+                // scroll clearance so the last channel card can come fully clear of it.
+                bottom = if (isPhoneLayout()) PhoneTokens.bottomBarHeight else 32.dp,
             ),
         modifier = modifier,
     ) {
@@ -601,6 +605,7 @@ private fun TvChannelCard(
     val expressive = LocalMaterialExpressive.current
     val scheme = MaterialTheme.colorScheme
     val live = current != null
+    val phone = isPhoneLayout()
     val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
@@ -621,15 +626,77 @@ private fun TvChannelCard(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(
-                        if (expressive) {
-                            Color.Transparent
+                    .then(
+                        if (phone) {
+                            Modifier.background(
+                                if (expressive) {
+                                    Brush.linearGradient(
+                                        listOf(scheme.surfaceVariant, scheme.surfaceVariant.copy(alpha = 0.82f)),
+                                    )
+                                } else {
+                                    Brush.linearGradient(listOf(Color(0xFF232A31), Color(0xFF101418)))
+                                },
+                            )
                         } else {
-                            Color.Black.copy(alpha = if (glass) 0.30f else 0.55f)
+                            Modifier.background(
+                                if (expressive) {
+                                    Color.Transparent
+                                } else {
+                                    Color.Black.copy(alpha = if (glass) 0.30f else 0.55f)
+                                },
+                            )
                         },
                     ),
         ) {
-            if (channel.imageUrl != null) {
+            if (phone) {
+                // Phones show one small logo badge. The channel image is often a wide wordmark
+                // logo, which at full-card size became a giant background word behind the text.
+                val badgeShape = RoundedCornerShape(10.dp)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(10.dp)
+                            .size(42.dp)
+                            .clip(badgeShape)
+                            .background(
+                                if (expressive) scheme.surface.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
+                            ),
+                ) {
+                    if (channel.imageUrl != null) {
+                        AsyncImage(
+                            model =
+                                ImageRequest
+                                    .Builder(context)
+                                    .data(channel.imageUrl)
+                                    .crossfade(true)
+                                    .build(),
+                            contentDescription = channel.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(5.dp),
+                        )
+                    } else {
+                        val initials =
+                            channel.name
+                                .orEmpty()
+                                .trim()
+                                .split(" ")
+                                .filter { it.isNotBlank() }
+                                .take(2)
+                                .joinToString("") { it.take(1) }
+                                .uppercase()
+                                .ifBlank { channel.number?.let { "#$it" }.orEmpty() }
+                        Text(
+                            text = initials,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (expressive) scheme.onSurface else Color.White,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            } else if (channel.imageUrl != null) {
                 AsyncImage(
                     model =
                         ImageRequest

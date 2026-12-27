@@ -88,6 +88,7 @@ fun SearchFieldRow(
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val phone = isPhoneLayout()
     var isSearchActive by remember { mutableStateOf(false) }
     fun setTyping(active: Boolean) {
         isSearchActive = active
@@ -107,7 +108,10 @@ fun SearchFieldRow(
                 .focusGroup()
                 .focusRestorer(focusRequester)
                 .then(
-                    if (glass) {
+                    // On a phone the field itself is the focus target in every look. Attaching the
+                    // requester to the row made the row's first focusable child (the microphone)
+                    // take focus, so typing went nowhere and Enter launched voice search.
+                    if (glass || phone) {
                         Modifier
                     } else {
                         Modifier.focusRequester(focusRequester)
@@ -200,20 +204,18 @@ fun SearchFieldRow(
                             Modifier
                         },
                     ).then(
-                        if (glass) {
+                        if (glass || phone) {
                             Modifier.focusRequester(focusRequester)
                         } else {
                             Modifier
                         },
                     ).then(
-                        if (isPhoneLayout()) {
+                        if (phone) {
                             Modifier.phoneTouchClick(
                                 onClick = {
-                                    if (!isSearchActive) {
-                                        setTyping(true)
-                                        runCatching { focusRequester.requestFocus() }
-                                        keyboardController?.show()
-                                    }
+                                    setTyping(true)
+                                    runCatching { focusRequester.requestFocus() }
+                                    keyboardController?.show()
                                 },
                             )
                         } else {

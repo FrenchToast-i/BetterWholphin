@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -33,6 +34,7 @@ fun TitleOrLogo(
     showLogo: Boolean,
     modifier: Modifier = Modifier,
     logoHeight: Dp = HeaderUtils.logoHeight,
+    titleTextStyle: TextStyle? = null,
 ) {
     // Keyed on the URL: without this, one logo that failed to load disabled every following
     // item's logo in the same header, because the state survived the item change.
@@ -45,7 +47,7 @@ fun TitleOrLogo(
         // swaps text for an image draws an empty band on a slow connection — the pane looked
         // like it had lost its title entirely until Coil answered.
         if (showLogo && logoImageUrl != null && !imageError && !imageLoaded) {
-            Title(title, Modifier)
+            Title(title, Modifier, titleTextStyle)
         }
         if (showLogo && logoImageUrl != null && !imageError) {
             AsyncImage(
@@ -64,7 +66,7 @@ fun TitleOrLogo(
             )
         } else {
             // No logo, logos switched off, or the image failed: the title is the header.
-            Title(title, Modifier)
+            Title(title, Modifier, titleTextStyle)
         }
     }
 }
@@ -73,11 +75,12 @@ fun TitleOrLogo(
 private fun Title(
     title: String?,
     modifier: Modifier = Modifier,
+    style: TextStyle? = null,
 ) {
     Text(
         text = title ?: "",
         color = MaterialTheme.colorScheme.onSurface,
-        style = MaterialTheme.typography.headlineMedium,
+        style = style ?: MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.SemiBold,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,

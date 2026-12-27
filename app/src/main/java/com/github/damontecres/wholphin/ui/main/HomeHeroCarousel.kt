@@ -208,6 +208,7 @@ internal fun HomeHeroCarousel(
     val phonePortrait =
         phone &&
             LocalConfiguration.current.let { it.screenHeightDp >= it.screenWidthDp }
+    val phoneLandscape = phone && !phonePortrait
     val inset = if (phone) 16.dp else if (glass) GlassTokens.screenInset else 28.dp
     val select: (Int) -> Unit = { index ->
         val target = slides[((index % slides.size) + slides.size) % slides.size]
@@ -305,19 +306,22 @@ internal fun HomeHeroCarousel(
             )
         }
 
+        // Phone landscape has only ~250dp between the bars, so the hero copy is shorter, the
+        // synopsis is clamped, and the actions sit on their own row below it instead of sharing
+        // the available height with a tall poster block.
         Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(if (phoneLandscape) 4.dp else 6.dp),
             modifier =
                 Modifier
                     .align(Alignment.BottomStart)
-                    .fillMaxWidth(if (phonePortrait) 1f else 0.60f)
+                    .fillMaxWidth(if (phonePortrait) 1f else if (phoneLandscape) 0.62f else 0.60f)
                     .padding(
                         start = inset,
-                        end = if (phonePortrait) inset else 0.dp,
-                        bottom = if (phonePortrait) 28.dp else 64.dp,
+                        end = if (phonePortrait || phoneLandscape) inset else 0.dp,
+                        bottom = if (phonePortrait) 28.dp else if (phoneLandscape) 10.dp else 64.dp,
                     ),
         ) {
-            if (greeting != null) {
+            if (greeting != null && !phoneLandscape) {
                 Text(
                     text = greeting,
                     style = GlassType.sectionLabel,
@@ -341,9 +345,15 @@ internal fun HomeHeroCarousel(
                 label = "homeHeroCopy",
             ) { index ->
                 val slide = slides.getOrNull(index) ?: active
-                HeroCopy(slide = slide, now = now, showLogo = showLogo, fullWidth = phonePortrait)
+                HeroCopy(
+                    slide = slide,
+                    now = now,
+                    showLogo = showLogo,
+                    fullWidth = phonePortrait || phoneLandscape,
+                    phoneLandscape = phoneLandscape,
+                )
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(if (phoneLandscape) 2.dp else 4.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -355,7 +365,7 @@ internal fun HomeHeroCarousel(
                         primary = true,
                         onClick = { onPlay(active.item) },
                         modifier = Modifier.focusRequester(focusRequester),
-                        contentHeight = if (phone) 48.dp else 46.dp,
+                        contentHeight = if (phoneLandscape) 40.dp else if (phone) 48.dp else 46.dp,
                     )
                 }
                 Box(modifier = Modifier.onFocusChanged { if (it.isFocused) interactionTick++ }) {
@@ -364,7 +374,7 @@ internal fun HomeHeroCarousel(
                         icon = Icons.Default.Info,
                         primary = false,
                         onClick = { onDetails(active.item) },
-                        contentHeight = if (phone) 48.dp else 46.dp,
+                        contentHeight = if (phoneLandscape) 40.dp else if (phone) 48.dp else 46.dp,
                     )
                 }
                 if (!phone) {
@@ -463,6 +473,7 @@ internal fun HeroCopy(
     showLogo: Boolean,
     compact: Boolean = false,
     fullWidth: Boolean = false,
+    phoneLandscape: Boolean = false,
 ) {
     val item = slide.item
     val expressive = LocalMaterialExpressive.current
@@ -513,10 +524,10 @@ internal fun HeroCopy(
         }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 5.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact || phoneLandscape) 3.dp else 5.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        if (!compact) {
+        if (!compact && !phoneLandscape) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -542,7 +553,8 @@ internal fun HeroCopy(
             logoImageUrl = logoUrl,
             showLogo = showLogo,
             modifier = Modifier.fillMaxWidth(if (compact) 0.78f else if (fullWidth) 1f else 0.88f),
-            logoHeight = if (compact) 36.dp else if (fullWidth) 52.dp else 64.dp,
+            logoHeight = if (compact) 36.dp else if (phoneLandscape) 34.dp else if (fullWidth) 52.dp else 64.dp,
+            titleTextStyle = if (phoneLandscape) MaterialTheme.typography.titleLarge else null,
         )
         if (meta.isNotBlank()) {
             Text(
@@ -559,8 +571,8 @@ internal fun HeroCopy(
                 modifier =
                     Modifier
                         .padding(top = 2.dp)
-                        .width(if (compact) 160.dp else 220.dp)
-                        .height(3.dp)
+                        .width(if (compact) 160.dp else if (phoneLandscape) 140.dp else 220.dp)
+                        .height(if (phoneLandscape) 2.dp else 3.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(Color.White.copy(alpha = 0.24f)),
             ) {
@@ -576,13 +588,15 @@ internal fun HeroCopy(
             Text(
                 text = overview,
                 style =
-                    if (expressive) {
-                        MaterialTheme.typography.bodyMedium
-                    } else {
-                        GlassType.meta.copy(fontSize = 14.sp, lineHeight = 19.sp)
+                    when {
+                        phoneLandscape ->
+                            (if (expressive) MaterialTheme.typography.bodyMedium else GlassType.meta)
+                                .copy(fontSize = 12.sp, lineHeight = 16.sp)
+                        expressive -> MaterialTheme.typography.bodyMedium
+                        else -> GlassType.meta.copy(fontSize = 14.sp, lineHeight = 19.sp)
                     },
                 color = Color.White.copy(alpha = 0.82f),
-                maxLines = if (fullWidth) 3 else 2,
+                maxLines = if (phoneLandscape) 2 else if (fullWidth) 3 else 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(if (fullWidth) 1f else 0.94f),
             )

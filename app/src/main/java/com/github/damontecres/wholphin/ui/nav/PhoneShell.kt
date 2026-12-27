@@ -41,12 +41,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
@@ -72,6 +74,9 @@ import com.github.damontecres.wholphin.ui.theme.glassCapsule
 import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.util.LocalClock
 import org.jellyfin.sdk.model.api.CollectionType
+
+internal fun phoneBottomBarHeight(landscape: Boolean): Dp =
+    if (landscape) PhoneTokens.bottomBarHeightLandscape else PhoneTokens.bottomBarHeight
 
 /**
  * The phone shell: a compact single-row top app bar, the page between two bars, and a Material 3
@@ -107,7 +112,8 @@ fun PhoneShell(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val topBarTotal = statusTop + PhoneTokens.topBarHeight
-    val bottomBarTotal = PhoneTokens.bottomBarHeight + navBottom
+    val bottomBarHeight = phoneBottomBarHeight(landscape)
+    val bottomBarTotal = bottomBarHeight + navBottom
     var librariesOpen by rememberSaveable { mutableStateOf(false) }
 
     val allItems = remember(serviceState.items, serviceState.moreItems) {
@@ -195,12 +201,15 @@ fun PhoneShell(
             modifier =
                 Modifier
                     .fillMaxSize()
+                    // Pad by the measured bar heights, then clip the page to that viewport so
+                    // nothing can draw into either glass bar while scrolling. The bars still
+                    // sample and blur the app backdrop behind them.
                     .padding(
                         start = if (fullBleed) 0.dp else PhoneTokens.side,
                         end = if (fullBleed) 0.dp else PhoneTokens.side,
                         top = topBarTotal,
                         bottom = bottomBarTotal,
-                    ),
+                    ).clipToBounds(),
         )
 
         if (librariesOpen) {
@@ -249,7 +258,7 @@ fun PhoneShell(
             librariesOpen = librariesOpen,
             onSearch = onSearch,
             onSettings = settingsDestination,
-            landscape = landscape,
+            barHeight = bottomBarHeight,
             onClickHome = ::goHome,
             onClickLiveTv = ::openLiveTv,
             onClickLibraries = { librariesOpen = !librariesOpen },
@@ -345,7 +354,7 @@ private fun PhoneBottomBar(
     librariesOpen: Boolean,
     onSearch: Boolean,
     onSettings: Boolean,
-    landscape: Boolean,
+    barHeight: Dp,
     onClickHome: () -> Unit,
     onClickLiveTv: () -> Unit,
     onClickLibraries: () -> Unit,
@@ -355,7 +364,6 @@ private fun PhoneBottomBar(
 ) {
     val glass = LocalLiquidGlass.current
     val scheme = MaterialTheme.colorScheme
-    val barHeight = if (landscape) 60.dp else PhoneTokens.bottomBarHeight
     val container = if (glass) Color.Transparent else scheme.surface
     val itemColors =
         if (glass) {
