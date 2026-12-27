@@ -155,7 +155,16 @@ fun Modifier.glassSurface(
         // No backdrop to sample (or no real-time blur): the same paint as the sampled path, just
         // opaque enough to hold labels without any artwork behind it. Clipped to the shape, since
         // a rectangular fill behind a 30dp corner is the one thing that gives a fallback away.
-        val fill = surfaceTint.copy(alpha = (surfaceTint.alpha + 0.22f).coerceAtMost(0.62f))
+        // Keep a pane that asks for a heavy smoke (the phone dialog's 0.74 over video) at that
+        // strength instead of thinning it back to 0.62, which let the picture and the player deck
+        // ghost through the playback sheets.
+        val fillAlpha =
+            if (surfaceTint.alpha > 0.62f) {
+                surfaceTint.alpha
+            } else {
+                (surfaceTint.alpha + 0.22f).coerceAtMost(0.62f)
+            }
+        val fill = surfaceTint.copy(alpha = fillAlpha)
         val fallback =
             remember(shape, elevation, fill, frost, scrim, specular) {
                 Modifier
