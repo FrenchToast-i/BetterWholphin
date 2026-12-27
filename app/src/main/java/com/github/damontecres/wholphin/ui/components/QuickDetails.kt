@@ -146,7 +146,14 @@ private fun PhoneQuickDetailsText(
     val segments: List<AnnotatedString> =
         remember(details, end, enabled, resources, context) {
             fun afterDots(a: AnnotatedString): String =
-                a.text.trimStart { it.isWhitespace() || it == '\u2022' }.trim()
+                a.text
+                    // AnnotatedString.text carries an inline-icon placeholder for the star and
+                    // rating badges. Re-appending the icon below would otherwise draw that
+                    // placeholder (a diamond box) followed by a second icon. Keep only the
+                    // plain rating characters; the icons are appended once below.
+                    .filter { it == '\u2022' || it.code in 32..126 }
+                    .trimStart { it.isWhitespace() || it == '\u2022' }
+                    .trim()
             buildList {
                 fun addText(text: String) {
                     if (text.isNotBlank()) add(AnnotatedString(text))

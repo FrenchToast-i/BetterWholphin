@@ -582,6 +582,8 @@
     <string name="live_tv_refresh_guide">Refresh guide</string>
     <string name="live_tv_clear_filters">Clear filters</string>
     <string name="live_tv_guide_pick">Press a programme for details — hold for actions</string>
+    <string name="live_tv_guide_pick_touch">Tap a programme for details — hold for actions</string>
+    <string name="one_click_pause_summary_on_phone">Tap the video to pause or play</string>
     <string name="live_tv_now">Now</string>
     <string name="live_tv_tonight">Tonight</string>
     <string name="live_tv_tomorrow">Tomorrow</string>

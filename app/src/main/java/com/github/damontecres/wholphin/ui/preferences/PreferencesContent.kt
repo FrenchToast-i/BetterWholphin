@@ -573,8 +573,12 @@ fun PreferencesContent(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
+                                        // The TV header wash is a dark gradient slab for the
+                                        // wide translucent sheet. On a phone it reads as a
+                                        // hard-edged black band behind the first group label,
+                                        // so the phone header is just the label with air.
                                         .ifElse(
-                                            glass,
+                                            glass && !phoneLayout,
                                             Modifier.background(
                                                 Brush.verticalGradient(
                                                     0f to Color.Black.copy(alpha = 0.55f),
@@ -587,12 +591,14 @@ fun PreferencesContent(
                                             top =
                                                 when {
                                                     glass && phoneLandscape -> 6.dp
+                                                    glass && phoneLayout -> 16.dp
                                                     glass -> 26.dp
                                                     else -> 8.dp
                                                 },
                                             bottom =
                                                 when {
                                                     glass && phoneLandscape -> 4.dp
+                                                    glass && phoneLayout -> 6.dp
                                                     glass -> 7.dp
                                                     else -> 4.dp
                                                 },

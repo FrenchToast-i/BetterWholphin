@@ -2,6 +2,8 @@ package com.github.damontecres.wholphin.ui.nav
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -139,7 +141,49 @@ fun PhoneShell(
                 destination == liveTvServerItem.destination ||
                     (destination is Destination.Recordings && liveTvServerItem.itemId == destination.itemId)
             )
-    val onLibraries = !onHome && !onSearch && !onLiveTv && !settingsDestination
+    val detailDestination =
+        (destination is Destination.MediaItem && destination.collectionType == null) ||
+            destination is Destination.SeriesOverview
+    val onLibraries =
+        !onHome && !onSearch && !onLiveTv && !settingsDestination && !detailDestination
+    // A detail page opened from Search or Home belongs to that tab, not to Libraries. Walk the
+    // back stack for the page that opened it (the shell is rebuilt per destination entry, so a
+    // local "last tab" would reset to Home on every push).
+    fun tabOf(d: Destination): Int? =
+        when (d) {
+            is Destination.Home, Destination.HomeSettings, is Destination.MoreHomeRow -> 0
+            is Destination.Recordings -> 1
+            is Destination.MediaItem ->
+                when {
+                    d.collectionType == CollectionType.LIVETV -> 1
+                    d.collectionType != null -> 2
+                    else -> null
+                }
+            is Destination.Search -> 3
+            is Destination.Settings,
+            is Destination.SubtitleSettings,
+            Destination.UserAppPreferences,
+            Destination.UpdateApp,
+            Destination.Debug,
+            Destination.BugReports,
+            Destination.License,
+            -> 4
+            Destination.Favorites,
+            Destination.Kids,
+            is Destination.PbsShowPage,
+            Destination.Sports,
+            Destination.Mcu,
+            Destination.Discover,
+            Destination.StarRadio,
+            is Destination.FilteredCollection,
+            is Destination.ItemGrid<*>,
+            -> 2
+            else -> null
+        }
+    val selectedTab =
+        tabOf(destination)
+            ?: viewModel.navigationManager.backStack.asReversed().firstNotNullOfOrNull { tabOf(it) }
+            ?: 0
     val liveTvGuide =
         destination is Destination.MediaItem && destination.collectionType == CollectionType.LIVETV
     val kidsPage = destination is Destination.Kids || destination is Destination.PbsShowPage
@@ -253,13 +297,13 @@ fun PhoneShell(
         )
 
         PhoneBottomBar(
-            onHome = onHome,
-            onLiveTv = onLiveTv,
+            onHome = selectedTab == 0,
+            onLiveTv = selectedTab == 1,
             liveTvAvailable = liveTvItem != null,
-            onLibraries = onLibraries,
+            onLibraries = selectedTab == 2,
             librariesOpen = librariesOpen,
-            onSearch = onSearch,
-            onSettings = settingsDestination,
+            onSearch = selectedTab == 3,
+            onSettings = selectedTab == 4,
             barHeight = bottomBarHeight,
             onClickHome = ::goHome,
             onClickLiveTv = ::openLiveTv,
@@ -546,7 +590,9 @@ private fun LibrariesSheet(
         Column(
             modifier =
                 Modifier
-                    .fillMaxSize()
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.88f)
                     .then(
                         if (glass) {
                             Modifier.glassSurface(
@@ -557,7 +603,14 @@ private fun LibrariesSheet(
                         } else {
                             Modifier.background(scheme.surface, shape)
                         },
-                    ).padding(horizontal = PhoneTokens.side, vertical = PhoneTokens.gap),
+                    )
+                    // Swallow taps on the sheet itself so only a tap on the visible scrim
+                    // around it reaches the dismiss handler behind.
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {}
+                    .padding(horizontal = PhoneTokens.side, vertical = PhoneTokens.gap),
         ) {
             Text(
                 text = stringResource(R.string.spine_libraries),
@@ -600,7 +653,7 @@ private fun LibrariesSheet(
                     )
                 }
             }
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
                     val selected = selectedIndex == index
                     val rowBg =

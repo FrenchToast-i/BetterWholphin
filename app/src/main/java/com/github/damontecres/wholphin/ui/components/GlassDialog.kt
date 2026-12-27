@@ -134,6 +134,10 @@ fun Modifier.glassDialogSurface(
                 shape = shape,
             )
     }
+    // On a phone a dialog floats over a text-heavy page (settings, a library grid) rather than
+    // over artwork, and the TV pane's light tint let that text ghost through the choices. Smoke
+    // it harder there so the dialog reads as its own layer.
+    val phone = isPhoneLayout()
     return glassEnter(fromScale = 0.94f).glassSurface(
         shape = shape,
         // A dialog lives in its own window, so it cannot sample the shell's layer backdrop:
@@ -141,12 +145,12 @@ fun Modifier.glassDialogSurface(
         // sample takes the material's deliberate tint fallback, which is a smoked pane with the
         // same silhouette and a lift, and is legible over any artwork underneath.
         backdrop = null,
-        tint = GlassTokens.dialogTint,
+        tint = if (phone) Color.Black.copy(alpha = 0.74f) else GlassTokens.dialogTint,
         frost = GlassTokens.DIALOG_FROST,
         elevation = GlassTokens.dialogElevation,
         // A menu is the top layer of the interface, so its face is smoked a little more than a
         // page panel: the artwork stays legible through it, but every label sits on quiet glass.
-        scrim = 0.35f,
+        scrim = if (phone) 0.7f else 0.35f,
     )
 }
 

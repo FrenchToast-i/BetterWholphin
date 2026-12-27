@@ -181,7 +181,9 @@ fun <T : CardGridItem> CardGrid(
     }
 
     val useBackToJump = true // uiConfig.preferences.interfacePreferences.scrollTopOnBack
-    val showFooter = true // uiConfig.preferences.interfacePreferences.showPositionFooter
+    // A phone grid scrolls with a finger; the TV-style "1 / 105" page counter just floats
+    // over the posters, so it is hidden there.
+    val showFooter = !phone // uiConfig.preferences.interfacePreferences.showPositionFooter
     val useJumpRemoteButtons = true // uiConfig.preferences.interfacePreferences.pageWithRemoteButtons
     val jump2 =
         remember {

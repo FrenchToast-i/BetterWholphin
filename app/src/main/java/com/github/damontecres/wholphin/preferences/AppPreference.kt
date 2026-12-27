@@ -1099,7 +1099,12 @@ sealed interface AppPreference<Pref, T> {
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences { oneClickPause = value }
                 },
-                summaryOn = R.string.one_click_pause_summary_on,
+                summaryOn =
+                    if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
+                        R.string.one_click_pause_summary_on_phone
+                    } else {
+                        R.string.one_click_pause_summary_on
+                    },
                 summaryOff = R.string.disabled,
             )
 

@@ -173,7 +173,9 @@ fun GridCard(
             SlidingCardText(focused) {
                 Text(
                     text = item?.title ?: "",
-                    maxLines = 1,
+                    // On a phone a two-line title avoids clipping ordinary library titles
+                    // like "Ant-Man and the Wasp" at the card's narrow width.
+                    maxLines = if (isPhoneLayout()) 2 else 1,
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
