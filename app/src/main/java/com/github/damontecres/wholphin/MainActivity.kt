@@ -226,6 +226,11 @@ class MainActivity : AppCompatActivity() {
                     backStack = backStack.toMutableList().apply { removeAt(lastIndex) }
                 }
             }
+            if (backStack.isEmpty()) {
+                // A deep link straight into playback has no page under it; never restore an
+                // empty stack.
+                backStack = listOf(Destination.Home())
+            }
             navigationManager.backStack = NavBackStack(*backStack.toTypedArray())
         } else {
             navigationManager.backStack = NavBackStack(Destination.Home())

@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -506,7 +507,10 @@ fun HorizontalGamePickerDialog(
                     onClick = { onWatch(selected) },
                     enabled = selected.isNotEmpty(),
                     glassFilled = glass,
-                    modifier = Modifier.focusRequester(watchFocus),
+                    modifier =
+                        Modifier
+                            .focusRequester(watchFocus)
+                            .focusProperties { canFocus = selected.isNotEmpty() },
                 ) {
                     Text(text = stringResource(R.string.live_game_wall_pick_watch))
                 }

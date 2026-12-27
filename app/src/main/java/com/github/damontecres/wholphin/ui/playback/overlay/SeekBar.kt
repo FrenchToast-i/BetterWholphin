@@ -238,14 +238,15 @@ private fun SeekBarDisplay(
         label = "seekKnobFocus",
     )
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val phoneSeek = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(if (phoneSeek) 8.dp else 16.dp)) {
         Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .then(if (phoneSeek) Modifier.height(48.dp) else Modifier)
                     .then(
-                        if (enabled && onSeekFraction != null) {
+                        if (phoneSeek && enabled && onSeekFraction != null) {
                             Modifier.pointerInput(onSeekFraction) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)

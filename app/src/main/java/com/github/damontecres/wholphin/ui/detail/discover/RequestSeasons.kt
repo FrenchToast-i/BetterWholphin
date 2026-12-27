@@ -378,7 +378,7 @@ private fun ClickSurface(
             ),
         onClick = onClick,
         content = content,
-        modifier = modifier,
+        modifier = modifier.phoneTouchClick(onClick = onClick),
     )
 }
 

@@ -84,7 +84,9 @@ fun PinEntry(
             color = ink,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
-        PinArrowRow(Modifier.align(Alignment.CenterHorizontally))
+        if (!isPhoneLayout()) {
+            PinArrowRow(Modifier.align(Alignment.CenterHorizontally))
+        }
         PinEntryDots(input.length, Modifier.align(Alignment.CenterHorizontally))
         if (isPhoneLayout()) {
             PinTouchKeypad(
@@ -204,7 +206,9 @@ fun PinEntryCreate(
             color = ink,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
-        PinArrowRow(Modifier.align(Alignment.CenterHorizontally))
+        if (!isPhoneLayout()) {
+            PinArrowRow(Modifier.align(Alignment.CenterHorizontally))
+        }
         PinEntryDots(input.length, Modifier.align(Alignment.CenterHorizontally))
         if (isPhoneLayout()) {
             PinTouchKeypad(

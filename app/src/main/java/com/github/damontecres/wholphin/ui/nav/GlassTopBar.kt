@@ -278,7 +278,22 @@ fun GlassTopBar(
             showSearch = showSearch,
             showSettings = showSettings,
         )
-    val enterStop = barEntryStop(stops, selectedIndex, pillCount)
+    // Destination indices are library-relative, but the pills are drawn after the Home and Now
+    // Playing pills. Without the offset Up from a library page landed on Home (or on the previous
+    // library), and the page's own pill requester was attached to the wrong pill.
+    val nowPlayingPill = nowPlayingEnabled && showNowPlaying
+    val pillOffset = (if (showHome) 1 else 0) + (if (nowPlayingPill) 1 else 0)
+    fun entryStop(): BarStop? =
+        barEntryStop(
+            stops = stops,
+            selectedIndex = selectedIndex,
+            pillCount = pillCount,
+            pillOffset = pillOffset,
+            hasHomePill = showHome,
+            hasNowPlayingPill = nowPlayingPill,
+            libraryCount = items.size,
+        )
+    val enterStop = entryStop()
     // The entry stop owns the caller's requester instead of the row's focus group: requesting the
     // group focused its first child (the profile disc) on every Up from the hero, no matter which
     // page the viewer was on. Attached to the stop itself, Up lands on the page's own pill.
@@ -687,7 +702,7 @@ fun GlassTopBar(
                                 // the capsule's own focus group, which fires this handler again; an
                                 // entry stop here would pull focus off the requested pill.
                                 if (requestedFocusDirection == FocusDirection.Enter) return@enter
-                                val stop = barEntryStop(stops, selectedIndex, pillCount)
+                                val stop = entryStop()
                                 val entry = stop?.takeIf { canFocusStop(it) } ?: stops.firstOrNull { canFocusStop(it) }
                                 if (!focusStop(entry)) {
                                     // The pill of the current page may not be composed yet (a
