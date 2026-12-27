@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -53,6 +56,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -257,7 +261,12 @@ fun PlaybackControls(
                         Modifier
                             .padding(horizontal = if (phoneDeck) 8.dp else 24.dp, vertical = 4.dp)
                             .glassPlayerDeck()
-                            .padding(horizontal = if (phoneDeck) 10.dp else 18.dp, vertical = 12.dp)
+                            .padding(
+                                horizontal = if (phoneDeck) 10.dp else 18.dp,
+                                // Phone landscape is only 411dp tall; a tighter deck keeps more
+                                // of the picture visible while the controls are open.
+                                vertical = if (phoneDeck) 8.dp else 12.dp,
+                            )
                     } else {
                         Modifier
                     },
@@ -265,7 +274,7 @@ fun PlaybackControls(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        if (!isLive) {
+        if (!isLive && !(phoneDeck && phoneWide)) {
             SeekBar(
                 player = player,
                 controllerViewState = controllerViewState,
@@ -343,6 +352,29 @@ fun PlaybackControls(
                     modifier = Modifier,
                 )
             }
+            // Skip intro/credits while the deck is open. On television the skip text sits beside
+            // the transport; on a phone the deck only shows transport and More, so the skip had
+            // disappeared as soon as the viewer opened the controls. A full-height pill joins
+            // the transport row in landscape and its own line in portrait.
+            val skipSegment: @Composable () -> Unit = {
+                currentSegment?.let { segment ->
+                    Button(
+                        onClick = {
+                            onControllerInteraction()
+                            player.seekTo(segment.endTicks.ticks.inWholeMilliseconds)
+                        },
+                        glassFilled = true,
+                        contentHeight = 48.dp,
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = stringResource(segment.type.skipStringRes),
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
             val moreButton: @Composable () -> Unit = {
                 Button(
                     onClick = {
@@ -373,11 +405,29 @@ fun PlaybackControls(
                 }
             }
             if (phoneWide) {
+                // Landscape phone: seek bar beside the transport in one row. Stacked, the seek
+                // bar, transport, title and Chapters chip took about three quarters of the
+                // 411dp height and hid most of the picture.
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    if (!isLive) {
+                        SeekBar(
+                            player = player,
+                            controllerViewState = controllerViewState,
+                            onSeekProgress = onSeekProgress,
+                            interactionSource = seekBarInteractionSource,
+                            isEnabled = seekEnabled,
+                            intervals = seekBarIntervals,
+                            seekBack = seekBack,
+                            seekForward = seekForward,
+                            sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    skipSegment()
                     transport()
                     moreButton()
                 }
@@ -387,39 +437,78 @@ fun PlaybackControls(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    skipSegment()
                     transport()
                     moreButton()
                 }
             }
             if (showMore) {
+                val maxMoreHeight = (LocalConfiguration.current.screenHeightDp * 0.72f).dp
                 BasicDialog(onDismissRequest = { showMore = false }) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier =
                             Modifier
-                                .fillMaxWidth()
+                                .fillMaxWidth(0.94f)
+                                .heightIn(max = maxMoreHeight)
+                                .verticalScroll(rememberScrollState())
                                 .padding(16.dp),
                     ) {
                         Text(
-                            text = "More",
+                            text = stringResource(R.string.more),
                             fontSize = 18.sp,
                             style = MaterialTheme.typography.titleMedium,
                         )
                         val options =
-                            listOf(
-                                "Settings" to {
-                                    onClickPlaybackDialogType(PlaybackDialogType.SETTINGS)
-                                },
-                                "Captions" to {
-                                    onClickPlaybackDialogType(PlaybackDialogType.CAPTIONS)
-                                },
-                                "Audio" to {
-                                    onClickPlaybackDialogType(PlaybackDialogType.AUDIO)
-                                },
-                                "Sleep timer" to {
-                                    onSleepTimerClick()
-                                },
-                            )
+                            buildList {
+                                // Live TV controls the television deck keeps beside the transport:
+                                // without a row here the phone had no way to reach the channel list,
+                                // the games strip or recording once Live TV was playing.
+                                if (isLive) {
+                                    add(
+                                        stringResource(R.string.channels) to {
+                                            onControllerInteraction()
+                                            onShowChannelGuide()
+                                        },
+                                    )
+                                    if (showGames) {
+                                        add(
+                                            stringResource(R.string.live_tv_games) to {
+                                                onControllerInteraction()
+                                                onShowGames()
+                                            },
+                                        )
+                                    }
+                                    if (showRecord) {
+                                        add(
+                                            stringResource(R.string.record_program) to {
+                                                onControllerInteraction()
+                                                onRecord()
+                                            },
+                                        )
+                                    }
+                                }
+                                add(
+                                    stringResource(R.string.settings) to {
+                                        onClickPlaybackDialogType(PlaybackDialogType.SETTINGS)
+                                    },
+                                )
+                                add(
+                                    stringResource(R.string.subtitles) to {
+                                        onClickPlaybackDialogType(PlaybackDialogType.CAPTIONS)
+                                    },
+                                )
+                                add(
+                                    stringResource(R.string.audio) to {
+                                        onClickPlaybackDialogType(PlaybackDialogType.AUDIO)
+                                    },
+                                )
+                                add(
+                                    stringResource(R.string.sleep_timer) to {
+                                        onSleepTimerClick()
+                                    },
+                                )
+                            }
                         options.forEach { (label, action) ->
                             Button(
                                 onClick = {
@@ -561,6 +650,8 @@ fun SeekTimecodes(
     sleepTimerRemainingSeconds: Int? = null,
 ) {
     val currentLayoutDirection = LocalLayoutDirection.current
+    val phoneTimecodes = isPhoneLayout()
+    val timecodePadding = if (phoneTimecodes) 2.dp else 8.dp
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
             modifier = modifier,
@@ -580,7 +671,7 @@ fun SeekTimecodes(
                     style = MaterialTheme.typography.labelLarge,
                     modifier =
                         Modifier
-                            .padding(8.dp),
+                            .padding(horizontal = 8.dp, vertical = timecodePadding),
                 )
             }
             // The countdown sits between the two timecodes rather than beside the transport:
@@ -598,7 +689,7 @@ fun SeekTimecodes(
                         style = MaterialTheme.typography.labelLarge,
                         modifier =
                             Modifier
-                                .padding(8.dp),
+                                .padding(horizontal = 8.dp, vertical = timecodePadding),
                     )
                 }
             }
@@ -609,7 +700,7 @@ fun SeekTimecodes(
                     style = MaterialTheme.typography.labelLarge,
                     modifier =
                         Modifier
-                            .padding(8.dp),
+                            .padding(horizontal = 8.dp, vertical = timecodePadding),
                 )
             }
         }
@@ -1056,11 +1147,12 @@ fun <T> BottomDialog(
                         classicElevation = 1.dp,
                     ),
         ) {
+            val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.72f).dp
             LazyColumn(
                 state = listState,
                 modifier =
                     if (phoneDialog) {
-                        Modifier.fillMaxWidth()
+                        Modifier.fillMaxWidth().heightIn(max = maxSheetHeight)
                     } else {
                         Modifier
                             .fillMaxWidth()
