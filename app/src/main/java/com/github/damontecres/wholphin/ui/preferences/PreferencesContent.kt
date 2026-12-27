@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -298,6 +299,9 @@ fun PreferencesContent(
         // The Control Room picks a section on the left and shows its rows on the right. Subpages
         // with a single group stay a plain list.
         val phoneLayout = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+        val phoneLandscape =
+            phoneLayout &&
+                LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
         val twoPane = !phoneLayout && (glass || (expressive && prefList.size > 1))
         var railFocused by remember { mutableStateOf(true) }
         BackHandler(enabled = expressive && twoPane && !railFocused) {
@@ -328,54 +332,101 @@ fun PreferencesContent(
                 // the corner read as the list's first row; this is the identity block a native
                 // television settings screen puts above its groups — who is signed in, on which
                 // build — and a hairline that says the list starts here.
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 12.dp),
-                ) {
-                    Text(
-                        text = stringResource(screenTitle),
-                        style =
-                            GlassType.pageTitle.copy(
-                                fontSize = if (phoneLayout) 22.sp else 34.sp,
-                                lineHeight = if (phoneLayout) 26.sp else 38.sp,
-                            ),
-                        color = Color.White,
-                    )
-                    Text(
-                        text =
-                            listOfNotNull(
-                                currentUser?.name,
-                                installedVersion.toString().takeIf { it.isNotBlank() },
-                            ).joinToString("  \u00B7  "),
-                        style =
-                            if (phoneLayout) {
-                                GlassType.settingsSummary.copy(fontSize = 13.sp, lineHeight = 17.sp)
-                            } else {
-                                GlassType.settingsSummary
-                            },
-                        color = Color.White.copy(alpha = 0.68f),
-                    )
-                    // The rail names sections in one word each; this line says what the chosen
-                    // one is for, so a viewer does not have to open three of them to learn
-                    // where the row they want lives.
-                    prefList.getOrNull(selectedGroup)?.description?.let { description ->
-                        Text(
-                            text = stringResource(description),
-                            style = GlassType.settingsSummary,
-                            color = Color.White.copy(alpha = 0.72f),
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Box(
+                if (phoneLandscape) {
+                    // Landscape leaves little vertical room, so the sheet header becomes one
+                    // compact line: title and identity share a baseline, and the group
+                    // description is left to the portrait layout where there is room for it.
+                    Column(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(1.dp)
-                                .background(Color.White.copy(alpha = 0.08f)),
-                    )
+                                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 6.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(screenTitle),
+                                style =
+                                    GlassType.pageTitle.copy(
+                                        fontSize = 18.sp,
+                                        lineHeight = 22.sp,
+                                    ),
+                                color = Color.White,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text =
+                                    listOfNotNull(
+                                        currentUser?.name,
+                                        installedVersion.toString().takeIf { it.isNotBlank() },
+                                    ).joinToString("  \u00B7  "),
+                                style = GlassType.settingsSummary.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                                color = Color.White.copy(alpha = 0.68f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(Color.White.copy(alpha = 0.08f)),
+                        )
+                    }
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 12.dp),
+                    ) {
+                        Text(
+                            text = stringResource(screenTitle),
+                            style =
+                                GlassType.pageTitle.copy(
+                                    fontSize = if (phoneLayout) 22.sp else 34.sp,
+                                    lineHeight = if (phoneLayout) 26.sp else 38.sp,
+                                ),
+                            color = Color.White,
+                        )
+                        Text(
+                            text =
+                                listOfNotNull(
+                                    currentUser?.name,
+                                    installedVersion.toString().takeIf { it.isNotBlank() },
+                                ).joinToString("  \u00B7  "),
+                            style =
+                                if (phoneLayout) {
+                                    GlassType.settingsSummary.copy(fontSize = 13.sp, lineHeight = 17.sp)
+                                } else {
+                                    GlassType.settingsSummary
+                                },
+                            color = Color.White.copy(alpha = 0.68f),
+                        )
+                        // The rail names sections in one word each; this line says what the chosen
+                        // one is for, so a viewer does not have to open three of them to learn
+                        // where the row they want lives.
+                        prefList.getOrNull(selectedGroup)?.description?.let { description ->
+                            Text(
+                                text = stringResource(description),
+                                style = GlassType.settingsSummary,
+                                color = Color.White.copy(alpha = 0.72f),
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(Color.White.copy(alpha = 0.08f)),
+                        )
+                    }
                 }
             } else if (expressive) {
                 ExpressiveSettingsHeader(title = stringResource(screenTitle))
@@ -416,6 +467,8 @@ fun PreferencesContent(
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding =
                     when {
+                        glass && phoneLayout && phoneLandscape ->
+                            PaddingValues(start = 4.dp, end = 22.dp, top = 2.dp, bottom = 8.dp)
                         glass && phoneLayout ->
                             PaddingValues(start = 4.dp, end = 22.dp, top = 4.dp, bottom = 92.dp)
                         glass -> PaddingValues(start = 4.dp, end = 22.dp, top = 4.dp, bottom = 24.dp)
@@ -531,8 +584,18 @@ fun PreferencesContent(
                                             ),
                                         ).padding(
                                             start = if (glass) GlassTokens.rowInset else 0.dp,
-                                            top = if (glass) 26.dp else 8.dp,
-                                            bottom = if (glass) 7.dp else 4.dp,
+                                            top =
+                                                when {
+                                                    glass && phoneLandscape -> 6.dp
+                                                    glass -> 26.dp
+                                                    else -> 8.dp
+                                                },
+                                            bottom =
+                                                when {
+                                                    glass && phoneLandscape -> 4.dp
+                                                    glass -> 7.dp
+                                                    else -> 4.dp
+                                                },
                                         ),
                             )
                         }
@@ -1245,6 +1308,13 @@ fun PreferencesPage(
             PreferenceScreenOption.HDR_FORMATS,
             -> {
                 val phonePage = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+                val phoneLandscape =
+                    phonePage &&
+                        LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+                // Landscape phone settings have very little height, so the glass sheet keeps its
+                // corners with tighter air at the top and foot.
+                val paneTop = if (phoneLandscape) 4.dp else 10.dp
+                val paneBottom = if (phoneLandscape) 10.dp else 22.dp
                 val pageModifier =
                     if (phonePage) {
                         Modifier.fillMaxWidth().fillMaxHeight()
@@ -1269,7 +1339,7 @@ fun PreferencesPage(
                                 // Air at the foot as well as the top: a pane that ends flush
                                 // with the screen edge loses its bottom corners and reads as a
                                 // page that scrolled instead of as a sheet.
-                                .padding(top = 10.dp, bottom = 22.dp)
+                                .padding(top = paneTop, bottom = paneBottom)
                                 .glassSurface(
                                     shape = RoundedCornerShape(GlassTokens.panelRadius),
                                     // A settings sheet is a text surface, not a hero: it takes a
@@ -1287,7 +1357,7 @@ fun PreferencesPage(
                     preferenceScreenOption,
                     when {
                         liquidGlass -> {
-                            pageModifier.padding(top = 10.dp, bottom = 22.dp, start = 4.dp, end = 4.dp)
+                            pageModifier.padding(top = paneTop, bottom = paneBottom, start = 4.dp, end = 4.dp)
                         }
 
                         expressive -> pageModifier

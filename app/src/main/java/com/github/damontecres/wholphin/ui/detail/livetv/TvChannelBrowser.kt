@@ -7,9 +7,12 @@ import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -46,10 +50,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -82,6 +88,7 @@ import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.LoadingState
 import java.time.LocalDateTime
 import java.util.UUID
+import kotlin.math.roundToInt
 
 private enum class ChannelSort {
     NUMBER,
@@ -542,45 +549,114 @@ fun TvChannelGrid(
     nextById: Map<UUID, TvProgram?> = emptyMap(),
     now: LocalDateTime = LocalDateTime.now(),
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 232.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-        contentPadding =
-            PaddingValues(
-                start = pageStartPadding(),
-                end = 24.dp,
-                top = contentPadding.calculateTopPadding(),
-                // On a phone the bottom bar sits at the foot of the shell; keep one bar-height of
-                // scroll clearance so the last channel card can come fully clear of it.
-                bottom = if (isPhoneLayout()) PhoneTokens.bottomBarHeight else 32.dp,
-            ),
-        modifier = modifier,
-    ) {
-        itemsIndexed(channels, key = { _, channel -> channel.id }) { index, channel ->
-            TvChannelCard(
-                channel = channel,
-                current = nowById[channel.id],
-                next = nextById[channel.id],
-                now = now,
-                onClick = { onClickChannel(channel) },
-                onLongClick = { onLongClickChannel(channel) },
-                modifier =
-                    Modifier
-                        .then(
-                            if (index == 0 && focusRequester != null) {
-                                Modifier.focusRequester(focusRequester)
-                            } else {
-                                Modifier
-                            },
-                        ).then(
-                            if (upFocusRequester != null) {
-                                Modifier.focusProperties { up = upFocusRequester }
-                            } else {
-                                Modifier
-                            },
-                        ),
-            )
+    val configuration = LocalConfiguration.current
+    val compactPortrait =
+        LocalLiquidGlass.current &&
+            isPhoneLayout() &&
+            configuration.screenHeightDp >= configuration.screenWidthDp
+    if (compactPortrait) {
+        // Phone portrait has room for a few whole rows. Measure the grid first and size the cards
+        // to fill it exactly, then snap each fling to a row: no half card is left resting above
+        // the bottom bar.
+        BoxWithConstraints(modifier) {
+            val startPad = pageStartPadding()
+            val endPad = 24.dp
+            val topPad = contentPadding.calculateTopPadding()
+            val bottomPad = 8.dp
+            val spacing = 18.dp
+            val cardWidth = (maxWidth - startPad - endPad).coerceAtLeast(1.dp)
+            val targetHeight = cardWidth * 9f / 16f
+            val rows =
+                ((maxHeight - topPad + spacing) / (targetHeight + spacing))
+                    .roundToInt()
+                    .coerceAtLeast(1)
+            val cardHeight =
+                ((maxHeight - topPad - spacing * (rows - 1)) / rows).coerceAtLeast(96.dp)
+            val gridState = rememberLazyGridState()
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(1),
+                state = gridState,
+                flingBehavior = rememberSnapFlingBehavior(gridState, SnapPosition.Start),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+                contentPadding =
+                    PaddingValues(
+                        start = startPad,
+                        end = endPad,
+                        top = topPad,
+                        bottom = bottomPad,
+                    ),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                itemsIndexed(channels, key = { _, channel -> channel.id }) { index, channel ->
+                    TvChannelCard(
+                        channel = channel,
+                        current = nowById[channel.id],
+                        next = nextById[channel.id],
+                        now = now,
+                        onClick = { onClickChannel(channel) },
+                        onLongClick = { onLongClickChannel(channel) },
+                        modifier =
+                            Modifier
+                                .then(
+                                    if (index == 0 && focusRequester != null) {
+                                        Modifier.focusRequester(focusRequester)
+                                    } else {
+                                        Modifier
+                                    },
+                                ).then(
+                                    if (upFocusRequester != null) {
+                                        Modifier.focusProperties { up = upFocusRequester }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        fixedHeight = cardHeight,
+                    )
+                }
+            }
+        }
+    } else {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 232.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding =
+                PaddingValues(
+                    start = pageStartPadding(),
+                    end = 24.dp,
+                    top = contentPadding.calculateTopPadding(),
+                    // On a phone the bottom bar sits at the foot of the shell; keep one bar-height of
+                    // scroll clearance so the last channel card can come fully clear of it.
+                    bottom = if (isPhoneLayout()) PhoneTokens.bottomBarHeight else 32.dp,
+                ),
+            modifier = modifier,
+        ) {
+            itemsIndexed(channels, key = { _, channel -> channel.id }) { index, channel ->
+                TvChannelCard(
+                    channel = channel,
+                    current = nowById[channel.id],
+                    next = nextById[channel.id],
+                    now = now,
+                    onClick = { onClickChannel(channel) },
+                    onLongClick = { onLongClickChannel(channel) },
+                    modifier =
+                        Modifier
+                            .then(
+                                if (index == 0 && focusRequester != null) {
+                                    Modifier.focusRequester(focusRequester)
+                                } else {
+                                    Modifier
+                                },
+                            ).then(
+                                if (upFocusRequester != null) {
+                                    Modifier.focusProperties { up = upFocusRequester }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                )
+            }
         }
     }
     if (focusRequester != null && channels.isNotEmpty()) {
@@ -599,6 +675,7 @@ private fun TvChannelCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    fixedHeight: Dp? = null,
 ) {
     val context = LocalContext.current
     val glass = LocalLiquidGlass.current
@@ -609,8 +686,16 @@ private fun TvChannelCard(
     val interactionSource = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
-        modifier = modifier.aspectRatio(16f / 9f).glassCardMotion(interactionSource)
-            .phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
+        modifier =
+            modifier
+                .then(
+                    if (fixedHeight != null) {
+                        Modifier.height(fixedHeight)
+                    } else {
+                        Modifier.aspectRatio(16f / 9f)
+                    },
+                ).glassCardMotion(interactionSource)
+                .phoneTouchClick(onClick = onClick, onLongClick = onLongClick),
         onLongClick = onLongClick,
         interactionSource = interactionSource,
         shape = glassCardShape(),
