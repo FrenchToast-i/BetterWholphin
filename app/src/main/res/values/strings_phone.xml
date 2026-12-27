@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_back">Back</string>
+    <string name="phone_details">Details</string>
+    <string name="phone_remote">Remote</string>
+</resources>

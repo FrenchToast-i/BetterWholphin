@@ -161,7 +161,7 @@ internal fun PhoneDetailHeader(
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
-        PhoneDetailTopBar(onBack = onBack)
+        // The phone shell's top app bar owns the Back control; the detail header starts at the art.
         PhoneDetailHeroArt(item = item)
         val copy: @Composable () -> Unit = {
             Column(

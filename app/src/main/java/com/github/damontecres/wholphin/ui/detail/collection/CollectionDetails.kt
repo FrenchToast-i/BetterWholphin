@@ -477,7 +477,7 @@ fun CollectionDetailsContent(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp),
+                                        .padding(horizontal = if (isPhoneLayout()) 0.dp else GlassTokens.screenInset, vertical = 4.dp),
                             ) {
                                 GlassPanel(
                                     modifier = Modifier.fillMaxWidth(if (isPhoneLayout()) 1f else 0.66f),
@@ -494,7 +494,7 @@ fun CollectionDetailsContent(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp),
+                                        .padding(horizontal = if (isPhoneLayout()) 0.dp else GlassTokens.screenInset, vertical = 4.dp),
                             ) {
                                 Column(
                                     modifier =

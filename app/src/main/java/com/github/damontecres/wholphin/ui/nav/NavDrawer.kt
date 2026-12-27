@@ -397,13 +397,16 @@ fun NavDrawer(
         drawerState.setValue(DrawerValue.Closed)
     }
     val liquidGlass = LocalLiquidGlass.current
+    val phone = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
 
     // If the user presses back while on the home page, open the nav drawer, another back press will quit the app.
     // In glass mode the rail is always visible, so back on the home page exits like any root screen.
+    // On a phone Home is a root tab: Back leaves the app instead of opening a rail that is not there.
     val expressiveShell = LocalMaterialExpressive.current
     BackHandler(
         enabled =
-            !liquidGlass &&
+            !phone &&
+                !liquidGlass &&
                 !expressiveShell &&
                 drawerState.currentValue == DrawerValue.Closed &&
                 destination is Destination.Home,
@@ -428,7 +431,7 @@ fun NavDrawer(
     val userImageUrl = remember(user) { viewModel.getUserImage(user) }
 
     BackHandler(
-        enabled = !liquidGlass && !expressiveShell && moreExpanded && drawerState.currentValue == DrawerValue.Open,
+        enabled = !phone && !liquidGlass && !expressiveShell && moreExpanded && drawerState.currentValue == DrawerValue.Open,
     ) {
         viewModel.setShowMore(false)
     }
@@ -437,13 +440,31 @@ fun NavDrawer(
     // root menu, so a second Back there leaves the app instead of closing and reopening the
     // drawer forever.
     BackHandler(
-        enabled = !liquidGlass && !expressiveShell && drawerState.currentValue == DrawerValue.Open && !moreExpanded,
+        enabled = !phone && !liquidGlass && !expressiveShell && drawerState.currentValue == DrawerValue.Open && !moreExpanded,
     ) {
         if (destination is Destination.Home) {
             viewModel.navigationManager.goBack()
         } else {
             leaveDrawer()
         }
+    }
+
+    // Phones get one navigation shell for every look: a Material 3 bottom bar and a compact top
+    // app bar. The TV top bar, classic rail and Expressive Spine never compose on a phone.
+    if (phone) {
+        PhoneShell(
+            destination = destination,
+            preferences = preferences,
+            user = user,
+            server = server,
+            userImageUrl = userImageUrl,
+            serviceState = serviceState,
+            selectedIndex = selectedIndex,
+            onClearBackdrop = onClearBackdrop,
+            viewModel = viewModel,
+            modifier = modifier,
+        )
+        return
     }
 
     if (expressiveShell && !liquidGlass) {

@@ -1247,7 +1247,7 @@ fun PreferencesPage(
                 val phonePage = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
                 val pageModifier =
                     if (phonePage) {
-                        Modifier.fillMaxWidth().fillMaxHeight().statusBarsPadding()
+                        Modifier.fillMaxWidth().fillMaxHeight()
                     } else {
                         Modifier
                             // Glass settings are the one page that reads as a sheet rather than a

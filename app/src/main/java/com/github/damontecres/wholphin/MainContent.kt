@@ -101,18 +101,7 @@ fun MainContent(
                         !setupInputGate.recentlyActive
                 },
             )
-        val baseDensity = androidx.compose.ui.platform.LocalDensity.current
-        val phoneLayout = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
-        val phoneFontDensity =
-            androidx.compose.runtime.remember(baseDensity, phoneLayout) {
-                if (phoneLayout) {
-                    androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * 0.82f)
-                } else {
-                    baseDensity
-                }
-            }
         CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalDensity provides phoneFontDensity,
             LocalInterfaceCustomization provides interfaceCustomization,
             // Provided above the host so pages and the navigation bar can read preferences that
             // change while they are on screen.

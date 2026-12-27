@@ -402,7 +402,16 @@ internal fun GlassActionButton(
                     // An explicit height, not fillMaxHeight: the Surface wraps its content, so
                     // filling the axis would size the pill to the whole panel.
                     .height(contentHeight)
-                    .padding(horizontal = if (expressive) 24.dp else 22.dp),
+                    .padding(
+                        horizontal =
+                            if (com.github.damontecres.wholphin.ui.components.isPhoneLayout()) {
+                                18.dp
+                            } else if (expressive) {
+                                24.dp
+                            } else {
+                                22.dp
+                            },
+                    ),
         ) {
             Icon(
                 imageVector = icon,
@@ -412,6 +421,8 @@ internal fun GlassActionButton(
             Text(
                 text = text,
                 style = if (expressive) MaterialTheme.typography.labelLarge else GlassType.button,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }

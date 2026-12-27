@@ -71,7 +71,7 @@ fun PbsShowPage(
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(destination.slug) { viewModel.load(destination.slug, destination.title) }
     val glass = LocalLiquidGlass.current
-    val topInset = if (glass) GlassTokens.contentTop else 0.dp
+    val topInset = if (glass && !com.github.damontecres.wholphin.ui.components.isPhoneLayout()) GlassTokens.contentTop else 0.dp
 
     Box(modifier.fillMaxSize().background(PbsKids.Cyan)) {
         if (glass) {

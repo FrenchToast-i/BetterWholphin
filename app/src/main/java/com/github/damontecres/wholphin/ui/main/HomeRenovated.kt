@@ -95,6 +95,7 @@ import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.LocalTheme
+import com.github.damontecres.wholphin.ui.theme.PhoneTokens
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.theme.glassAnimateItem
@@ -169,9 +170,10 @@ internal fun RenovatedHomeContent(
     // Home is full-bleed so the hero carousel's artwork and scrims reach the television edges.
     // The shelves below keep the same page inset the hero copy and the top bar use.
     // Phone shelves and the hero share one 16dp side margin, so their left edges line up.
+    val phone = isPhoneLayout()
     val shelfInset =
         when {
-            isPhoneLayout() -> Modifier.padding(horizontal = 16.dp)
+            phone -> Modifier.padding(horizontal = PhoneTokens.side)
             glass -> Modifier.padding(horizontal = GlassTokens.screenInset)
             else -> Modifier
         }
@@ -186,7 +188,7 @@ internal fun RenovatedHomeContent(
     // Space a shelf card is aligned to when focus moves inside the shelves: the top bar's
     // reserved contentTop plus the room a shelf heading and subtitle need above its cards.
     val shelfAbovePx =
-        with(LocalDensity.current) { (GlassTokens.contentTop + 72.dp).toPx() }
+        with(LocalDensity.current) { ((if (phone) 0.dp else GlassTokens.contentTop) + 72.dp).toPx() }
     val homeBringIntoViewSpec =
         remember(defaultBringIntoViewSpec, shelfAbovePx) {
             HomeBringIntoViewSpec(shelfAbovePx, defaultBringIntoViewSpec)
@@ -554,7 +556,7 @@ internal fun RenovatedHomeContent(
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(top = GlassTokens.contentTop)
+                                .padding(top = if (phone) 0.dp else GlassTokens.contentTop)
                                 .then(shelfInset),
                         ) {
                             when {
@@ -614,7 +616,7 @@ internal fun RenovatedHomeContent(
                         modifier = Modifier.fillMaxWidth().fillParentMaxHeight(),
                     )
                 } else {
-                    val topInset = if (glass) GlassTokens.contentTop else 8.dp
+                    val topInset = if (glass) { if (phone) 0.dp else GlassTokens.contentTop } else 8.dp
                     Box(Modifier.fillMaxWidth().padding(top = topInset).then(shelfInset)) {
                         when {
                             homeRows.any { it is HomeRowLoadingState.Pending || it is HomeRowLoadingState.Loading } -> HomeLeadSkeleton()

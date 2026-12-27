@@ -101,7 +101,7 @@ fun KidsPage(
     LaunchedEffect(Unit) { viewModel.init() }
     val state by viewModel.state.collectAsState()
     val glass = LocalLiquidGlass.current
-    val topInset = if (glass) GlassTokens.contentTop else 0.dp
+    val topInset = if (glass && !com.github.damontecres.wholphin.ui.components.isPhoneLayout()) GlassTokens.contentTop else 0.dp
 
     Box(modifier.fillMaxSize()) {
         val loading = state.loading
@@ -169,7 +169,7 @@ private fun KidsContent(
     onOpen: (String) -> Unit,
 ) {
     val glass = LocalLiquidGlass.current
-    val topInset = if (glass) GlassTokens.contentTop else 0.dp
+    val topInset = if (glass && !com.github.damontecres.wholphin.ui.components.isPhoneLayout()) GlassTokens.contentTop else 0.dp
     val heroFocus = remember { FocusRequester() }
     val featured = state.featured
     var heroIndex by remember(featured.firstOrNull()?.id) { mutableIntStateOf(0) }

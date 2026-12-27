@@ -179,8 +179,7 @@ fun LiveTvSportsPage(
         viewModel.fetchProgramForDialog(program.id)
     }
 
-    val phone = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
-    Column(modifier.fillMaxSize().then(if (phone) Modifier.padding(top = GlassTokens.contentTop) else Modifier)) {
+    Column(modifier.fillMaxSize()) {
         SportsPageHeader(
             activeFilterCount = filters.activeCount,
             onFilters = { showFilters = true },

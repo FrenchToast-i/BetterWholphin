@@ -196,7 +196,7 @@ fun SongDetailsPage(
                     modifier
                         .fillMaxWidth()
                         .padding(
-                            horizontal = if (glass) GlassTokens.screenInset else 0.dp,
+                            horizontal = if (glass && !com.github.damontecres.wholphin.ui.components.isPhoneLayout()) GlassTokens.screenInset else 0.dp,
                             vertical = if (glass) 4.dp else 0.dp,
                         ),
             ) {

@@ -398,8 +398,8 @@ fun SeriesDetailsContent(
         ) {
             LazyColumn(
                 contentPadding = PaddingValues(
-                    start = if (isPhoneLayout()) 4.dp else 0.dp,
-                    end = if (isPhoneLayout()) 4.dp else 0.dp,
+                    start = 0.dp,
+                    end = 0.dp,
                     bottom = 80.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -889,7 +889,7 @@ fun SeriesDetailsContent(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp),
+                                    .padding(horizontal = if (isPhoneLayout()) 0.dp else GlassTokens.screenInset, vertical = 4.dp),
                         ) {
                             GlassPanel(
                                 modifier = Modifier.fillMaxWidth(if (isPhoneLayout()) 1f else 0.66f),
@@ -907,7 +907,7 @@ fun SeriesDetailsContent(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = GlassTokens.screenInset, vertical = 4.dp),
+                                    .padding(horizontal = if (isPhoneLayout()) 0.dp else GlassTokens.screenInset, vertical = 4.dp),
                         ) {
                             Column(
                                 modifier =
