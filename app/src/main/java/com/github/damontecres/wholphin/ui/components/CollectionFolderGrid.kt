@@ -441,16 +441,16 @@ fun CollectionFolderHeader(
                 }
             }
             if (isPhoneLayout()) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier =
-                        Modifier
-                            .padding(
-                                start = if (isPhoneLayout()) 0.dp else 16.dp,
-                                end = if (isPhoneLayout()) 0.dp else endPadding,
-                            ).fillMaxWidth(),
+                // One toolbar line on the phone: sort/filter/view on the left, play/shuffle on
+                // the right. The old two-row Column left an empty half-row of air under the
+                // three discs and read as a broken wrap.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     leftControls()
+                    Spacer(Modifier.weight(1f))
                     if (playEnabled) rightControls()
                 }
             } else {

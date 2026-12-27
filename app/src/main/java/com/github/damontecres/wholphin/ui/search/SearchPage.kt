@@ -348,28 +348,27 @@ fun SearchPage(
             if (glass && !phoneSearchLandscape) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(bottom = if (phoneSearch) 10.dp else 22.dp),
+                    modifier = Modifier.padding(bottom = if (phoneSearch) 6.dp else 22.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.search),
-                        style =
-                            if (phoneSearch) {
-                                GlassType.pageTitle.copy(fontSize = 20.sp, lineHeight = 24.sp)
-                            } else {
-                                GlassType.pageTitle
-                            },
-                        color = Color.White,
-                    )
+                    // The phone top bar already says "Search"; the page drew a second title
+                    // directly under it. On the phone keep the hint and the field only.
+                    if (!phoneSearch) {
+                        Text(
+                            text = stringResource(R.string.search),
+                            style = GlassType.pageTitle,
+                            color = Color.White,
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.glass_search_hint),
                         style =
                             if (phoneSearch) {
-                                GlassType.meta.copy(fontSize = 12.sp, lineHeight = 16.sp)
+                                GlassType.meta.copy(fontSize = 13.sp, lineHeight = 17.sp)
                             } else {
                                 GlassType.meta
                             },
-                        color = Color.White.copy(alpha = 0.64f),
-                        modifier = Modifier.padding(top = 5.dp),
+                        color = Color.White.copy(alpha = if (phoneSearch) 0.78f else 0.64f),
+                        modifier = Modifier.padding(top = if (phoneSearch) 0.dp else 5.dp),
                     )
                 }
             }

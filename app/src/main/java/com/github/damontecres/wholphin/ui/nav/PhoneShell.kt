@@ -549,10 +549,12 @@ private fun LibrariesSheet(
                     .fillMaxSize()
                     .then(
                         if (glass) {
+                            // Over a bright cartoon backdrop the 40% tint left white row labels
+                            // hard to read. A 58% tint and full copy smoke keep the sheet legible.
                             Modifier.glassSurface(
                                 shape = shape,
-                                tint = Color.Black.copy(alpha = 0.40f),
-                                scrim = 0.7f,
+                                tint = Color.Black.copy(alpha = 0.58f),
+                                scrim = 1f,
                             )
                         } else {
                             Modifier.background(scheme.surface, shape)

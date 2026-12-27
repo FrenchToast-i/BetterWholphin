@@ -986,14 +986,17 @@ private fun TvChannelPortraitCardBody(
                     },
                 ),
     ) {
-        val badgeShape = RoundedCornerShape(10.dp)
+        // The logo badge sits in the empty upper area of the tall card, centred and nearly
+        // twice its old 34dp size. At 34dp in the corner the card was a large blank square
+        // with a stamp in one corner.
+        val badgeShape = RoundedCornerShape(14.dp)
         Box(
             contentAlignment = Alignment.Center,
             modifier =
                 Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp)
-                    .size(34.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(top = 16.dp)
+                    .size(62.dp)
                     .clip(badgeShape)
                     .background(
                         if (expressive) scheme.surface.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
@@ -1009,7 +1012,7 @@ private fun TvChannelPortraitCardBody(
                             .build(),
                     contentDescription = channel.name,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(4.dp),
+                    modifier = Modifier.fillMaxSize().padding(7.dp),
                 )
             } else {
                 val initials =
@@ -1024,7 +1027,7 @@ private fun TvChannelPortraitCardBody(
                         .ifBlank { channel.number?.let { "#$it" }.orEmpty() }
                 Text(
                     text = initials,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = ink,
                     maxLines = 1,
@@ -1041,24 +1044,26 @@ private fun TvChannelPortraitCardBody(
             )
         }
         Column(
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier =
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                    // 12dp of air under the programme line so it does not sit on the progress
+                    // bar at the card's bottom edge.
+                    .padding(start = 10.dp, end = 10.dp, bottom = 12.dp),
         ) {
             channel.number?.let {
                 Text(
                     text = "#$it",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
                     color = inkDim,
                     maxLines = 1,
                 )
             }
             Text(
                 text = channel.name.orEmpty(),
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 17.sp),
                 fontWeight = FontWeight.SemiBold,
                 color = ink,
                 maxLines = 2,
@@ -1070,9 +1075,10 @@ private fun TvChannelPortraitCardBody(
                     ?: current?.takeIf { it.isLiveAt(now) }?.quickDetails?.toString()
                     ?: next?.let { stringResource(R.string.live_tv_next_label, it.name.orEmpty()) }
             line?.let {
+                // 10sp was below the phone type scale's 12sp floor and unreadable at arm's length.
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
                     color = inkDim,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1084,7 +1090,7 @@ private fun TvChannelPortraitCardBody(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth(current.progressAt(now))
-                    .height(if (expressive) 3.dp else 2.dp)
+                    .height(if (expressive) 3.dp else 3.dp)
                     .background(LiveRed),
             )
         }

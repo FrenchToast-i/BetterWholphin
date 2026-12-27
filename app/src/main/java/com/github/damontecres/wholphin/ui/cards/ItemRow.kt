@@ -72,7 +72,11 @@ fun <T> ItemRow(
     // card then starts on the same vertical line as the hero above it and the page title, instead
     // of sitting one row-gap to the right of everything else.
     val glass = LocalLiquidGlass.current
-    val edgePadding = if (glass) 0.dp else horizontalPadding
+    // The phone shell already gives every shelf a 16dp side margin. Adding the TV row's 16dp
+    // padding again pushed the Classic/Expressive library row titles and cards one row-gap to
+    // the right of the "Your library" heading and the hero above them.
+    val phone = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
+    val edgePadding = if (glass || phone) 0.dp else horizontalPadding
 
     val currentOnClickItem by rememberUpdatedState(onClickItem)
     val currentOnLongClickItem by rememberUpdatedState(onLongClickItem)

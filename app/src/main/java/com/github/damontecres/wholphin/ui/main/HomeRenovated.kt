@@ -293,8 +293,17 @@ internal fun RenovatedHomeContent(
             fun shelf(key: String, content: @Composable LazyItemScope.() -> Unit) {
                 item(key = key) {
                     val itemScope = this
-                    CompositionLocalProvider(LocalBringIntoViewSpec provides defaultBringIntoViewSpec) {
-                        itemScope.content()
+                    // A little air above each shelf on the phone: after the hero scrolls away a
+                    // row heading sat flush under the top bar capsule.
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = if (phonePortrait) 8.dp else 0.dp),
+                    ) {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides defaultBringIntoViewSpec) {
+                            itemScope.content()
+                        }
                     }
                 }
             }
@@ -405,7 +414,7 @@ internal fun RenovatedHomeContent(
                     HomeSectionHeader(
                         title = stringResource(R.string.your_library),
                         subtitle = null,
-                        modifier = Modifier.padding(top = 4.dp).then(shelfInset),
+                        modifier = Modifier.padding(top = if (phonePortrait) 8.dp else 4.dp).then(shelfInset),
                     )
                     }
                 }
@@ -1012,14 +1021,19 @@ private fun LiveNowCard(
                                 top = if (progress > 0f) 16.dp else 12.dp,
                             ),
                 ) {
-                    item.data.channelName?.let {
-                        Text(
-                            text = it.uppercase(),
-                            style = homePosterBadgeStyle(),
-                            color = Color.White.copy(alpha = 0.68f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    // A portrait live card is narrow. The channel name above the title meant
+                    // the time line "Sat 6:00 PM – 10:00 PM" was cut to "Sat 6:00 PM – ...".
+                    // On that shape keep the title and the time left, which fits.
+                    if (!phonePortrait) {
+                        item.data.channelName?.let {
+                            Text(
+                                text = it.uppercase(),
+                                style = homePosterBadgeStyle(),
+                                color = Color.White.copy(alpha = 0.68f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     Text(
                         text = title,
@@ -1029,7 +1043,12 @@ private fun LiveNowCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = listOfNotNull(timeRange, remainingLiveLabel(item, now)).joinToString(" · "),
+                        text =
+                            if (phonePortrait) {
+                                remainingLiveLabel(item, now) ?: timeRange.orEmpty()
+                            } else {
+                                listOfNotNull(timeRange, remainingLiveLabel(item, now)).joinToString(" · ")
+                            },
                         style = homePosterBadgeStyle(),
                         color = Color.White.copy(alpha = 0.74f),
                         maxLines = 1,

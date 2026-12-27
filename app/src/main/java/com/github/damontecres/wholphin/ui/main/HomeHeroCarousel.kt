@@ -209,7 +209,9 @@ internal fun HeroPhonePoster(
                         .align(Alignment.TopCenter)
                         .padding(top = 18.dp)
                         .fillMaxWidth(0.58f)
-                        .aspectRatio(3f / 4f)
+                        // The poster art is 2:3; a 3:4 box cropped the top and bottom of every
+                        // poster. Keep the real aspect so the whole poster is shown.
+                        .aspectRatio(2f / 3f)
                         .clip(RoundedCornerShape(18.dp))
                         .graphicsLayer {
                             scaleX = posterScale.value
@@ -619,7 +621,9 @@ internal fun HeroCopy(
             logoImageUrl = logoUrl,
             showLogo = showLogo,
             modifier = Modifier.fillMaxWidth(if (compact) 0.78f else if (fullWidth) 1f else 0.88f),
-            logoHeight = if (compact) 36.dp else if (phoneLandscape) 34.dp else if (fullWidth) 52.dp else 64.dp,
+            // A logo image carries its own transparent margin, so 52dp drew the Cars 2 logo
+            // about 14dp tall on the phone hero. 88dp makes the logo readable at arm's length.
+            logoHeight = if (compact) 36.dp else if (phoneLandscape) 34.dp else if (fullWidth) 88.dp else 64.dp,
             titleTextStyle = if (phoneLandscape) MaterialTheme.typography.titleLarge else null,
         )
         if (meta.isNotBlank()) {

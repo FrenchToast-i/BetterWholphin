@@ -354,8 +354,8 @@ fun <T : CardGridItem> CardGrid(
                         state = gridState,
                         contentPadding =
                             PaddingValues(
-                                top = if (phone) 4.dp else 16.dp,
-                                bottom = if (phone) 48.dp else 16.dp,
+                                top = if (phone) 10.dp else 16.dp,
+                                bottom = if (phone) 24.dp else 16.dp,
                             ),
                         modifier =
                             Modifier
@@ -446,7 +446,9 @@ fun <T : CardGridItem> CardGrid(
                             EmptyGridMessage(modifier = Modifier.align(Alignment.Center))
                         }
                     }
-                    if (showFooter) {
+                    // A phone grid is scrolled by touch; the floating "1 / 105" capsule sat on
+                    // top of the bottom card's caption and covered it. Keep it on the TV grid only.
+                    if (showFooter && !phone) {
                         // Footer. In glass the position sits in a small capsule below the grid
                         // instead of a square black slab pasted over a poster.
                         val index = (focusedIndex + 1).takeIf { it > 0 } ?: "?"
