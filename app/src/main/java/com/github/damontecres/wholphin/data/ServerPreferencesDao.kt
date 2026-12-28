@@ -14,6 +14,9 @@ interface ServerPreferencesDao {
     @Query("SELECT * from NavDrawerPinnedItem WHERE userId=:userId")
     fun getNavDrawerPinnedItems(userId: Int): List<NavDrawerPinnedItem>
 
+    @Query("SELECT * from NavDrawerPinnedItem")
+    fun getAllNavDrawerPinnedItems(): List<NavDrawerPinnedItem>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun saveNavDrawerPinnedItems(vararg items: NavDrawerPinnedItem)
 }

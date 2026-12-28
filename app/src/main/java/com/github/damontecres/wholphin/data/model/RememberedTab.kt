@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.data.model
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
+import kotlinx.serialization.Serializable
 
 @Entity(
     foreignKeys = [
@@ -17,6 +18,7 @@ import androidx.room.Index
     indices = [Index("userId", "itemId", unique = true)],
     primaryKeys = ["userId", "itemId"],
 )
+@Serializable
 data class RememberedTab(
     val userId: Int,
     val itemId: String,

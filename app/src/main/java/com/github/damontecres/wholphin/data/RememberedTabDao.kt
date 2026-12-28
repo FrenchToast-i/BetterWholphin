@@ -14,6 +14,9 @@ interface RememberedTabDao {
         itemId: String,
     ): RememberedTab?
 
+    @Query("SELECT * from RememberedTab WHERE userId=:userId")
+    suspend fun getItems(userId: Int): List<RememberedTab>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(item: RememberedTab): Long
 

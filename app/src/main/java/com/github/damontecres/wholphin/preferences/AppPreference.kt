@@ -800,6 +800,24 @@ sealed interface AppPreference<Pref, T> {
                 setter = { prefs, _ -> prefs },
             )
 
+        /** Save servers, profiles, logins and settings to one file in Downloads. */
+        val ExportSettings =
+            AppClickablePreference<AppPreferences>(
+                title = R.string.export_settings,
+                summary = R.string.export_settings_summary,
+                getter = { },
+                setter = { prefs, _ -> prefs },
+            )
+
+        /** Restore servers, profiles, logins and settings from an exported file. */
+        val ImportSettings =
+            AppClickablePreference<AppPreferences>(
+                title = R.string.import_settings,
+                summary = R.string.import_settings_summary,
+                getter = { },
+                setter = { prefs, _ -> prefs },
+            )
+
         val Update =
             AppClickablePreference<AppPreferences>(
                 title = R.string.check_for_updates,
@@ -1555,12 +1573,14 @@ val basicPreferences =
         PreferenceGroup(
             title = R.string.settings_system,
             description = R.string.settings_group_system,
-            preferences =
-                listOf(
-                    AppPreference.InstalledVersion,
-                    AppPreference.BugReports,
-                    AppPreference.AdvancedSettings,
-                ),
+                            preferences =
+                    listOf(
+                        AppPreference.InstalledVersion,
+                        AppPreference.ExportSettings,
+                        AppPreference.ImportSettings,
+                        AppPreference.BugReports,
+                        AppPreference.AdvancedSettings,
+                    ),
         ),
     )
 

@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -27,7 +28,10 @@ import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.Release
 import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.SeerrServerRepository
+import com.github.damontecres.wholphin.services.ExportResult
+import com.github.damontecres.wholphin.services.ImportResult
 import com.github.damontecres.wholphin.services.ServerReportService
+import com.github.damontecres.wholphin.services.SettingsBackupService
 import com.github.damontecres.wholphin.services.StreamServerService
 import com.github.damontecres.wholphin.services.UpdateChecker
 import com.github.damontecres.wholphin.ui.launchIO
@@ -65,6 +69,7 @@ class PreferencesViewModel
         private val streamServerService: StreamServerService,
         private val updateChecker: UpdateChecker,
         private val serverReportService: ServerReportService,
+        private val settingsBackupService: SettingsBackupService,
     ) : ViewModel() {
         val currentUser =
             serverRepository.currentUserFlow.stateIn(
@@ -138,6 +143,12 @@ class PreferencesViewModel
         fun sendAppLogs() {
             viewModelScope.launchIO { serverReportService.sendAppLogs() }
         }
+
+        suspend fun exportSettings(): ExportResult = settingsBackupService.exportToDefault()
+
+        suspend fun importSettings(): ImportResult = settingsBackupService.importFromDefault()
+
+        suspend fun importSettingsFromUri(uri: Uri): ImportResult = settingsBackupService.importFromUri(uri)
 
         fun resetSubtitleSettings() {
             viewModelScope.launchIO {
