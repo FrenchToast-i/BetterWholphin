@@ -1,5 +1,11 @@
 # Wholphin Mobile changelog
 
+## 1.26.1
+- Fixed account switching: the profile picker no longer signs straight back into the last profile when someone is already signed in.
+- Auto-tested service addresses saved per profile (Seerr 5055 first, then Streamystats 3000, Stream server 8080, Jellysports 8101); manual choices stay.
+- Liquid Glass is the default look for new and upgraded stores with no saved choice.
+- The profile picker shows an update check with Check for updates, Download & Update, Allow app installs and an Open download page fallback.
+
 ## 1.26.0
 - Seerr series pages show seasons and an episode list with compact stills and episode playback/request.
 - Faster live sports loading and smoother multiview, matching the TV app.
