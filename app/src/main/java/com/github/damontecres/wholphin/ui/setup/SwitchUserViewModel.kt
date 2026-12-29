@@ -88,25 +88,33 @@ class SwitchUserViewModel
                 try {
                     val serverUsers = getUsers()
                     val (serverVersion, supported) = checkServerVersion()
+                    // The picker is also the in-app account switcher: when a profile is already
+                    // signed in on this server, auto sign-in would immediately sign back into the
+                    // most recent saved profile and leave the picker before the viewer can choose.
+                    val alreadySignedIn =
+                        serverRepository.current.value?.server?.id == server.id
                     _state.update {
                         it.copy(
                             loading = LoadingState.Success,
                             users = serverUsers,
                             serverVersion = serverVersion,
                             serverVersionSupported = supported,
-                            autoSignInStatus = "Signing in automatically…",
+                            autoSignInStatus =
+                                if (alreadySignedIn) null else "Signing in automatically…",
                         )
                     }
-                    // Local account first: saved unprotected token, then a no-password profile.
-                    // Protected profiles are skipped and the picker waits for the viewer.
-                    val signedIn =
-                        localAutoSetupService.tryAutoSignIn(server) { status ->
-                            _state.update { it.copy(autoSignInStatus = status) }
-                        }
-                    if (signedIn) {
-                        serverRepository.current.value?.let { current ->
-                            navigationManager.reloadHome()
-                            setupNavigationManager.navigateTo(SetupDestination.AppContent(current))
+                    if (!alreadySignedIn) {
+                        // Local account first: saved unprotected token, then a no-password profile.
+                        // Protected profiles are skipped and the picker waits for the viewer.
+                        val signedIn =
+                            localAutoSetupService.tryAutoSignIn(server) { status ->
+                                _state.update { it.copy(autoSignInStatus = status) }
+                            }
+                        if (signedIn) {
+                            serverRepository.current.value?.let { current ->
+                                navigationManager.reloadHome()
+                                setupNavigationManager.navigateTo(SetupDestination.AppContent(current))
+                            }
                         }
                     }
                 } catch (ex: Exception) {

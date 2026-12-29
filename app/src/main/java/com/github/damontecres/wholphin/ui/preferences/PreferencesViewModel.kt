@@ -207,6 +207,10 @@ class PreferencesViewModel
             viewModelScope.launchIO { streamServerService.setUrl(url) }
         }
 
+        fun setStreamystatsUrl(url: String) {
+            viewModelScope.launchIO { accountPreferencesService.setStreamystatsUrl(url) }
+        }
+
         fun setPin(
             user: JellyfinUser,
             pin: String?,

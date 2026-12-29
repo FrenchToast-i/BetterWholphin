@@ -112,11 +112,14 @@ class StreamystatsServiceTest {
                 200,
                 emptyMap(),
             )
+        val accountPreferencesService = mockk<AccountPreferencesService>(relaxed = true)
+        every { accountPreferencesService.current } returns MutableStateFlow(AccountPreferences.Default)
         return StreamystatsService(
             OkHttpClient.Builder().addInterceptor(script).build(),
             prefs,
             serverRepository,
             apiClient,
+            accountPreferencesService,
         )
     }
 

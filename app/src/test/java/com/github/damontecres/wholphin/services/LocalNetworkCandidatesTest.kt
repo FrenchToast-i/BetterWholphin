@@ -31,4 +31,14 @@ class LocalNetworkCandidatesTest {
         val urls = LocalNetworkCandidates.urlsForPort(listOf("10.0.0.5"), 5055)
         assertTrue(urls.contains("http://10.0.0.5:5055"))
     }
+
+    @Test
+    fun siblingUrlKeepsTheJellyfinHostAndChangesThePort() {
+        val jellyfin = "http://192.168.1.88:8096"
+        assertEquals("http://192.168.1.88:5055", LocalNetworkCandidates.siblingUrl(jellyfin, 5055))
+        assertEquals("http://192.168.1.88:3000", LocalNetworkCandidates.siblingUrl(jellyfin, 3000))
+        assertEquals("http://192.168.1.88:8101", LocalNetworkCandidates.siblingUrl(jellyfin, 8101))
+        assertEquals("http://192.168.1.88:8080", LocalNetworkCandidates.siblingUrl("http://192.168.1.88:8096/", 8080))
+        assertEquals(null, LocalNetworkCandidates.siblingUrl("not a url", 5055))
+    }
 }

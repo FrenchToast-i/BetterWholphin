@@ -6,9 +6,9 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.decodeFromString
@@ -51,23 +51,25 @@ class StreamServerService
     constructor(
         @param:StandardOkHttpClient private val client: OkHttpClient,
         private val preferences: DataStore<AppPreferences>,
+        private val accountPreferencesService: AccountPreferencesService,
     ) {
         /** The configured base URL, or null when the feature is off. */
         val baseUrlFlow: Flow<String?> =
-            preferences.data
-                .map { StreamSourcePolicy.normalize(it.interfacePreferences.streamServerUrl) }
-                .distinctUntilChanged()
+            combine(preferences.data, accountPreferencesService.current) { prefs, account ->
+                StreamSourcePolicy.normalize(
+                    account.streamServerUrl ?: prefs.interfacePreferences.streamServerUrl,
+                )
+            }.distinctUntilChanged()
 
         suspend fun baseUrl(): String? = baseUrlFlow.first()
 
         suspend fun setUrl(raw: String) {
             withContext(WholphinDispatchers.IO) {
                 // Stored with its scheme, so a bare address gains its `http://` once here rather
-                // than being re-guessed on every read.
+                // than being re-guessed on every read. The manual choice belongs to this account;
+                // an account with no override still falls back to the old device value.
                 val normalized = StreamSourcePolicy.normalize(raw).orEmpty()
-                preferences.updateData { prefs ->
-                    prefs.updateInterfacePreferences { streamServerUrl = normalized }
-                }
+                accountPreferencesService.setStreamServerUrl(normalized)
             }
         }
 

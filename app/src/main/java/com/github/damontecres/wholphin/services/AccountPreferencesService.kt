@@ -47,6 +47,15 @@ data class AccountPreferences(
      * refuses.
      */
     val seerrEnabled: Boolean = true,
+    /**
+     * Per-account Streamystats address. `null` follows the device preference; a string set here
+     * is either a manual choice or an address the app found on the Jellyfin host.
+     */
+    val streamystatsUrl: String? = null,
+    /** Per-account stream server address; `null` follows the device preference. */
+    val streamServerUrl: String? = null,
+    /** Per-account Jellysports address found on the Jellyfin host. */
+    val jellysportsUrl: String? = null,
 ) {
     companion object {
         val Default = AccountPreferences()
@@ -147,6 +156,51 @@ class AccountPreferencesService
             // Blank is stored as an empty override, not as null: that is how an account says
             // "do not discover for me" on a television where the device key is configured.
             updateCurrent { it.copy(tmdbApiKey = key.trim()) }
+        }
+
+        suspend fun setStreamystatsUrl(url: String) {
+            updateCurrent { it.copy(streamystatsUrl = url.trim().trimEnd('/')) }
+        }
+
+        suspend fun setStreamServerUrl(url: String) {
+            updateCurrent { it.copy(streamServerUrl = url.trim().trimEnd('/')) }
+        }
+
+        suspend fun setJellysportsUrl(url: String) {
+            updateCurrent { it.copy(jellysportsUrl = url.trim().trimEnd('/')) }
+        }
+
+        /** Auto setup records a found Streamystats address only when this account has none. */
+        suspend fun setStreamystatsUrlIfUnset(
+            userId: UUID,
+            url: String,
+        ) {
+            val existing = keyValueService.get(userId, KEY, AccountPreferences.Default).first()
+            if (existing.streamystatsUrl == null) {
+                keyValueService.save(userId, KEY, existing.copy(streamystatsUrl = url))
+            }
+        }
+
+        /** Auto setup records a found stream server address only when this account has none. */
+        suspend fun setStreamServerUrlIfUnset(
+            userId: UUID,
+            url: String,
+        ) {
+            val existing = keyValueService.get(userId, KEY, AccountPreferences.Default).first()
+            if (existing.streamServerUrl == null) {
+                keyValueService.save(userId, KEY, existing.copy(streamServerUrl = url))
+            }
+        }
+
+        /** Auto setup records a found Jellysports address only when this account has none. */
+        suspend fun setJellysportsUrlIfUnset(
+            userId: UUID,
+            url: String,
+        ) {
+            val existing = keyValueService.get(userId, KEY, AccountPreferences.Default).first()
+            if (existing.jellysportsUrl == null) {
+                keyValueService.save(userId, KEY, existing.copy(jellysportsUrl = url))
+            }
         }
 
         suspend fun updateCurrent(transform: (AccountPreferences) -> AccountPreferences) {

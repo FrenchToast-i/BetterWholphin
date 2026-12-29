@@ -282,6 +282,9 @@ message InterfacePreferences {
   // Base URL of the household Streamystats server, used read-only for learned end-of-video picks.
   // Stored only on this device; blank means the Jellyfin-only fallback is used.
   string streamystats_url = 28;
+  // Whether the device look was explicitly chosen. Older stores do not have this set, so a
+  // default-false liquid_glass is treated as "no choice yet" and resolves to Liquid Glass.
+  bool look_chosen = 29;
 }
 
 message AdvancedPreferences {

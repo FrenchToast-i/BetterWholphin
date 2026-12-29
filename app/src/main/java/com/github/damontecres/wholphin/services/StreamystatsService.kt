@@ -6,9 +6,9 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -43,6 +43,7 @@ class StreamystatsService
         private val preferences: DataStore<AppPreferences>,
         private val serverRepository: ServerRepository,
         private val apiClient: ApiClient,
+        private val accountPreferencesService: AccountPreferencesService,
     ) {
         private val json =
             Json {
@@ -53,9 +54,11 @@ class StreamystatsService
 
         /** The configured base URL, or null when Streamystats is off. */
         val baseUrlFlow: Flow<String?> =
-            preferences.data
-                .map { StreamSourcePolicy.normalize(it.interfacePreferences.streamystatsUrl) }
-                .distinctUntilChanged()
+            combine(preferences.data, accountPreferencesService.current) { prefs, account ->
+                StreamSourcePolicy.normalize(
+                    account.streamystatsUrl ?: prefs.interfacePreferences.streamystatsUrl,
+                )
+            }.distinctUntilChanged()
 
         suspend fun baseUrl(): String? = baseUrlFlow.first()
 

@@ -95,6 +95,7 @@ class AppPreferencesSerializer
                             .apply {
                                 playThemeSongs = AppPreference.PlayThemeMusic.defaultValue
                                 liquidGlass = AppPreference.LiquidGlass.defaultValue
+                                lookChosen = true
                                 appThemeColors = AppPreference.ThemeColors.defaultValue
                                 christmasLights = AppPreference.ChristmasLights.defaultValue
                                 christmasSnow = AppPreference.ChristmasSnow.defaultValue
