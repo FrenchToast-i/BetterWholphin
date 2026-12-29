@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.services
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import com.github.damontecres.wholphin.data.JellyfinServerDao
 import com.github.damontecres.wholphin.data.MostRecentServerProvider
 import com.github.damontecres.wholphin.data.SeerrServerDao
@@ -8,6 +9,8 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.data.model.SeerrAuthMethod
+import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -20,6 +23,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.api.client.HttpClientOptions
 import org.jellyfin.sdk.api.client.extensions.authenticateUserByName
@@ -54,6 +59,9 @@ class LocalAutoSetupService
         private val mostRecentServerProvider: MostRecentServerProvider,
         private val seerrServerRepository: SeerrServerRepository,
         private val seerrServerDao: SeerrServerDao,
+        private val accountPreferencesService: AccountPreferencesService,
+        private val preferencesDataStore: DataStore<AppPreferences>,
+        @param:StandardOkHttpClient private val okHttpClient: OkHttpClient,
     ) {
         private val shortTimeout =
             HttpClientOptions(
@@ -217,16 +225,26 @@ class LocalAutoSetupService
         suspend fun autoConfigureSeerr(onStatus: (String?) -> Unit = {}): Boolean {
             if (seerrServerRepository.isActive) return true
             val user = serverRepository.currentUser ?: return false
+            // Do not replace an address this account already configured, even if it is down.
+            val savedForUser =
+                runCatching {
+                    seerrServerDao.getUsersByJellyfinUser(user.rowId).mapNotNull { saved ->
+                        seerrServerDao.getServer(saved.serverId)?.server?.url
+                    }.filter { it.isNotBlank() }
+                }.getOrNull().orEmpty()
+            if (savedForUser.isNotEmpty()) return false
             val username = user.name.orEmpty()
             try {
                 onStatus("Searching for Seerr on your local network…")
                 val candidates = LinkedHashSet<String>()
-                runCatching { seerrServerDao.getServers().map { it.server.url } }
-                    .getOrNull()
-                    ?.let { candidates += it }
+                // The household's services share the Jellyfin host: try port 5055 first.
                 serverRepository.currentServer?.url?.let { jfUrl ->
                     siblingUrl(jfUrl, LocalNetworkCandidates.SEERR_PORT)?.let { candidates += it }
                 }
+                candidates += savedForUser
+                runCatching { seerrServerDao.getServers().map { it.server.url } }
+                    .getOrNull()
+                    ?.let { candidates += it }
                 candidates += LocalNetworkCandidates.KNOWN_SEERR_URL
                 candidates += LocalNetworkCandidates.urlsForPort(context, LocalNetworkCandidates.SEERR_PORT)
 
@@ -251,20 +269,127 @@ class LocalAutoSetupService
             return false
         }
 
+        /**
+         * Test and save the other household service URLs for the signed-in account.
+         *
+         * Each address is derived from the Jellyfin server's own host with the service's usual
+         * port, tested with this account (its Jellyfin token where the service accepts one), and
+         * saved per account only when the test succeeds and neither the account nor the device
+         * already has an address set. Manual settings are never overwritten.
+         */
+        suspend fun autoConfigureServiceUrls() {
+            val user = serverRepository.currentUser ?: return
+            val server = serverRepository.currentServer ?: return
+            val token = user.accessToken?.takeIf { it.isNotBlank() } ?: return
+            val serverName = server.name?.takeIf { it.isNotBlank() } ?: "jellyfin"
+            try {
+                val account =
+                    accountPreferencesService.flowFor(user.id).firstOrNull()
+                        ?: com.github.damontecres.wholphin.services.AccountPreferences.Default
+                val interfacePrefs =
+                    preferencesDataStore.data.firstOrNull()?.interfacePreferences
+                        ?: com.github.damontecres.wholphin.preferences.InterfacePreferences.getDefaultInstance()
+
+                // Streamystats (port 3000), read with this viewer's Jellyfin token.
+                if (account.streamystatsUrl == null && interfacePrefs.streamystatsUrl.isBlank()) {
+                    LocalNetworkCandidates.siblingUrl(server.url, LocalNetworkCandidates.STREAMYSTATS_PORT)
+                        ?.takeIf { url -> probeStreamystats(url, token, serverName) }
+                        ?.let { url -> accountPreferencesService.setStreamystatsUrlIfUnset(user.id, url) }
+                }
+
+                // Personal stream server (port 8080), reachability check.
+                if (account.streamServerUrl == null && interfacePrefs.streamServerUrl.isBlank()) {
+                    LocalNetworkCandidates.siblingUrl(server.url, LocalNetworkCandidates.STREAM_SERVER_PORT)
+                        ?.takeIf { url -> probeHttp(url, token) }
+                        ?.let { url -> accountPreferencesService.setStreamServerUrlIfUnset(user.id, url) }
+                }
+
+                // Jellysports (port 8101), tested on the Jellyfin host with this account token.
+                if (account.jellysportsUrl == null) {
+                    LocalNetworkCandidates.siblingUrl(server.url, LocalNetworkCandidates.JELLYSPORTS_PORT)
+                        ?.takeIf { url -> probeHttp(url, token) }
+                        ?.let { url -> accountPreferencesService.setJellysportsUrlIfUnset(user.id, url) }
+                }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w(ex, "Auto configuration of service URLs failed")
+            }
+        }
+
+        private suspend fun probeHttp(
+            url: String,
+            token: String,
+        ): Boolean =
+            withTimeoutOrNull(3_000) {
+                try {
+                    val request =
+                        Request
+                            .Builder()
+                            .url(url)
+                            .header("Authorization", "MediaBrowser Token=\"$token\"")
+                            .get()
+                            .build()
+                    okHttpClient
+                        .newBuilder()
+                        .connectTimeout(1.seconds)
+                        .readTimeout(2.seconds)
+                        .build()
+                        .newCall(request)
+                        .execute()
+                        .use { it.isSuccessful }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (_: Exception) {
+                    false
+                }
+            } ?: false
+
+        private suspend fun probeStreamystats(
+            url: String,
+            token: String,
+            serverName: String,
+        ): Boolean {
+            val endpoint =
+                "$url/api/recommendations"
+                    .toHttpUrlOrNull()
+                    ?.newBuilder()
+                    ?.addQueryParameter("serverName", serverName)
+                    ?.addQueryParameter("limit", "1")
+                    ?.addQueryParameter("type", "all")
+                    ?.addQueryParameter("range", "all")
+                    ?.addQueryParameter("format", "full")
+                    ?.build()
+                    ?.toString() ?: return false
+            return withTimeoutOrNull(3_000) {
+                try {
+                    val request =
+                        Request
+                            .Builder()
+                            .url(endpoint)
+                            .header("Authorization", "MediaBrowser Token=\"$token\"")
+                            .get()
+                            .build()
+                    okHttpClient
+                        .newBuilder()
+                        .connectTimeout(1.seconds)
+                        .readTimeout(2.seconds)
+                        .build()
+                        .newCall(request)
+                        .execute()
+                        .use { it.isSuccessful }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (_: Exception) {
+                    false
+                }
+            } ?: false
+        }
+
         private fun siblingUrl(
             jellyfinUrl: String,
             port: Int,
-        ): String? {
-            val parsed = jellyfinUrl.trim().toHttpUrlOrNull() ?: return null
-            return parsed
-                .newBuilder()
-                .scheme("http")
-                .port(port)
-                .encodedPath("/")
-                .build()
-                .toString()
-                .trimEnd('/')
-        }
+        ): String? = LocalNetworkCandidates.siblingUrl(jellyfinUrl, port)
 
         private suspend fun firstReachable(
             candidates: Collection<String>,
@@ -354,6 +479,25 @@ object LocalNetworkCandidates {
 
     const val JELLYFIN_PORT = 8096
     const val SEERR_PORT = 5055
+    const val STREAMYSTATS_PORT = 3000
+    const val STREAM_SERVER_PORT = 8080
+    const val JELLYSPORTS_PORT = 8101
     const val KNOWN_JELLYFIN_URL = "http://192.168.1.88:8096"
     const val KNOWN_SEERR_URL = "http://192.168.1.88:5055"
+
+    /** The same host as the Jellyfin URL, addressed on another service's usual port. */
+    fun siblingUrl(
+        jellyfinUrl: String,
+        port: Int,
+    ): String? {
+        val parsed = jellyfinUrl.trim().toHttpUrlOrNull() ?: return null
+        return parsed
+            .newBuilder()
+            .scheme("http")
+            .port(port)
+            .encodedPath("/")
+            .build()
+            .toString()
+            .trimEnd('/')
+    }
 }

@@ -26,6 +26,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.github.damontecres.wholphin.data.RestoredSession
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.preferences.resolveLiquidGlass
+import com.github.damontecres.wholphin.preferences.resolveMaterialExpressive
 import com.github.damontecres.wholphin.preferences.toExpressiveContrast
 import com.github.damontecres.wholphin.services.AccountPreferences
 import com.github.damontecres.wholphin.services.AccountPreferencesService
@@ -116,9 +118,11 @@ class WholphinDreamService :
                             // Resolve the profile look the same way the app shell does; glass still
                             // wins when an account asked for both, and the dream keeps its existing
                             // non-glass theme choice.
+                            val liquidGlass =
+                                resolveLiquidGlass(account, prefs.interfacePreferences)
                             val expressive =
-                                account.liquidGlass != true &&
-                                    (account.materialExpressive ?: prefs.interfacePreferences.materialExpressive)
+                                !liquidGlass &&
+                                    resolveMaterialExpressive(account, prefs.interfacePreferences)
                             WholphinTheme(
                                 appThemeColors = prefs.interfacePreferences.appThemeColors,
                                 materialExpressive = expressive,

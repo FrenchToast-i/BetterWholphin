@@ -82,6 +82,8 @@ import com.github.damontecres.wholphin.preferences.basicPreferences
 import com.github.damontecres.wholphin.preferences.experimentalPreferences
 import com.github.damontecres.wholphin.preferences.lazyListWrapScrolling
 import com.github.damontecres.wholphin.preferences.screensaverPreferences
+import com.github.damontecres.wholphin.preferences.resolveLiquidGlass
+import com.github.damontecres.wholphin.preferences.resolveMaterialExpressive
 import com.github.damontecres.wholphin.preferences.toExpressiveContrast
 import com.github.damontecres.wholphin.preferences.updateInterfacePreferences
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
@@ -178,9 +180,12 @@ fun PreferencesContent(
             preferences.toBuilder().apply {
                 val accountInterface =
                     preferences.interfacePreferences.toBuilder().apply {
-                        accountPreferences.liquidGlass?.let { liquidGlass = it }
-                        accountPreferences.materialExpressive?.let { materialExpressive = it }
+                        liquidGlass = resolveLiquidGlass(accountPreferences, preferences.interfacePreferences)
+                        materialExpressive =
+                            resolveMaterialExpressive(accountPreferences, preferences.interfacePreferences)
                         accountPreferences.tmdbApiKey?.let { tmdbApiKey = it }
+                        accountPreferences.streamServerUrl?.let { streamServerUrl = it }
+                        accountPreferences.streamystatsUrl?.let { streamystatsUrl = it }
                         // Glass and Expressive are exclusive. An old store that carries both
                         // shows glass, matching the theme and composition local.
                         if (liquidGlass) materialExpressive = false
@@ -1289,14 +1294,7 @@ fun PreferencesContent(
                                     )
                                     if (showUrlDialog) {
                                         val save = { value: String ->
-                                            scope.launch(ExceptionHandler()) {
-                                                preferences =
-                                                    viewModel.preferenceDataStore.updateData { prefs ->
-                                                        prefs.updateInterfacePreferences {
-                                                            streamystatsUrl = value.trim().trimEnd('/')
-                                                        }
-                                                    }
-                                            }
+                                            viewModel.setStreamystatsUrl(value)
                                             showUrlDialog = false
                                         }
                                         StringInputDialog(

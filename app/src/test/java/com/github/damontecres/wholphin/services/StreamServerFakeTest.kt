@@ -65,7 +65,17 @@ class StreamServerFakeTest {
     private fun service(script: Script): StreamServerService {
         val prefs = mockk<DataStore<AppPreferences>>(relaxed = true)
         every { prefs.data } returns MutableStateFlow(AppPreferences.getDefaultInstance())
-        return StreamServerService(OkHttpClient.Builder().addInterceptor(script).build(), prefs)
+        return StreamServerService(
+            OkHttpClient.Builder().addInterceptor(script).build(),
+            prefs,
+            accountPreferencesService(),
+        )
+    }
+
+    private fun accountPreferencesService(): AccountPreferencesService {
+        val service = mockk<AccountPreferencesService>(relaxed = true)
+        every { service.current } returns MutableStateFlow(AccountPreferences.Default)
+        return service
     }
 
     /** A service whose preferences name [url] as the stream server. */
@@ -75,7 +85,11 @@ class StreamServerFakeTest {
     ): StreamServerService {
         val prefs = mockk<DataStore<AppPreferences>>(relaxed = true)
         every { prefs.data } returns MutableStateFlow(AppPreferences.getDefaultInstance().withStreamUrl(url))
-        return StreamServerService(OkHttpClient.Builder().addInterceptor(script).build(), prefs)
+        return StreamServerService(
+            OkHttpClient.Builder().addInterceptor(script).build(),
+            prefs,
+            accountPreferencesService(),
+        )
     }
 
     private fun AppPreferences.withStreamUrl(url: String): AppPreferences =

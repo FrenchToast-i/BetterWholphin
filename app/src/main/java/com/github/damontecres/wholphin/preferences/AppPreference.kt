@@ -628,6 +628,7 @@ sealed interface AppPreference<Pref, T> {
                 setter = { prefs, value ->
                     prefs.updateInterfacePreferences {
                         materialExpressive = value
+                        lookChosen = true
                         if (value) liquidGlass = false
                     }
                 },
@@ -642,6 +643,7 @@ sealed interface AppPreference<Pref, T> {
                 setter = { prefs, value ->
                     prefs.updateInterfacePreferences {
                         liquidGlass = value
+                        lookChosen = true
                         if (value) materialExpressive = false
                     }
                 },

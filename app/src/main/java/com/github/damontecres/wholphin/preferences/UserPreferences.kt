@@ -24,7 +24,7 @@ data class UserPreferences(
      * television can disagree about the look.
      */
     val liquidGlass: Boolean
-        get() = account.liquidGlass ?: appPreferences.interfacePreferences.liquidGlass
+        get() = resolveLiquidGlass(account, appPreferences.interfacePreferences)
 
     /**
      * Whether Material 3 Expressive is on for this account, as stored.
@@ -34,7 +34,7 @@ data class UserPreferences(
      * exclusive.
      */
     val materialExpressive: Boolean
-        get() = account.materialExpressive ?: appPreferences.interfacePreferences.materialExpressive
+        get() = resolveMaterialExpressive(account, appPreferences.interfacePreferences)
 
     /** Material 3 Expressive is active: the toggle is on and Liquid Glass is off. */
     val expressiveUi: Boolean
@@ -77,6 +77,36 @@ data class UserPreferences(
     val livingRoom: Boolean
         get() = appPreferences.interfacePreferences.livingRoom
 }
+
+/**
+ * Resolve Liquid Glass for an account and the device preference file.
+ *
+ * An account override always wins. Otherwise an old device file that never saved a look choice
+ * (the proto field is absent/false and [InterfacePreferences.lookChosen] is not set) defaults
+ * to glass, while a device that explicitly chose Classic or Expressive keeps that choice.
+ */
+internal fun resolveLiquidGlass(
+    account: AccountPreferences,
+    interfacePreferences: InterfacePreferences,
+): Boolean =
+    account.liquidGlass ?: when {
+        account.materialExpressive == true -> false
+        interfacePreferences.lookChosen || interfacePreferences.materialExpressive ->
+            interfacePreferences.liquidGlass
+        else -> true
+    }
+
+/** Resolve Material 3 Expressive with the same rules as [resolveLiquidGlass]. */
+internal fun resolveMaterialExpressive(
+    account: AccountPreferences,
+    interfacePreferences: InterfacePreferences,
+): Boolean =
+    account.materialExpressive ?: when {
+        account.liquidGlass == true -> false
+        interfacePreferences.lookChosen || interfacePreferences.materialExpressive ->
+            interfacePreferences.materialExpressive
+        else -> false
+    }
 
 /** The one rule for the active look: Material 3 Expressive needs its toggle on and glass off. */
 internal fun resolveExpressiveUi(

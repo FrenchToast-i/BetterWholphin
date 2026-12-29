@@ -152,6 +152,16 @@ class UserSwitchListener
                             }
                         }
                     }
+                    // Other household service URLs on the Jellyfin host, for this account only.
+                    launchIO {
+                        try {
+                            localAutoSetupService.autoConfigureServiceUrls()
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            Timber.w(ex, "Auto setup of service URLs failed")
+                        }
+                    }
                 }
             }
     }
