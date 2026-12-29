@@ -80,6 +80,7 @@ fun RequestSeasons(
     request4kEnabled: Boolean,
     onSubmit: (TvRequest) -> Unit,
     modifier: Modifier = Modifier,
+    initialSeason: Int? = null,
 ) {
     var is4k by remember { mutableStateOf(!requestEnabled) }
     val seasons = remember(is4k, seasons, seasons4k) { if (is4k) seasons4k else seasons }
@@ -108,10 +109,16 @@ fun RequestSeasons(
             )
         }
     val selectedSeasons =
-        remember(seasons) {
+        remember(seasons, initialSeason) {
             mutableStateSetOf<Int>(
                 *seasons
-                    .filter { season -> season.status == RequestStatus.PENDING }
+                    .filter { season ->
+                        season.status == RequestStatus.PENDING ||
+                            (
+                                season.editable &&
+                                    season.season.seasonNumber == initialSeason
+                            )
+                    }
                     .mapNotNull { season -> season.season.seasonNumber }
                     .toTypedArray(),
             )
@@ -423,6 +430,7 @@ fun RequestSeasonsDialog(
     request4kEnabled: Boolean,
     onSubmit: (TvRequest) -> Unit,
     onDismissRequest: () -> Unit,
+    initialSeason: Int? = null,
 ) {
     BasicDialog(
         onDismissRequest = onDismissRequest,
@@ -450,6 +458,7 @@ fun RequestSeasonsDialog(
                     requestEnabled = requestEnabled,
                     request4kEnabled = request4kEnabled,
                     onSubmit = onSubmit,
+                    initialSeason = initialSeason,
                     modifier =
                         Modifier
                             .padding(16.dp)

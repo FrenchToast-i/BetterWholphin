@@ -247,6 +247,26 @@ class SeerrService
             }
         }
 
+        /**
+         * A TMDB image at a named size (`w300`, `w500`, …), for artwork that belongs to an episode
+         * rather than to the whole title. Uses the Seerr image proxy when that is configured.
+         */
+        suspend fun createTmdbImageUrl(
+            path: String?,
+            size: String = "w300",
+        ): String? =
+            path?.takeIf { it.isNotNullOrBlank() }?.let {
+                val current = seerrServerRepository.current.firstOrNull() ?: return null
+                val cacheImages = current.serverConfig.cacheImages == true
+                val base =
+                    if (cacheImages) {
+                        current.server.url.removeSuffix("/") + "/imageproxy/tmdb"
+                    } else {
+                        "https://image.tmdb.org"
+                    }
+                return "${base}/t/p/$size$path"
+            }
+
         suspend fun getProfilesAndFolders(type: SeerrItemType): SeerrRequestData {
             var result = SeerrRequestData()
             val current = seerrServerRepository.current.firstOrNull()
