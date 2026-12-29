@@ -735,7 +735,7 @@ class PlaybackViewModel
                 playNextUp()
             }
 
-            if (!isPlaylist) {
+            if (!isPlaylist && queriedItem.type != BaseItemKind.TV_CHANNEL) {
                 val result = playlistCreator.createFrom(queriedItem)
                 if (result is PlaylistCreationResult.Success && result.playlist.items.isNotEmpty()) {
                     _state.update {
@@ -1793,33 +1793,45 @@ class PlaybackViewModel
             allowTranscoding: Boolean,
             maxBitrate: Long,
         ): Boolean {
+            // The channel may already have been looked at on the guide or sports page: reuse the
+            // provider source description it fetched so the click needs no PlaybackInfo round trip.
+            val warmedProvider =
+                liveStreamWarmup.takeProvider(itemId, allowTranscoding, maxBitrate)
+            if (warmedProvider == null &&
+                liveStreamWarmup.hasServerWarm(itemId, allowTranscoding, maxBitrate)
+            ) {
+                // The channel has no provider link and its server stream is already open; go
+                // straight to the server path instead of asking the server for a source again.
+                return false
+            }
             val response =
-                runCatching {
-                    api.mediaInfoApi.getPostedPlaybackInfo(
-                        itemId,
-                        PlaybackInfoDto(
-                            startTimeTicks = null,
-                            deviceProfile =
-                                deviceProfileService.getOrCreateDeviceProfile(
-                                    preferences.appPreferences,
-                                    serverRepository.currentServer?.serverVersion,
-                                ),
-                            maxAudioChannels = null,
-                            audioStreamIndex = audioIndex,
-                            subtitleStreamIndex = subtitleIndex,
-                            mediaSourceId = sourceId,
-                            alwaysBurnInSubtitleWhenTranscoding = false,
-                            maxStreamingBitrate =
-                                if (allowTranscoding) maxBitrate.toInt() else UNLIMITED_BITRATE,
-                            enableDirectPlay = enableDirectPlay,
-                            enableDirectStream = enableDirectStream,
-                            allowVideoStreamCopy = enableDirectStream,
-                            allowAudioStreamCopy = enableDirectStream,
-                            enableTranscoding = allowTranscoding,
-                            autoOpenLiveStream = false,
-                        ),
-                    ).content
-                }.getOrNull() ?: return false
+                warmedProvider
+                    ?: runCatching {
+                        api.mediaInfoApi.getPostedPlaybackInfo(
+                            itemId,
+                            PlaybackInfoDto(
+                                startTimeTicks = null,
+                                deviceProfile =
+                                    deviceProfileService.getOrCreateDeviceProfile(
+                                        preferences.appPreferences,
+                                        serverRepository.currentServer?.serverVersion,
+                                    ),
+                                maxAudioChannels = null,
+                                audioStreamIndex = audioIndex,
+                                subtitleStreamIndex = subtitleIndex,
+                                mediaSourceId = sourceId,
+                                alwaysBurnInSubtitleWhenTranscoding = false,
+                                maxStreamingBitrate =
+                                    if (allowTranscoding) maxBitrate.toInt() else UNLIMITED_BITRATE,
+                                enableDirectPlay = enableDirectPlay,
+                                enableDirectStream = enableDirectStream,
+                                allowVideoStreamCopy = enableDirectStream,
+                                allowAudioStreamCopy = enableDirectStream,
+                                enableTranscoding = allowTranscoding,
+                                autoOpenLiveStream = false,
+                            ),
+                        ).content
+                    }.getOrNull() ?: return false
             if (response.errorCode != null) return false
             val source = response.mediaSources.firstOrNull() ?: return false
             // The session may have been released while the playback request was in flight.
@@ -3292,6 +3304,7 @@ class PlaybackViewModel
         fun release() {
             Timber.v("release")
             disconnectPlayer()
+            viewModelScope.launchIO { liveStreamWarmup.forget() }
             activityListener = null
             // Leaving the player is leaving the party (a host stops the room rather than leaving
             // the other televisions paused on a title nobody can restart). The service waits out

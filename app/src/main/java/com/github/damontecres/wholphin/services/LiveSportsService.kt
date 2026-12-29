@@ -2,6 +2,8 @@ package com.github.damontecres.wholphin.services
 
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.util.WholphinDispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -113,29 +115,41 @@ class LiveSportsService
                     }
                     _snapshot.value = _snapshot.value.copy(loading = true, failed = false)
                     try {
-                        val channelData =
-                            api.liveTvApi.getLiveTvChannels(
-                                GetLiveTvChannelsRequest(
-                                    startIndex = 0,
-                                    userId = userId,
-                                    addCurrentProgram = true,
-                                ),
-                            ).content.items
+                        // The two requests do not depend on each other: asking in parallel
+                        // halves the wait before the wall and the top bar know what is on.
+                        val (channelData, programmes) =
+                            coroutineScope {
+                                val channels =
+                                    async {
+                                        api.liveTvApi
+                                            .getLiveTvChannels(
+                                                GetLiveTvChannelsRequest(
+                                                    startIndex = 0,
+                                                    userId = userId,
+                                                    addCurrentProgram = true,
+                                                ),
+                                            ).content.items
+                                    }
+                                val sports =
+                                    async {
+                                        api.liveTvApi
+                                            .getPrograms(
+                                                GetProgramsDto(
+                                                    userId = userId,
+                                                    isSports = true,
+                                                    minEndDate = now.minusHours(LOOK_BACK_HOURS),
+                                                    maxStartDate = now.plusHours(LOOK_AHEAD_HOURS),
+                                                    sortBy = listOf(ItemSortBy.START_DATE),
+                                                    fields = listOf(ItemFields.OVERVIEW),
+                                                    enableImages = true,
+                                                    imageTypeLimit = 1,
+                                                    limit = PROGRAM_LIMIT,
+                                                ),
+                                            ).content.items
+                                    }
+                                channels.await() to sports.await()
+                            }
                         val channelsById = channelData.associateBy { it.id }
-                        val programmes =
-                            api.liveTvApi.getPrograms(
-                                GetProgramsDto(
-                                    userId = userId,
-                                    isSports = true,
-                                    minEndDate = now.minusHours(LOOK_BACK_HOURS),
-                                    maxStartDate = now.plusHours(LOOK_AHEAD_HOURS),
-                                    sortBy = listOf(ItemSortBy.START_DATE),
-                                    fields = listOf(ItemFields.OVERVIEW),
-                                    enableImages = true,
-                                    imageTypeLimit = 1,
-                                    limit = PROGRAM_LIMIT,
-                                ),
-                            ).content.items
 
                         val games =
                             programmes
@@ -196,7 +210,7 @@ class LiveSportsService
             val end = endDate ?: return null
             val title =
                 (seriesName ?: name)
-                    ?.replace(Regex("\\s+"), " ")
+                    ?.replace(WHITESPACE, " ")
                     ?.trim()
                     ?.takeIf { it.isNotBlank() }
                     ?: return null
@@ -229,6 +243,7 @@ class LiveSportsService
             /** Long enough that a page return is free, short enough to notice a kickoff. */
             const val FRESH_MS = 45_000L
 
+            private val WHITESPACE = Regex("\\s+")
             private const val LOOK_AHEAD_HOURS = 12L
             private const val LOOK_BACK_HOURS = 1L
             private const val PROGRAM_LIMIT = 80

@@ -861,8 +861,17 @@ class LiveTvViewModel
             warmChannel(channel.id)
         }
 
+        private var warmJob: Job? = null
+
         fun warmChannel(channelId: UUID) {
-            viewModelScope.launchIO { liveStreamWarmup.warm(channelId) }
+            // Moving across cards or guide rows fires focus for every row passed; wait a moment
+            // so only the row the viewer stopped on asks the server for its stream description.
+            warmJob?.cancel()
+            warmJob =
+                viewModelScope.launchIO {
+                    delay(120)
+                    liveStreamWarmup.warm(channelId)
+                }
         }
 
         /**
