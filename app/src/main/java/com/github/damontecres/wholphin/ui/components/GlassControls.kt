@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.theme.GlassSprings
@@ -368,6 +369,10 @@ fun <T> GlassSegmentedControl(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // A phone is narrower than a television: three segments share about 330dp there, so the
+        // tighter padding and 16sp label keep "Expressive" whole instead of clipping it.
+        val phone = isPhoneLayout()
+        val segmentPadding = if (phone) 4.dp else 14.dp
         options.forEach { option ->
             val isSelected = option == selected
             val segmentEnabled = enabled(option)
@@ -405,12 +410,15 @@ fun <T> GlassSegmentedControl(
                             interactionSource = interactionSource,
                             indication = null,
                         ) { onSelect(option) }
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = segmentPadding),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label(option),
-                    style = if (isSelected || focused) GlassType.tabSelected else GlassType.tab,
+                    style =
+                        (if (isSelected || focused) GlassType.tabSelected else GlassType.tab).let {
+                            if (phone) it.copy(fontSize = 16.sp) else it
+                        },
                     color =
                         when {
                             !segmentEnabled -> Color.White.copy(alpha = 0.38f)
