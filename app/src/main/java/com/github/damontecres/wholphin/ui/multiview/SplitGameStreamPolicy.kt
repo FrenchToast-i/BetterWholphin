@@ -4,7 +4,11 @@ import com.github.damontecres.wholphin.services.UNLIMITED_BITRATE
 import com.github.damontecres.wholphin.ui.playback.PlaybackSourcePolicy
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.DeviceProfile
+import org.jellyfin.sdk.model.api.DlnaProfileType
 import org.jellyfin.sdk.model.api.MediaSourceInfo
+import org.jellyfin.sdk.model.api.ProfileCondition
+import org.jellyfin.sdk.model.api.ProfileConditionType
+import org.jellyfin.sdk.model.api.ProfileConditionValue
 import org.jellyfin.sdk.model.api.PlayMethod
 import org.jellyfin.sdk.model.api.PlaybackInfoDto
 
@@ -35,12 +39,30 @@ object SplitGameStreamPolicy {
      * The carousel shows one big picture and gets 720p; the grids ask for 540p or 360p so each
      * tile stays light and the feeds do not stutter.
      */
-    fun tileCaps(mode: SplitGamesPlanner.WallMode): TileCaps =
-        when (mode) {
-            SplitGamesPlanner.WallMode.ONE_TO_TWO -> TileCaps(1280, 720, 3_000_000)
-            SplitGamesPlanner.WallMode.TWO_BY_TWO -> TileCaps(960, 540, 1_500_000)
-            SplitGamesPlanner.WallMode.THREE_BY_THREE -> TileCaps(640, 360, 1_000_000)
+    fun tileCaps(
+        mode: SplitGamesPlanner.WallMode,
+        tileCount: Int = mode.capacity,
+    ): TileCaps =
+        when {
+            mode == SplitGamesPlanner.WallMode.ONE_TO_TWO -> TileCaps(1280, 720, 3_000_000)
+            tileCount <= 1 -> TileCaps(1280, 720, 3_000_000)
+            tileCount <= 4 -> TileCaps(960, 540, 1_500_000)
+            else -> TileCaps(640, 360, 1_000_000)
         }
+
+    /**
+     * Whether a grid tile should ask the server for a capped transcode before trying the
+     * provider's own link.
+     *
+     * The provider serves one 720p variant, with no lower quality to choose. Left direct, a grid
+     * would decode 720p on every tile. With transcoding allowed, a grid takes the server's
+     * transcode at [tileCaps] instead; the provider link stays as fallback. The carousel keeps
+     * the provider link first because one large picture does not need the server's encoder.
+     */
+    fun prefersServerTranscode(
+        mode: SplitGamesPlanner.WallMode,
+        allowTranscoding: Boolean,
+    ): Boolean = allowTranscoding && mode != SplitGamesPlanner.WallMode.ONE_TO_TWO
 
     enum class StreamKind { DIRECT_PLAY, DIRECT_STREAM, TRANSCODE, UNAVAILABLE }
 
@@ -60,6 +82,65 @@ object SplitGameStreamPolicy {
             PlaybackSourcePolicy.directLiveUrl(source),
             serverUrl,
         )
+
+    /**
+     * A device profile for a grid tile that must be transcoded to the tile cap.
+     *
+     * The main profile advertises HEVC, 4K and direct play, so asking the server for a lower
+     * bitrate alone still leaves a 4096-wide HEVC stream on every tile. A grid tile gets an empty
+     * direct-play list (the server must transcode), an H.264-only transcode profile and a width
+     * and height ceiling from [TileCaps].
+     */
+    fun wallProfile(
+        deviceProfile: DeviceProfile,
+        caps: TileCaps,
+    ): DeviceProfile {
+        val sizeConditions =
+            listOf(
+                ProfileCondition(
+                    condition = ProfileConditionType.LESS_THAN_EQUAL,
+                    property = ProfileConditionValue.WIDTH,
+                    value = caps.maxWidth.toString(),
+                    isRequired = true,
+                ),
+                ProfileCondition(
+                    condition = ProfileConditionType.LESS_THAN_EQUAL,
+                    property = ProfileConditionValue.HEIGHT,
+                    value = caps.maxHeight.toString(),
+                    isRequired = true,
+                ),
+                // 30 fps is plenty for a tile and halves the decoder work of a 60 fps feed.
+                ProfileCondition(
+                    condition = ProfileConditionType.LESS_THAN_EQUAL,
+                    property = ProfileConditionValue.VIDEO_FRAMERATE,
+                    value = "30",
+                    isRequired = true,
+                ),
+            )
+        val transcodingProfiles =
+            deviceProfile.transcodingProfiles.map { profile ->
+                if (profile.type == DlnaProfileType.VIDEO) {
+                    profile.copy(
+                        videoCodec = "h264",
+                        audioCodec = "aac",
+                        conditions =
+                            profile.conditions.filterNot {
+                                it.property == ProfileConditionValue.WIDTH ||
+                                    it.property == ProfileConditionValue.HEIGHT ||
+                                    it.property == ProfileConditionValue.VIDEO_FRAMERATE
+                            } + sizeConditions,
+                    )
+                } else {
+                    profile
+                }
+            }
+        return deviceProfile.copy(
+            maxStreamingBitrate = caps.maxBitrate,
+            maxStaticBitrate = caps.maxBitrate,
+            directPlayProfiles = emptyList(),
+            transcodingProfiles = transcodingProfiles,
+        )
+    }
 
     /**
      * The PlaybackInfo request for one wall tile.
@@ -128,6 +209,9 @@ object SplitGameStreamPolicy {
 
     /** A provider answers 404 or 410 when the game is not on the air. */
     fun isProviderGone(statusCode: Int?): Boolean = statusCode == 404 || statusCode == 410
+
+    /** A provider answers 2xx when the game is on the air. */
+    fun isProviderLive(statusCode: Int?): Boolean = statusCode != null && statusCode in 200..299
 
     /**
      * Whether a tile that answered with a bad status is still starting rather than off air.

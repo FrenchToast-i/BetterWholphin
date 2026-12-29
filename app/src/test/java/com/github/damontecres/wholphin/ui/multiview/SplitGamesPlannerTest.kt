@@ -87,6 +87,19 @@ class SplitGamesPlannerTest {
     }
 
     @Test
+    fun `initial wall pads with a duplicate fixture only after every distinct game has a tile`() {
+        val chiefsOne = game("Chiefs at Bills", -1, 2)
+        val chiefsTwo = game("Chiefs at Bills", -1, 2)
+        val other = game("Jets at Pats", -1, 2)
+        val wall = SplitGamesPlanner.initialWall(listOf(chiefsOne, chiefsTwo, other), limit = 4)
+        assertEquals(listOf(chiefsOne, other, chiefsTwo), wall)
+        assertEquals(
+            listOf(chiefsOne, other),
+            SplitGamesPlanner.initialWall(listOf(chiefsOne, chiefsTwo, other), limit = 2),
+        )
+    }
+
+    @Test
     fun `restore wall keeps remembered order drops stale channels and fills holes`() {
         val a = game("A game", -1, 2)
         val b = game("B game", -1, 2)

@@ -267,9 +267,33 @@ fun MultiViewPage(
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (chromeVisible && !pickerOpen) {
-                    Box(
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp),
                     ) {
+                        if (state.tiles.size < state.mode.capacity) {
+                            Text(
+                                text =
+                                    if (state.tiles.size == 1) {
+                                        stringResource(R.string.live_game_wall_live_count_one)
+                                    } else {
+                                        stringResource(
+                                            R.string.live_game_wall_live_count,
+                                            state.tiles.size,
+                                        )
+                                    },
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier =
+                                    Modifier
+                                        .clip(RoundedCornerShape(percent = 50))
+                                        .background(Color.Black.copy(alpha = 0.62f))
+                                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
+                        }
                         Text(
                             text = stringResource(R.string.live_game_wall_hint),
                             color = Color.White.copy(alpha = 0.86f),
