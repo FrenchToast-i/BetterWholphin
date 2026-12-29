@@ -263,6 +263,99 @@ class SplitGameStreamPolicyTest {
     }
 
     @Test
+    fun `tile caps follow the number of live tiles on the wall`() {
+        assertEquals(
+            SplitGameStreamPolicy.TileCaps(1280, 720, 3_000_000),
+            SplitGameStreamPolicy.tileCaps(SplitGamesPlanner.WallMode.THREE_BY_THREE, 1),
+        )
+        assertEquals(
+            SplitGameStreamPolicy.TileCaps(960, 540, 1_500_000),
+            SplitGameStreamPolicy.tileCaps(SplitGamesPlanner.WallMode.THREE_BY_THREE, 2),
+        )
+        assertEquals(
+            SplitGameStreamPolicy.TileCaps(640, 360, 1_000_000),
+            SplitGameStreamPolicy.tileCaps(SplitGamesPlanner.WallMode.THREE_BY_THREE, 9),
+        )
+        assertEquals(
+            SplitGameStreamPolicy.TileCaps(1280, 720, 3_000_000),
+            SplitGameStreamPolicy.tileCaps(SplitGamesPlanner.WallMode.ONE_TO_TWO, 1),
+        )
+    }
+
+    @Test
+    fun `grids prefer the capped server transcode when transcoding is allowed`() {
+        assertTrue(SplitGameStreamPolicy.prefersServerTranscode(SplitGamesPlanner.WallMode.TWO_BY_TWO, true))
+        assertTrue(SplitGameStreamPolicy.prefersServerTranscode(SplitGamesPlanner.WallMode.THREE_BY_THREE, true))
+        assertFalse(SplitGameStreamPolicy.prefersServerTranscode(SplitGamesPlanner.WallMode.ONE_TO_TWO, true))
+        assertFalse(SplitGameStreamPolicy.prefersServerTranscode(SplitGamesPlanner.WallMode.TWO_BY_TWO, false))
+        assertFalse(SplitGameStreamPolicy.prefersServerTranscode(SplitGamesPlanner.WallMode.THREE_BY_THREE, false))
+    }
+
+    @Test
+    fun `provider 2xx means the game is on the air`() {
+        assertTrue(SplitGameStreamPolicy.isProviderLive(200))
+        assertTrue(SplitGameStreamPolicy.isProviderLive(204))
+        assertFalse(SplitGameStreamPolicy.isProviderLive(404))
+        assertFalse(SplitGameStreamPolicy.isProviderLive(500))
+        assertFalse(SplitGameStreamPolicy.isProviderLive(null))
+    }
+
+    @Test
+    fun `wall profile removes direct play and caps the h264 transcode size`() {
+        val base =
+            org.jellyfin.sdk.model.api.DeviceProfile(
+                name = "test",
+                containerProfiles = emptyList(),
+                codecProfiles = emptyList(),
+                subtitleProfiles = emptyList(),
+                directPlayProfiles =
+                    listOf(
+                        org.jellyfin.sdk.model.api.DirectPlayProfile(
+                            container = "hls",
+                            videoCodec = "h264,hevc",
+                            audioCodec = "aac",
+                            type = org.jellyfin.sdk.model.api.DlnaProfileType.VIDEO,
+                        ),
+                    ),
+                transcodingProfiles =
+                    listOf(
+                        org.jellyfin.sdk.model.api.TranscodingProfile(
+                            container = "ts",
+                            type = org.jellyfin.sdk.model.api.DlnaProfileType.VIDEO,
+                            videoCodec = "hevc,h264",
+                            audioCodec = "aac",
+                            protocol = org.jellyfin.sdk.model.api.MediaStreamProtocol.HLS,
+                            estimateContentLength = false,
+                            enableMpegtsM2TsMode = false,
+                            transcodeSeekInfo =
+                                org.jellyfin.sdk.model.api.TranscodeSeekInfo.AUTO,
+                            copyTimestamps = false,
+                            context = org.jellyfin.sdk.model.api.EncodingContext.STREAMING,
+                            enableSubtitlesInManifest = false,
+                            maxAudioChannels = null,
+                            minSegments = 0,
+                            segmentLength = 0,
+                            breakOnNonKeyFrames = false,
+                            conditions = emptyList(),
+                            enableAudioVbrEncoding = false,
+                        ),
+                    ),
+            )
+        val caps = SplitGameStreamPolicy.TileCaps(640, 360, 1_000_000)
+        val wall = SplitGameStreamPolicy.wallProfile(base, caps)
+        assertTrue(wall.directPlayProfiles.isEmpty())
+        assertEquals(caps.maxBitrate, wall.maxStreamingBitrate)
+        val video = wall.transcodingProfiles.single()
+        assertEquals("h264", video.videoCodec)
+        assertEquals("aac", video.audioCodec)
+        val conditions = video.conditions.associate { it.property to it.value }
+        assertEquals("640", conditions[org.jellyfin.sdk.model.api.ProfileConditionValue.WIDTH])
+        assertEquals("360", conditions[org.jellyfin.sdk.model.api.ProfileConditionValue.HEIGHT])
+        assertEquals("30", conditions[org.jellyfin.sdk.model.api.ProfileConditionValue.VIDEO_FRAMERATE])
+        assertEquals("h264,hevc", base.directPlayProfiles.single().videoCodec)
+    }
+
+    @Test
     fun `playback info uses the wall mode bitrate`() {
         val dto = SplitGameStreamPolicy.playbackInfo(profile, allowTranscoding = true, maxBitrate = 2_000_000)
         assertEquals(2_000_000, dto.maxStreamingBitrate)

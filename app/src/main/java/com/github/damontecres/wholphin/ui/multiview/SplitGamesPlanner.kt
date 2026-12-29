@@ -73,8 +73,9 @@ object SplitGamesPlanner {
             ).distinctBy { it.channelId }
 
     /**
-     * The default wall: up to [limit] live games, skipping a second channel that carries the
-     * same fixture. Four tiles are too few to spend two of them on one game.
+     * The default wall: up to [limit] live games, preferring one channel per fixture. A second
+     * channel with the same game only pads the wall after every distinct fixture has a tile,
+     * because a wall with fewer pictures is better than a wall that repeats one game.
      */
     fun initialWall(
         live: List<LiveSportsService.SportsGame>,
@@ -87,9 +88,17 @@ object SplitGamesPlanner {
         val fixtures = mutableSetOf<String>()
         for (game in live) {
             if (chosen.size >= cap) break
-            if (!channels.add(game.channelId)) continue
+            if (game.channelId in channels) continue
             if (!fixtures.add(fixtureKey(game))) continue
+            channels += game.channelId
             chosen += game
+        }
+        if (chosen.size < cap) {
+            for (game in live) {
+                if (chosen.size >= cap) break
+                if (!channels.add(game.channelId)) continue
+                chosen += game
+            }
         }
         return chosen
     }
@@ -121,9 +130,17 @@ object SplitGamesPlanner {
         }
         for (game in live) {
             if (chosen.size >= cap) break
-            if (!channels.add(game.channelId)) continue
+            if (game.channelId in channels) continue
             if (!fixtures.add(fixtureKey(game))) continue
+            channels += game.channelId
             chosen += game
+        }
+        if (chosen.size < cap) {
+            for (game in live) {
+                if (chosen.size >= cap) break
+                if (!channels.add(game.channelId)) continue
+                chosen += game
+            }
         }
         return chosen
     }

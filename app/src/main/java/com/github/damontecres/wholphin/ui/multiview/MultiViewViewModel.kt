@@ -23,6 +23,7 @@ import com.github.damontecres.wholphin.services.LiveSportsService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.PlayerFactory
 import com.github.damontecres.wholphin.services.ScreensaverService
+import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
 import com.github.damontecres.wholphin.ui.multiview.SplitGamesPlanner.WallMode
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.playback.PlaybackSourcePolicy
@@ -33,6 +34,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +45,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.mediaInfoApi
 import org.jellyfin.sdk.api.client.extensions.playStateApi
@@ -86,6 +92,7 @@ class MultiViewViewModel
         private val playerFactory: PlayerFactory,
         private val screensaverService: ScreensaverService,
         private val liveSportsService: LiveSportsService,
+        @param:StandardOkHttpClient private val okHttpClient: OkHttpClient,
         val navigationManager: NavigationManager,
     ) : ViewModel() {
         enum class WallFailure {
@@ -171,6 +178,8 @@ class MultiViewViewModel
             var stabilityJob: Job? = null
             var hasPlayed: Boolean = false
             var fallbackFailure: WallFailure = WallFailure.NOT_STREAMING
+            /** The provider link kept in reserve for a grid that starts on the server transcode. */
+            var providerFallback: StreamCandidate? = null
             var closed: Boolean = false
 
             val currentCandidate: StreamCandidate?
@@ -236,6 +245,9 @@ class MultiViewViewModel
         private val deadChannels = mutableSetOf<UUID>()
         private var autoReplaceCount: Int = 0
 
+        /** Short-lived live checks per channel, so switching wall views does not re-probe. */
+        private val liveProbeCache = mutableMapOf<UUID, Pair<Long, Boolean>>()
+
         /**
          * Build the wall from the live sport snapshot.
          *
@@ -284,38 +296,50 @@ class MultiViewViewModel
                         if (generation != loadGeneration) return@launch
                         val now = LocalDateTime.now()
                         val live = SplitGamesPlanner.liveGames(snapshot.games, now)
+                        // The guide lists channels that have no stream right now, so a tile is only
+                        // given to a game whose source answers as live. A wall of dead tiles is
+                        // worse than a wall with fewer pictures.
+                        val appPreferences = preferences.data.first()
+                        val allowTranscoding = appPreferences.playbackPreferences.allowTranscoding
+                        val verified =
+                            verifyLiveGames(
+                                live,
+                                appPreferences,
+                                allowTranscoding,
+                                SplitGameStreamPolicy.tileCaps(mode).maxBitrate,
+                            )
                         // The horizontal view is a viewer-picked list: never fill its empty slots
-                        // from the rest of the live pool. Grids keep their auto-filled wall.
+                        // from the rest of the verified pool. Grids keep their auto-filled wall.
                         val selection =
                             when {
                                 mode == WallMode.ONE_TO_TWO && requested.isNotEmpty() &&
                                     (selectionChanged || rememberedSelection.isEmpty()) ->
-                                    SplitGamesPlanner.pickedWall(requested, live, limit = mode.capacity)
+                                    SplitGamesPlanner.pickedWall(requested, verified, limit = mode.capacity)
 
                                 rememberedSelection.isNotEmpty() && mode == WallMode.ONE_TO_TWO ->
                                     SplitGamesPlanner.pickedWall(
                                         rememberedSelection,
-                                        live,
+                                        verified,
                                         limit = mode.capacity,
                                     )
 
                                 rememberedSelection.isNotEmpty() ->
                                     SplitGamesPlanner.restoreWall(
                                         rememberedSelection,
-                                        live,
+                                        verified,
                                         limit = mode.capacity,
                                     )
 
                                 mode == WallMode.ONE_TO_TWO && requested.isNotEmpty() ->
-                                    SplitGamesPlanner.pickedWall(requested, live, limit = mode.capacity)
+                                    SplitGamesPlanner.pickedWall(requested, verified, limit = mode.capacity)
 
-                                else -> SplitGamesPlanner.initialWall(live, limit = mode.capacity)
+                                else -> SplitGamesPlanner.initialWall(verified, limit = mode.capacity)
                             }
                         val userPicked =
                             mode == WallMode.ONE_TO_TWO &&
                                 (requested.isNotEmpty() || rememberedSelection.isNotEmpty())
-                        val available = live.map { it.toWallGame() }
-                        availableSportsGames = live
+                        val available = verified.map { it.toWallGame() }
+                        availableSportsGames = verified
                         selectedGames = selection
                         if (selection.isEmpty()) {
                             _state.value =
@@ -437,15 +461,30 @@ class MultiViewViewModel
                             val isHls =
                                 providerUrl.contains(".m3u8", ignoreCase = true) ||
                                     source?.container == Codec.Container.HLS
-                            session.candidates =
-                                listOf(
-                                    StreamCandidate(
-                                        url = providerUrl,
-                                        playMethod = PlayMethod.DIRECT_PLAY,
-                                        isProvider = true,
-                                        isHls = isHls,
-                                    ),
+                            val providerCandidate =
+                                StreamCandidate(
+                                    url = providerUrl,
+                                    playMethod = PlayMethod.DIRECT_PLAY,
+                                    isProvider = true,
+                                    isHls = isHls,
                                 )
+                            // The provider only serves one 720p variant. On a grid tile that is too
+                            // much decoder work for a weak box, so ask the server for a small
+                            // transcode at the wall's cap and keep the provider link as fallback.
+                            if (SplitGameStreamPolicy.prefersServerTranscode(
+                                    _state.value.mode,
+                                    allowTranscoding,
+                                )
+                            ) {
+                                session.providerFallback = providerCandidate
+                                Timber.i(
+                                    "Split games tile %s trying capped server transcode",
+                                    game.channelId,
+                                )
+                                startServerStream(session, game.channelId, appPreferences, allowTranscoding)
+                                return@launch
+                            }
+                            session.candidates = listOf(providerCandidate)
                             session.candidateIndex = 0
                             session.fallbackFailure =
                                 SplitGameStreamPolicy
@@ -484,7 +523,13 @@ class MultiViewViewModel
             allowTranscoding: Boolean,
         ) {
             val response =
-                requestPlaybackInfo(channelId, appPreferences, allowTranscoding, openLiveStream = true)
+                requestPlaybackInfo(
+                    channelId,
+                    appPreferences,
+                    allowTranscoding,
+                    openLiveStream = true,
+                    forceWallTranscode = allowTranscoding,
+                )
             if (!isCurrent(session)) {
                 reportStreamStopped(
                     channelId = channelId,
@@ -497,7 +542,9 @@ class MultiViewViewModel
             val source = response.mediaSources.firstOrNull()
             session.liveStreamId = source?.liveStreamId
             if (response.errorCode != null || source == null) {
-                failTile(session, WallFailure.NOT_STREAMING)
+                if (!fallbackToProvider(session)) {
+                    failTile(session, WallFailure.NOT_STREAMING)
+                }
                 return
             }
             val kind = SplitGameStreamPolicy.streamKind(source, allowTranscoding)
@@ -517,7 +564,9 @@ class MultiViewViewModel
                         allowTranscoding,
                         source,
                     ).toWallFailure()
-                failTile(session, failure)
+                if (!fallbackToProvider(session)) {
+                    failTile(session, failure)
+                }
                 return
             }
             val isHls =
@@ -569,24 +618,170 @@ class MultiViewViewModel
             appPreferences: AppPreferences,
             allowTranscoding: Boolean,
             openLiveStream: Boolean,
+            maxBitrate: Int = currentTileCaps().maxBitrate,
+            forceWallTranscode: Boolean = false,
         ): PlaybackInfoResponse =
             withContext(WholphinDispatchers.IO) {
-                val profile =
+                val baseProfile =
                     deviceProfileService.getOrCreateDeviceProfile(
                         appPreferences,
                         serverRepository.currentServer?.serverVersion,
                     )
+                val profile =
+                    if (forceWallTranscode) {
+                        SplitGameStreamPolicy.wallProfile(baseProfile, currentTileCaps())
+                    } else {
+                        baseProfile
+                    }
                 val request =
                     SplitGameStreamPolicy.playbackInfo(
                         profile,
                         allowTranscoding,
                         openLiveStream = openLiveStream,
-                        maxBitrate = SplitGameStreamPolicy.tileCaps(_state.value.mode).maxBitrate,
+                        maxBitrate = maxBitrate,
                     )
                 api.mediaInfoApi
                     .getPostedPlaybackInfo(channelId, request)
                     .content
             }
+
+        private fun currentTileCaps(): SplitGameStreamPolicy.TileCaps {
+            val current = _state.value
+            val count = current.tiles.size.takeIf { it > 0 } ?: current.mode.capacity
+            return SplitGameStreamPolicy.tileCaps(current.mode, count)
+        }
+
+        /**
+         * Keep only the games the provider (or server) can really stream right now.
+         *
+         * Every candidate is checked in parallel: one PlaybackInfo without opening a live stream
+         * gives the source's provider link, and a HEAD on that link answers 200 when the game is on
+         * the air and 404/410 when it is not. Non-provider channels count as live when the server
+         * itself can build a stream for them.
+         */
+        private suspend fun verifyLiveGames(
+            games: List<LiveSportsService.SportsGame>,
+            appPreferences: AppPreferences,
+            allowTranscoding: Boolean,
+            maxBitrate: Int,
+        ): List<LiveSportsService.SportsGame> =
+            coroutineScope {
+                games
+                    .map { game ->
+                        async(WholphinDispatchers.IO) {
+                            val cached =
+                                synchronized(liveProbeCache) { liveProbeCache[game.channelId] }
+                            val live =
+                                if (cached != null &&
+                                    System.currentTimeMillis() - cached.first < LIVE_PROBE_CACHE_MS
+                                ) {
+                                    cached.second
+                                } else {
+                                    val check =
+                                        hasLiveStream(
+                                            game.channelId,
+                                            appPreferences,
+                                            allowTranscoding,
+                                            maxBitrate,
+                                        )
+                                    synchronized(liveProbeCache) {
+                                        liveProbeCache[game.channelId] =
+                                            System.currentTimeMillis() to check
+                                    }
+                                    check
+                                }
+                            game.takeIf { live }
+                        }
+                    }.awaitAll()
+                    .filterNotNull()
+            }
+
+        private suspend fun hasLiveStream(
+            channelId: UUID,
+            appPreferences: AppPreferences,
+            allowTranscoding: Boolean,
+            maxBitrate: Int,
+        ): Boolean =
+            try {
+                val response =
+                    requestPlaybackInfo(
+                        channelId,
+                        appPreferences,
+                        allowTranscoding,
+                        openLiveStream = false,
+                        maxBitrate = maxBitrate,
+                    )
+                if (response.errorCode != null) return false
+                val source = response.mediaSources.firstOrNull() ?: return false
+                val providerUrl = SplitGameStreamPolicy.providerDirectUrl(source, api.baseUrl)
+                if (!providerUrl.isNullOrBlank()) {
+                    probeProvider(providerUrl)
+                } else {
+                    SplitGameStreamPolicy.streamKind(source, allowTranscoding) !=
+                        SplitGameStreamPolicy.StreamKind.UNAVAILABLE
+                }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.v(
+                    "Split games live check failed for %s: %s",
+                    channelId,
+                    ex.javaClass.simpleName,
+                )
+                false
+            }
+
+        private fun probeProvider(url: String): Boolean =
+            try {
+                val request =
+                    Request
+                        .Builder()
+                        .url(url)
+                        .head()
+                        .header("Accept", "*/*")
+                        .build()
+                okHttpClient.newCall(request).execute().use { response ->
+                    SplitGameStreamPolicy.isProviderLive(response.code)
+                }
+            } catch (ex: Exception) {
+                Timber.v("Split games provider live check failed: %s", ex.javaClass.simpleName)
+                false
+            }
+
+        /** Switch a grid tile from the server transcode back to the provider link, once. */
+        private fun fallbackToProvider(session: TileSession): Boolean {
+            if (!isCurrent(session)) return false
+            val fallback = session.providerFallback ?: return false
+            session.providerFallback = null
+            session.candidates = listOf(fallback)
+            session.candidateIndex = 0
+            session.attempts = 0
+            session.liveEdgeRetries = 0
+            session.stabilityJob?.cancel()
+            session.stabilityJob = null
+            session.fallbackFailure = WallFailure.NOT_STREAMING
+            Timber.w(
+                "Split games tile %s server stream unavailable; trying provider stream",
+                session.channelId,
+            )
+            updateTile(session.channelId) {
+                it.copy(status = TileStatus.Connecting, retrying = true)
+            }
+            if (session.player == null) {
+                viewModelScope.launch { attachPlayer(session, session.channelId) }
+            } else {
+                runCatching {
+                    playCandidate(session, reset = true)
+                }.onFailure { ex ->
+                    Timber.w(
+                        "Split games provider fallback failed: %s",
+                        ex.javaClass.simpleName,
+                    )
+                    failTile(session, WallFailure.NOT_STREAMING)
+                }
+            }
+            return true
+        }
 
         private suspend fun buildServerUrl(
             channelId: UUID,
@@ -625,7 +820,7 @@ class MultiViewViewModel
         ) {
             withContext(WholphinDispatchers.Main) {
                 if (!isCurrent(session)) return@withContext
-                val caps = SplitGameStreamPolicy.tileCaps(_state.value.mode)
+                val caps = currentTileCaps()
                 val player =
                     playerFactory.createStandaloneVideoPlayer(
                         maxWidth = caps.maxWidth,
@@ -742,6 +937,19 @@ class MultiViewViewModel
                 retryOnServer(session)
                 return
             }
+            // A provider channel that is off the air answers 404/410: move on at once instead
+            // of spending the server retry budget on a game that is not on.
+            if (SplitGameStreamPolicy.isProviderGone(code)) {
+                Timber.w(
+                    "Split games server stream for %s is not live (HTTP %s)",
+                    session.channelId,
+                    code,
+                )
+                if (!fallbackToProvider(session)) {
+                    failTile(session, WallFailure.NOT_STREAMING, allowAutoReplace = true)
+                }
+                return
+            }
             val badHttpStatus = SplitGameStreamPolicy.isBadHttpStatus(code)
             val method = session.playMethod
             if (method != null &&
@@ -782,6 +990,7 @@ class MultiViewViewModel
                 error.javaClass.simpleName,
                 code,
             )
+            if (fallbackToProvider(session)) return
             failTile(
                 session,
                 WallFailure.NOT_STREAMING,
@@ -1282,6 +1491,7 @@ class MultiViewViewModel
             const val MAX_LIVE_EDGE_RETRIES = 4
             const val STABLE_PLAYBACK_RESET_MS = 15_000L
             const val WALL_START_STAGGER_MS = 120L
+            const val LIVE_PROBE_CACHE_MS = 20_000L
             const val MAX_CAUSE_DEPTH = 16
         }
     }
