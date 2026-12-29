@@ -51,6 +51,8 @@ import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.calculateSeekAccelerationMultiplier
 import com.github.damontecres.wholphin.ui.playback.isDpadLeft
 import com.github.damontecres.wholphin.ui.playback.isDpadRight
+import com.github.damontecres.wholphin.ui.components.LiquidSlider
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import kotlinx.coroutines.FlowPreview
@@ -210,6 +212,7 @@ private fun SeekBarDisplay(
     val isFocused by interactionSource.collectIsFocusedAsState()
     var leftHandledByRepeat by remember { mutableStateOf(false) }
     var rightHandledByRepeat by remember { mutableStateOf(false) }
+    val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
     val animatedIndicatorHeight by animateDpAsState(
         targetValue = 6.dp.times((if (isFocused) 2f else 1f)),
@@ -225,14 +228,8 @@ private fun SeekBarDisplay(
         label = "seekKnobFocus",
     )
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Canvas(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(animatedIndicatorHeight)
-                    .padding(horizontal = 4.dp)
-                    .onPreviewKeyEvent { event ->
+    val seekKeyModifier =
+        Modifier.onPreviewKeyEvent { event ->
                         if (!isDpadLeft(event) && !isDpadRight(event)) {
                             Timber.v("Ignoring %s", event)
                             return@onPreviewKeyEvent false
@@ -296,8 +293,31 @@ private fun SeekBarDisplay(
                             }
                             return@onPreviewKeyEvent true
                         }
-                    }.focusable(enabled = enabled, interactionSource = interactionSource),
-            onDraw = {
+                    }.focusable(enabled = enabled, interactionSource = interactionSource)
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(if (glass) 0.dp else 16.dp)) {
+        if (glass) {
+            // iOS-style Liquid Glass seek bar: capsule track, buffered ghost, lit fill and a
+            // glass bead thumb. Same single-canvas draw as the settings sliders (no blur pass).
+            LiquidSlider(
+                progress = progress.coerceIn(0f, 1f),
+                bufferedProgress = bufferedProgress.coerceIn(0f, 1f),
+                focused = isFocused,
+                activeColor = Color.White,
+                trackColor = Color.White.copy(alpha = if (isFocused) 0.30f else 0.22f),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .then(seekKeyModifier),
+            )
+        } else {
+            Canvas(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(animatedIndicatorHeight)
+                        .padding(horizontal = 4.dp)
+                        .then(seekKeyModifier),
+                onDraw = {
                 val yOffset = size.height.div(2)
                 drawLine(
                     color = onSurface.copy(alpha = 0.25f),
@@ -347,6 +367,7 @@ private fun SeekBarDisplay(
                     center = knobCenter,
                 )
             },
-        )
+            )
+        }
     }
 }

@@ -70,6 +70,7 @@ import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.services.TmdbItem
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.components.GlassProgressBar
 import com.github.damontecres.wholphin.ui.cards.ItemRow
 import com.github.damontecres.wholphin.ui.cards.glassCardBorder
 import com.github.damontecres.wholphin.ui.cards.glassCardGlow
@@ -840,19 +841,33 @@ private fun LiveNowCard(
                     )
                 }
                 if (progress > 0f) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .background(Color.White.copy(alpha = 0.20f)),
-                    ) {
+                    if (glass) {
+                        GlassProgressBar(
+                            progress = progress.coerceIn(0f, 1f),
+                            activeColor = LiveRed,
+                            trackColor = Color.Black.copy(alpha = 0.34f),
+                            height = 8.dp,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                    } else {
                         Box(
                             Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                                .background(LiveRed),
-                        )
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .background(Color.White.copy(alpha = 0.20f)),
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                    .background(LiveRed),
+                            )
+                        }
                     }
                 }
             }
@@ -978,20 +993,34 @@ private fun LiveNowCard(
                     )
                 }
                 if (progress > 0f) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .background(Color.White.copy(alpha = 0.20f)),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                                .background(LiveRed),
+                    if (glass) {
+                        GlassProgressBar(
+                            progress = progress.coerceIn(0f, 1f),
+                            activeColor = LiveRed,
+                            trackColor = Color.Black.copy(alpha = 0.34f),
+                            height = 7.dp,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
                         )
+                    } else {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .background(Color.White.copy(alpha = 0.20f)),
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                    .background(LiveRed),
+                            )
+                        }
                     }
                 }
             }
@@ -1163,20 +1192,34 @@ private fun KeepGoingCard(
                 )
             }
             if (progress > 0f) {
-                Box(
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .height(if (expressive) 4.dp else 3.dp)
-                            .background(Color.White.copy(alpha = 0.20f)),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .background(if (expressive) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.92f)),
+                if (glass) {
+                    GlassProgressBar(
+                        progress = progress.coerceIn(0f, 1f),
+                        activeColor = Color.White,
+                        trackColor = Color.Black.copy(alpha = 0.34f),
+                        height = 7.dp,
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
                     )
+                } else {
+                    Box(
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .height(if (expressive) 4.dp else 3.dp)
+                                .background(Color.White.copy(alpha = 0.20f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                .background(if (expressive) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.92f)),
+                        )
+                    }
                 }
             }
         }

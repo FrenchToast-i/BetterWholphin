@@ -49,6 +49,7 @@ fun SliderBar(
 ) {
     val isFocused by interactionSource.collectIsFocusedAsState()
     val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     val animatedIndicatorHeight by animateDpAsState(
         targetValue = 6.dp.times((if (isFocused) 2f else 1f)),
         animationSpec = if (expressive) expressiveSpatialSpec() else spring(),
@@ -63,7 +64,7 @@ fun SliderBar(
     )
     val knobColor = if (expressive) MaterialTheme.colorScheme.primary else Color.White
     var currentValue by remember(value) { mutableLongStateOf(value) }
-    val percent = (currentValue - min).toFloat() / (max - min)
+    val percent = if (max > min) (currentValue - min).toFloat() / (max - min) else 0f
 
     val handleSeekEventModifier =
         Modifier.handleDPadKeyEvents(
@@ -91,53 +92,69 @@ fun SliderBar(
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (glass) 0.dp else 16.dp),
     ) {
-        Canvas(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(animatedIndicatorHeight)
-                    .padding(horizontal = 4.dp)
-                    .then(handleSeekEventModifier)
-                    .focusable(interactionSource = interactionSource),
-            onDraw = {
-                val yOffset = size.height.div(2)
-                drawLine(
-                    color = if (isFocused) colors.inactiveFocused else colors.inactiveUnfocused,
-                    start = Offset(x = 0f, y = yOffset),
-                    end = Offset(x = size.width, y = yOffset),
-                    strokeWidth = size.height,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = if (isFocused) colors.activeFocused else colors.activeUnfocused,
-                    start = Offset(x = 0f, y = yOffset),
-                    end =
-                        Offset(
+        if (glass) {
+            // iOS-style Liquid Glass slider: capsule track, lit fill and a glass bead thumb.
+            // One Canvas draw, no blur or shader, so the weak TV boxes stay cheap.
+            LiquidSlider(
+                progress = percent,
+                focused = isFocused,
+                activeColor = if (isFocused) colors.activeFocused else colors.activeUnfocused,
+                trackColor = if (isFocused) colors.inactiveFocused else colors.inactiveUnfocused,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .then(handleSeekEventModifier)
+                        .focusable(interactionSource = interactionSource),
+            )
+        } else {
+            Canvas(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(animatedIndicatorHeight)
+                        .padding(horizontal = 4.dp)
+                        .then(handleSeekEventModifier)
+                        .focusable(interactionSource = interactionSource),
+                onDraw = {
+                    val yOffset = size.height.div(2)
+                    drawLine(
+                        color = if (isFocused) colors.inactiveFocused else colors.inactiveUnfocused,
+                        start = Offset(x = 0f, y = yOffset),
+                        end = Offset(x = size.width, y = yOffset),
+                        strokeWidth = size.height,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = if (isFocused) colors.activeFocused else colors.activeUnfocused,
+                        start = Offset(x = 0f, y = yOffset),
+                        end =
+                            Offset(
 //                        x = size.width.times(if (isSelected) seekProgress else progress),
-                            x = size.width.times(percent),
-                            y = yOffset,
-                        ),
-                    strokeWidth = size.height,
-                    cap = StrokeCap.Round,
-                )
-                val knobCenter = Offset(x = size.width.times(percent), y = yOffset)
-                val knobRadius = size.height + 2 + 1.5f * knobFocus
-                if (knobFocus > 0f) {
+                                x = size.width.times(percent),
+                                y = yOffset,
+                            ),
+                        strokeWidth = size.height,
+                        cap = StrokeCap.Round,
+                    )
+                    val knobCenter = Offset(x = size.width.times(percent), y = yOffset)
+                    val knobRadius = size.height + 2 + 1.5f * knobFocus
+                    if (knobFocus > 0f) {
+                        drawCircle(
+                            color = colors.activeFocused.copy(alpha = 0.24f * knobFocus),
+                            radius = knobRadius + 6f * knobFocus,
+                            center = knobCenter,
+                        )
+                    }
                     drawCircle(
-                        color = colors.activeFocused.copy(alpha = 0.24f * knobFocus),
-                        radius = knobRadius + 6f * knobFocus,
+                        color = knobColor,
+                        radius = knobRadius,
                         center = knobCenter,
                     )
-                }
-                drawCircle(
-                    color = knobColor,
-                    radius = knobRadius,
-                    center = knobCenter,
-                )
-            },
-        )
+                },
+            )
+        }
     }
 }
 
