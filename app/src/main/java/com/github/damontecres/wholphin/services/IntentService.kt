@@ -163,8 +163,11 @@ class IntentService
                     action == "view" ||
                     host in ITEM_HOSTS -> Intent.ACTION_VIEW
 
-
-                else -> action
+                else -> {
+                    // An unknown wholphin:// link opened with a browser VIEW action still falls
+                    // back to Home, like a link with no item, instead of showing an error.
+                    if (this.action == Intent.ACTION_VIEW) Intent.ACTION_VIEW else action
+                }
             }
         }
 
