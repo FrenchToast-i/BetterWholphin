@@ -43,6 +43,8 @@ import com.github.damontecres.wholphin.api.seerr.model.Season
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.components.Button
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
+import com.github.damontecres.wholphin.ui.components.phoneTouchClick
 import com.github.damontecres.wholphin.ui.formatSeasonNumber
 import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
 import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
@@ -214,7 +216,7 @@ fun DiscoverSeasonChip(
                         MaterialTheme.colorScheme.inverseOnSurface
                     },
             ),
-        modifier = modifier,
+        modifier = modifier.phoneTouchClick(onClick = onClick),
     ) {
         Text(
             text = label,
@@ -310,7 +312,7 @@ fun DiscoverEpisodeRow(
                 } else {
                     Modifier
                 },
-            ),
+            ).phoneTouchClick(onClick = onClick),
     )
 }
 
@@ -327,11 +329,12 @@ fun DiscoverEpisodeStill(
     var loading by remember(imageUrl) { mutableStateOf(imageUrl != null) }
     var failed by remember(imageUrl) { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
+    val width = if (isPhoneLayout()) 104.dp else 160.dp
     Box(
         contentAlignment = Alignment.Center,
         modifier =
             modifier
-                .size(width = 160.dp, height = 90.dp)
+                .size(width = width, height = width * 9f / 16f)
                 .clip(shape)
                 .background(Color.Black.copy(alpha = 0.45f)),
     ) {

@@ -433,7 +433,12 @@ fun DiscoverSeriesDetailsContent(
                     }
                 }
                 if (seasons.isNotEmpty()) {
-                    val sectionPadding = if (glass) GlassTokens.screenInset + 20.dp else 16.dp
+                    val sectionPadding =
+                        when {
+                            isPhoneLayout() -> 8.dp
+                            glass -> GlassTokens.screenInset + 20.dp
+                            else -> 16.dp
+                        }
                     item(key = "seasons") {
                         DiscoverSeasonsRow(
                             seasons = seasons,
