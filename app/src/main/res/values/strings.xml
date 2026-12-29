@@ -440,6 +440,12 @@
     <string name="update_url_summary">URL used to check for app updates</string>
     <string name="update_url">Update URL</string>
     <string name="update_install_permission_needed">Allow Wholphin to install apps, then try again</string>
+    <string name="checking_for_updates">Checking for updates…</string>
+    <string name="up_to_date_version">Up to date · %1$s</string>
+    <string name="update_available_version">Update available · %1$s</string>
+    <string name="update_check_failed">Could not check for updates</string>
+    <string name="update_download_failed">Update failed. Try again or use the download page.</string>
+    <string name="open_download_page">Open download page</string>
     <string name="allow_app_installs">Allow app installs</string>
     <string name="font_size">Font size</string>
     <string name="font_color">Font color</string>
