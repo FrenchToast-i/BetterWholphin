@@ -58,6 +58,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.AppThemeColors
+import com.github.damontecres.wholphin.ui.components.GlassSegmentedControl
 import com.github.damontecres.wholphin.ui.theme.ExpressiveContrast
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
@@ -216,12 +217,14 @@ internal fun LookSelectorPreference(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            UiLook.entries.forEach { look ->
-                val label =
+        if (glass) {
+            // iOS-style glass segmented control for the three looks: one capsule with a lit
+            // white segment for the current look and a white-fill focus signal for the D-pad.
+            GlassSegmentedControl(
+                options = UiLook.entries,
+                selected = currentLook,
+                onSelect = onSelectLook,
+                label = { look ->
                     stringResource(
                         when (look) {
                             UiLook.Classic -> R.string.look_classic
@@ -229,12 +232,30 @@ internal fun LookSelectorPreference(
                             UiLook.Glass -> R.string.look_glass
                         },
                     )
-                LookOptionPill(
-                    label = label,
-                    selected = currentLook == look,
-                    onClick = { onSelectLook(look) },
-                    modifier = Modifier.weight(1f),
-                )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                UiLook.entries.forEach { look ->
+                    val label =
+                        stringResource(
+                            when (look) {
+                                UiLook.Classic -> R.string.look_classic
+                                UiLook.Expressive -> R.string.look_expressive
+                                UiLook.Glass -> R.string.look_glass
+                            },
+                        )
+                    LookOptionPill(
+                        label = label,
+                        selected = currentLook == look,
+                        onClick = { onSelectLook(look) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
         LookPreviewStrip(currentLook = currentLook, selectedTheme = selectedTheme)
