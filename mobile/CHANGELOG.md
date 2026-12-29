@@ -1,5 +1,11 @@
 # Wholphin Mobile changelog
 
+## 1.26.0
+- Seerr series pages show seasons and an episode list with compact stills and episode playback/request.
+- Faster live sports loading and smoother multiview, matching the TV app.
+- Automatic local setup: finds the Jellyfin and Seerr servers on the local network and signs in with the local account where possible, with a status line while searching.
+- Settings export/import, end-of-video picks, radio lyrics and the other v1.25.3/v1.25.4 changes from the TV app.
+
 ## 1.25.3
 - Own phone identity: "Wholphin Mobile" launcher label and a phone-badged version of the TV
   launcher icon.
