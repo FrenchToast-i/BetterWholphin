@@ -55,6 +55,7 @@ fun SliderBar(
 ) {
     val isFocused by interactionSource.collectIsFocusedAsState()
     val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     val animatedIndicatorHeight by animateDpAsState(
         targetValue = 6.dp.times((if (isFocused) 2f else 1f)),
         animationSpec = if (expressive) expressiveSpatialSpec() else spring(),
@@ -69,7 +70,7 @@ fun SliderBar(
     )
     val knobColor = if (expressive) MaterialTheme.colorScheme.primary else Color.White
     var currentValue by remember(value) { mutableLongStateOf(value) }
-    val percent = (currentValue - min).toFloat() / (max - min)
+    val percent = if (max > min) (currentValue - min).toFloat() / (max - min) else 0f
 
     val handleSeekEventModifier =
         Modifier.handleDPadKeyEvents(
@@ -98,13 +99,13 @@ fun SliderBar(
     val phoneSlider = com.github.damontecres.wholphin.ui.components.isPhoneLayout()
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (glass) 0.dp else 16.dp),
     ) {
         Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .then(if (phoneSlider) Modifier.height(44.dp) else Modifier)
+                    .then(if (phoneSlider) Modifier.height(if (glass) 48.dp else 44.dp) else Modifier)
                     .then(
                         if (phoneSlider) {
                             Modifier.pointerInput(min, max, interval, enableWrapAround) {
@@ -135,6 +136,21 @@ fun SliderBar(
                     ),
             contentAlignment = Alignment.Center,
         ) {
+        if (glass) {
+            // iOS-style Liquid Glass slider: capsule track, lit fill and a glass bead thumb.
+            // One Canvas draw, no blur or shader, so weak phones stay cheap.
+            LiquidSlider(
+                progress = percent,
+                focused = isFocused,
+                activeColor = if (isFocused) colors.activeFocused else colors.activeUnfocused,
+                trackColor = if (isFocused) colors.inactiveFocused else colors.inactiveUnfocused,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .then(handleSeekEventModifier)
+                        .focusable(interactionSource = interactionSource),
+            )
+        } else {
         Canvas(
             modifier =
                 Modifier
@@ -180,6 +196,7 @@ fun SliderBar(
                 )
             },
         )
+        }
         }
     }
 }

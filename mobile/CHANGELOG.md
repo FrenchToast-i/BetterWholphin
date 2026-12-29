@@ -3,6 +3,8 @@
 ## 1.26.2
 - In-app updates now work in the phone app: the profile picker and Settings check the latest GitHub release for `Wholphin-Mobile-debug.apk` and offer Download & Update with the Android install permission flow.
 - The phone version code now grows with each app release tag, so Android accepts the update over the installed app.
+- Liquid Glass controls on the phone: glass sliders, the playback seek bar, progress bars on cards and the home hero, the Look picker segmented control and the iOS-style glass toggle.
+- Phone polish pass (player controls and immersive playback, Discover rows, tab strip, libraries sheet, Seerr series title) and small TV fixes: transcoding audio channel cap, end-time guard, playlist play all, collection and favorite TV seasons, music Play action, DOVIInvalid option, slideshow fill and descending letter position.
 
 ## 1.26.1
 - Fixed account switching: the profile picker no longer signs straight back into the last profile when someone is already signed in.

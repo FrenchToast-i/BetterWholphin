@@ -71,6 +71,7 @@ import coil3.compose.AsyncImage
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
+import com.github.damontecres.wholphin.ui.components.GlassProgressBar
 import com.github.damontecres.wholphin.ui.components.TitleOrLogo
 import com.github.damontecres.wholphin.ui.detail.livetv.LiveRed
 import com.github.damontecres.wholphin.ui.components.rememberLogoUrl
@@ -645,21 +646,35 @@ internal fun HeroCopy(
             )
         }
         if (progress > 0.01f && progress < 0.995f) {
-            Box(
-                modifier =
-                    Modifier
-                        .padding(top = 2.dp)
-                        .width(if (compact) 160.dp else if (phoneLandscape) 140.dp else 220.dp)
-                        .height(if (phoneLandscape) 2.dp else 3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.24f)),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(progress)
-                        .background(if (isLive) LiveRed else Color.White.copy(alpha = 0.92f)),
+            if (glass) {
+                GlassProgressBar(
+                    progress = progress,
+                    activeColor = if (isLive) LiveRed else Color.White,
+                    trackColor = Color.Black.copy(alpha = 0.34f),
+                    showThumb = true,
+                    height = 12.dp,
+                    modifier =
+                        Modifier
+                            .padding(top = 2.dp)
+                            .width(if (compact) 160.dp else if (phoneLandscape) 140.dp else 220.dp),
                 )
+            } else {
+                Box(
+                    modifier =
+                        Modifier
+                            .padding(top = 2.dp)
+                            .width(if (compact) 160.dp else if (phoneLandscape) 140.dp else 220.dp)
+                            .height(if (phoneLandscape) 2.dp else 3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.White.copy(alpha = 0.24f)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(progress)
+                            .background(if (isLive) LiveRed else Color.White.copy(alpha = 0.92f)),
+                    )
+                }
             }
         }
         if (!compact && overview != null) {
