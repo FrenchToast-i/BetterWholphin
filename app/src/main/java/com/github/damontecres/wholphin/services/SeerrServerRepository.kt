@@ -64,6 +64,83 @@ class SeerrServerRepository
         val isActive: Boolean
             get() = _connection.value.connection is SeerrConnectionStatus.Success && seerrApi.active
 
+        /** Synchronous snapshot of the connected Seerr server, for auto setup checks. */
+        val currentServerValue: SeerrServer?
+            get() = (_connection.value.connection as? SeerrConnectionStatus.Success)?.current?.server
+
+        /** Returns true when a Seerr server answers at [url] (whether or not login works yet). */
+        suspend fun probeServer(url: String): Boolean =
+            try {
+                val api =
+                    SeerrApiClient(
+                        createSeerrApiUrl(url),
+                        null,
+                        okHttpClient
+                            .newBuilder()
+                            .connectTimeout(1.seconds)
+                            .readTimeout(2.seconds)
+                            .build(),
+                    )
+                api.settingsApi.settingsPublicGet()
+                true
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (_: Exception) {
+                false
+            }
+
+        /**
+         * Sign in to [url] automatically with the local account: first the Jellyfin user name
+         * with no password, then the same as a local Seerr user (or any saved credentials for
+         * this profile). Saves the server and login when one succeeds.
+         */
+        suspend fun autoConnect(
+            url: String,
+            username: String,
+        ): Boolean {
+            val currentUser = serverRepository.currentUser ?: return false
+            val attempts = mutableListOf<Triple<SeerrAuthMethod, String, String>>()
+            if (username.isNotBlank()) {
+                attempts += Triple(SeerrAuthMethod.JELLYFIN, username, "")
+                attempts += Triple(SeerrAuthMethod.LOCAL, username, "")
+            }
+            // A previously saved account for this profile on this server (for example a Seerr
+            // local login set up before) is tried too.
+            try {
+                seerrServerDao.getUsersByJellyfinUser(currentUser.rowId).forEach { saved ->
+                    val serverUrl = seerrServerDao.getServer(saved.serverId)?.server?.url
+                    if (serverUrl != null && serverUrl.trimEnd('/') == url.trimEnd('/')) {
+                        when (saved.authMethod) {
+                            SeerrAuthMethod.API_KEY -> {}
+                            SeerrAuthMethod.LOCAL,
+                            SeerrAuthMethod.JELLYFIN,
+                            -> {
+                                if (!saved.username.isNullOrBlank()) {
+                                    attempts += Triple(saved.authMethod, saved.username, saved.password.orEmpty())
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (_: Exception) {
+                // Ignore saved-account lookup failures.
+            }
+            for ((method, user, password) in attempts) {
+                try {
+                    testConnection(method, url, user, password)
+                    addAndChangeServer(url, method, user, password)
+                    return true
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (_: Exception) {
+                    // Try the next login method.
+                }
+            }
+            return false
+        }
+
         fun clear() {
             _connection.update { SeerrState() }
             seerrApi.update("", null)

@@ -38,6 +38,7 @@ class UserSwitchListener
         private val seerrApi: SeerrApi,
         private val homeSettingsService: HomeSettingsService,
         private val serverPluginApi: ServerPluginApi,
+        private val localAutoSetupService: LocalAutoSetupService,
     ) {
         init {
             context as AppCompatActivity
@@ -138,6 +139,17 @@ class UserSwitchListener
                                         }
                                     }
                                 }
+                            // Still no working Seerr connection: look for the household's Seerr
+                            // on the local network and sign in with the local account.
+                            if (!seerrServerRepository.isActive) {
+                                try {
+                                    localAutoSetupService.autoConfigureSeerr()
+                                } catch (ex: CancellationException) {
+                                    throw ex
+                                } catch (ex: Exception) {
+                                    Timber.w(ex, "Auto setup of Seerr failed")
+                                }
+                            }
                         }
                     }
                 }

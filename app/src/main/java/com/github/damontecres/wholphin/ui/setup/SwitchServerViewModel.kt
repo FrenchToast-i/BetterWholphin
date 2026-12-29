@@ -13,6 +13,7 @@ import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.data.JellyfinServerDao
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinServer
+import com.github.damontecres.wholphin.services.LocalAutoSetupService
 import com.github.damontecres.wholphin.services.SetupDestination
 import com.github.damontecres.wholphin.services.SetupNavigationManager
 import com.github.damontecres.wholphin.ui.launchIO
@@ -46,6 +47,7 @@ class SwitchServerViewModel
         val serverRepository: ServerRepository,
         val serverDao: JellyfinServerDao,
         val navigationManager: SetupNavigationManager,
+        val localAutoSetupService: LocalAutoSetupService,
     ) : ViewModel() {
         private val _state = MutableStateFlow(SwitchServerState())
         val state: StateFlow<SwitchServerState> = _state
@@ -83,6 +85,32 @@ class SwitchServerViewModel
                 }
                 allServers.forEach { server ->
                     internalTestServer(server.server)
+                }
+                // No server saved yet: look for the household's Jellyfin server on the LAN.
+                if (allServers.isEmpty()) {
+                    autoFindServer()
+                }
+            }
+        }
+
+        /**
+         * Search the local network for a Jellyfin server, then open its profile picker.
+         *
+         * Manual server entry stays available the whole time; a failed search just clears the
+         * status line.
+         */
+        fun autoFindServer() {
+            if (_state.value.autoSearchStatus != null) return
+            viewModelScope.launchIO {
+                val found =
+                    localAutoSetupService.findJellyfinServer { status ->
+                        _state.update { it.copy(autoSearchStatus = status) }
+                    }
+                if (found != null) {
+                    _state.update { it.copy(autoSearchStatus = "Found ${found.name ?: found.url}") }
+                    navigationManager.navigateTo(SetupDestination.UserList(found))
+                } else {
+                    _state.update { it.copy(autoSearchStatus = "No Jellyfin server found. Add one manually.") }
                 }
             }
         }
@@ -300,6 +328,7 @@ data class SwitchServerState(
     val servers: List<ServerState> = emptyList(),
     val discoveredServers: List<JellyfinServer> = emptyList(),
     val addServerState: LoadingState = LoadingState.Pending,
+    val autoSearchStatus: String? = null,
 )
 
 data class ServerState(

@@ -10,6 +10,7 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.services.ImageUrlService
+import com.github.damontecres.wholphin.services.LocalAutoSetupService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SetupDestination
 import com.github.damontecres.wholphin.services.SetupNavigationManager
@@ -56,6 +57,7 @@ class SwitchUserViewModel
         val navigationManager: NavigationManager,
         val setupNavigationManager: SetupNavigationManager,
         val imageUrlService: ImageUrlService,
+        val localAutoSetupService: LocalAutoSetupService,
         @Assisted val server: JellyfinServer,
     ) : ViewModel() {
         @AssistedFactory
@@ -92,7 +94,20 @@ class SwitchUserViewModel
                             users = serverUsers,
                             serverVersion = serverVersion,
                             serverVersionSupported = supported,
+                            autoSignInStatus = "Signing in automatically…",
                         )
+                    }
+                    // Local account first: saved unprotected token, then a no-password profile.
+                    // Protected profiles are skipped and the picker waits for the viewer.
+                    val signedIn =
+                        localAutoSetupService.tryAutoSignIn(server) { status ->
+                            _state.update { it.copy(autoSignInStatus = status) }
+                        }
+                    if (signedIn) {
+                        serverRepository.current.value?.let { current ->
+                            navigationManager.reloadHome()
+                            setupNavigationManager.navigateTo(SetupDestination.AppContent(current))
+                        }
                     }
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error fetching users for server $server")
@@ -347,6 +362,7 @@ data class SwitchUserState(
     val loginAttempts: Int = 0,
     val serverVersion: ServerVersion? = null,
     val serverVersionSupported: ServerVersionSupported = ServerVersionSupported.UNKNOWN,
+    val autoSignInStatus: String? = null,
 )
 
 /**

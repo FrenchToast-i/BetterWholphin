@@ -214,6 +214,23 @@ fun SwitchUserContent(
                                 },
                             modifier = Modifier.padding(top = 8.dp).width(390.dp),
                         )
+                        state.autoSignInStatus?.let { status ->
+                            Text(
+                                text = status,
+                                style =
+                                    if (expressive) {
+                                        MaterialTheme.typography.bodyMedium
+                                    } else {
+                                        GlassType.settingsSummary.copy(lineHeight = 20.sp)
+                                    },
+                                color =
+                                    if (expressive) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        Color.White.copy(alpha = 0.78f)
+                                    },
+                            )
+                        }
                     }
                     UserList(
                         users = state.users,

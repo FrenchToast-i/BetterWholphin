@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -102,6 +103,17 @@ fun SwitchServerContent(
     val state by viewModel.state.collectAsState()
     LaunchedEffect(Unit) {
         viewModel.init()
+    }
+
+    // On Android 17+ the local-network permission is needed before LAN discovery can run.
+    val permissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+        ) { _ -> }
+    LaunchedEffect(state.loading) {
+        if (state.loading == LoadingState.Success && !viewModel.hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            permissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
     }
 
     when (val st = state.loading) {
@@ -199,6 +211,31 @@ private fun SwitchServerContentInternal(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                state.autoSearchStatus?.let { status ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (state.servers.isEmpty()) {
+                            CircularProgress(Modifier.size(18.dp))
+                        }
+                        Text(
+                            text = status,
+                            style =
+                                when {
+                                    glass -> GlassType.meta
+                                    expressive -> MaterialTheme.typography.bodyMedium
+                                    else -> MaterialTheme.typography.bodyMedium
+                                },
+                            color =
+                                when {
+                                    glass -> Color.White.copy(alpha = 0.72f)
+                                    expressive -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                        )
+                    }
                 }
             }
 
