@@ -198,7 +198,11 @@ class AppPreferencesSerializer
 
         override suspend fun readFrom(input: InputStream): AppPreferences {
             try {
-                return AppPreferences.parseFrom(input)
+                val parsed = AppPreferences.parseFrom(input)
+                // An empty message is what a zero-byte store file decodes to, and every proto
+                // field then reads as 0/false: skip steps of 0s, no transcoding, a controller
+                // timeout of 0ms (the transport flashes and vanishes). Treat it as a fresh store.
+                return if (parsed.serializedSize == 0) defaultValue else parsed
             } catch (exception: InvalidProtocolBufferException) {
                 throw CorruptionException("Cannot read proto.", exception)
             }

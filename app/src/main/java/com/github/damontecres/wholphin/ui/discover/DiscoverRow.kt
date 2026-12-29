@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.ui.discover
 
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,7 @@ import com.github.damontecres.wholphin.ui.cards.DiscoverItemCard
 import com.github.damontecres.wholphin.ui.cards.ItemRowTitle
 import com.github.damontecres.wholphin.ui.cards.ViewMoreCard
 import com.github.damontecres.wholphin.ui.theme.GlassType
+import com.github.damontecres.wholphin.ui.components.isPhonePortrait
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
@@ -128,7 +130,19 @@ fun DiscoverItemRow(
     ) {
         ItemRowTitle(title)
 
-        LazyRow(
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            // On a portrait phone the card height is capped to the screen, but a page with
+            // horizontal padding (Discover's 16dp list inset) leaves less room than that
+            // formula assumes; size the three cards to the width the row actually gets so the
+            // third card is not sliced at the right edge.
+            val phoneWidth: Dp? =
+                if (isPhonePortrait() && maxWidth.value > 0f) {
+                    val available = maxWidth - edgePadding * 2 - horizontalPadding * 2
+                    (available / 3).coerceAtLeast(64.dp)
+                } else {
+                    null
+                }
+            LazyRow(
             state = state,
             horizontalArrangement = Arrangement.spacedBy(horizontalPadding),
             contentPadding = PaddingValues(horizontal = edgePadding, vertical = 8.dp),
@@ -172,6 +186,7 @@ fun DiscoverItemRow(
                     onClick = onClick,
                     onLongClick = onLongClick,
                     showOverlay = true,
+                    phoneWidth = phoneWidth,
                     modifier = cardModifier.expressiveAnimateItem(this),
                 )
             }
@@ -197,6 +212,7 @@ fun DiscoverItemRow(
                                 },
                     )
                 }
+            }
             }
         }
     }

@@ -84,6 +84,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.children
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -178,6 +181,22 @@ fun PlaybackPage(
                 rotationActivity.requestedOrientation = previous
             } else if (rotate) {
                 rotationActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+    // Phones watch the film full-screen: the clock, battery and gesture pill over the picture
+    // are not part of the film. The bars come back when the player closes.
+    DisposableEffect(rotationActivity, rotationPhone) {
+        val window = rotationActivity?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        if (rotationPhone && controller != null) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            if (rotationPhone && controller != null) {
+                controller.show(WindowInsetsCompat.Type.systemBars())
             }
         }
     }

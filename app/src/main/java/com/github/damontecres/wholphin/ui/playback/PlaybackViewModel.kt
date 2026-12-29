@@ -594,6 +594,8 @@ class PlaybackViewModel
             }
             controllerViewState.hideMilliseconds =
                 preferences.appPreferences.playbackPreferences.controllerTimeoutMs
+                    .takeIf { it > 0 }
+                    ?: AppPreference.ControllerTimeout.defaultValue
             if (streamDestination != null) {
                 // The stream is not a library item: it is opened straight from the URL the
                 // personal server answered with, and the shell's request for a copy of it in

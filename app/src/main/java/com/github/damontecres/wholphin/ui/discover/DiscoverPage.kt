@@ -14,6 +14,7 @@ import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.TabDetails
 import com.github.damontecres.wholphin.ui.components.TabbedPage
+import com.github.damontecres.wholphin.ui.components.isPhoneLayout
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.nav.NavDrawerItem
 import com.github.damontecres.wholphin.util.DiscoverRequestType
@@ -34,12 +35,15 @@ fun DiscoverPage(
             )
         }
     var showHeader by rememberSaveable { mutableStateOf(true) }
+    // On a phone the strip is the only way between the tabs, and touch scrolling does not move
+    // the TV focus position that hides it; keep it on screen there.
+    val phone = isPhoneLayout()
 
     TabbedPage(
         itemId = NavDrawerItem.Discover.id,
         tabs = tabs,
         modifier = modifier,
-        showTabs = showHeader,
+        showTabs = phone || showHeader,
     ) { tabIndex, tabDetails ->
         when (tabIndex) {
             // Discover

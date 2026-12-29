@@ -344,7 +344,12 @@ fun PhoneShell(
         }
 
         PhoneTopBar(
-            title = phoneDestinationTitle(destination, serviceState),
+            title =
+                if (librariesOpen) {
+                    stringResource(R.string.spine_libraries)
+                } else {
+                    phoneDestinationTitle(destination, serviceState)
+                },
             showBack = backVisible,
             onBack = {
                 librariesOpen = false
@@ -766,7 +771,14 @@ private fun LibrariesSheet(
                             Color.Transparent
                         }
                     val rowInk = if (selected && !glass) scheme.onPrimaryContainer else ink
-                    val (iconRes, useFont) = rememberNavDrawerItemIcon(item)
+                    // The Live TV drawable is blank at this tint, so give the phone sheet the same
+                    // Font Awesome set the other rows use.
+                    val (iconRes, useFont) =
+                        if (item is ServerNavDrawerItem && item.type == CollectionType.LIVETV) {
+                            R.string.fa_tv to true
+                        } else {
+                            rememberNavDrawerItemIcon(item)
+                        }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(PhoneTokens.gap),
@@ -853,6 +865,8 @@ private fun phoneDestinationTitle(
         }
         is Destination.Recordings -> matchName ?: stringResource(R.string.phone_details)
         is Destination.SeriesOverview -> stringResource(R.string.phone_details)
+        is Destination.DiscoveredItem ->
+            destination.item.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.discover)
         is Destination.ItemGrid<*> -> destination.title.getString()
         is Destination.MoreHomeRow -> destination.title.getString()
         else -> stringResource(R.string.app_name)

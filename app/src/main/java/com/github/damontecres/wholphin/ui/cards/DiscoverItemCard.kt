@@ -64,6 +64,7 @@ fun DiscoverItemCard(
     showOverlay: Boolean = true,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     width: Dp = Cards.height2x3 * AspectRatios.TALL,
+    phoneWidth: Dp? = null,
 ) {
     val focused by interactionSource.collectIsFocusedAsState()
     var focusedAfterDelay by remember { mutableStateOf(false) }
@@ -86,7 +87,8 @@ fun DiscoverItemCard(
     val phonePortrait = com.github.damontecres.wholphin.ui.components.isPhonePortrait()
     val effectiveWidth =
         if (phonePortrait) {
-            com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight() * AspectRatios.TALL
+            phoneWidth
+                ?: (com.github.damontecres.wholphin.ui.cards.phonePortraitCardHeight() * AspectRatios.TALL)
         } else {
             width
         }
