@@ -345,7 +345,7 @@ fun PlaylistDetails(
             }
 
             MediaType.AUDIO -> {
-                viewModel.play(item, index, shuffle)
+                viewModel.play(item, index, shuffle, state.filter, state.sortAndDirection)
             }
 
             else -> {
@@ -420,6 +420,7 @@ fun PlaylistDetails(
                         onSendMediaInfo = collectionViewModel::sendReportFor,
                         onDeleteItem = { collectionViewModel.deleteItem(index, item) },
                         onClickAddToQueue = { viewModel.addToQueue(it, 0) },
+                        onClickPlayMusic = viewModel::play,
                         onShowOverview = {},
                         onChooseVersion = { _, _ -> },
                         onChooseTracks = {},

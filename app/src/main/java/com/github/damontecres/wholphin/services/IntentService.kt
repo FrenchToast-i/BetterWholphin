@@ -35,7 +35,7 @@ class IntentService
             Timber.v("Parsing intent %s", intent)
             Timber.v("Intent extras: %s", intent.extras)
             Timber.v("Intent data: %s", intent.data)
-            val action = intent.action ?: intent.data?.host
+            val action = intent.data?.host ?: intent.action
             if (
                 intent.getStringParam(INTENT_ITEM_TYPE) == null &&
                 (action == Intent.ACTION_MAIN || action.isNullOrBlank())
@@ -163,8 +163,11 @@ class IntentService
                     action == "view" ||
                     host in ITEM_HOSTS -> Intent.ACTION_VIEW
 
-
-                else -> action
+                else -> {
+                    // An unknown wholphin:// link opened with a browser VIEW action still falls
+                    // back to Home, like a link with no item, instead of showing an error.
+                    if (this.action == Intent.ACTION_VIEW) Intent.ACTION_VIEW else action
+                }
             }
         }
 

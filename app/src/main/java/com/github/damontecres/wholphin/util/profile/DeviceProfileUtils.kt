@@ -75,6 +75,7 @@ fun createDeviceProfile(
     preferAc3ForSurround: Boolean,
     forceEnabledHdr: Set<String>,
     forceDisabledHdr: Set<String>,
+    directPlayInvalidDolbyVision: Boolean,
     maxResolution: Int,
 ) = buildDeviceProfile {
     val allowedAudioCodecs =
@@ -93,6 +94,8 @@ fun createDeviceProfile(
                 supportedAudioCodecs
             }
         }
+
+    val audioChannelLimit = if (downMixAudio) 2 else 8
 
     val supportsHevc = mediaTest.supportsHevc()
     val supportsHevcMain10 = mediaTest.supportsHevcMain10()
@@ -152,6 +155,8 @@ fun createDeviceProfile(
         } else {
             audioCodec(*allowedAudioCodecs)
         }
+        // Without a limit, the server transcodes audio whose bitrate it does not know at 128 kbps, even for 5.1
+        maxAudioChannels = audioChannelLimit.toString()
 
         copyTimestamps = false
         enableSubtitlesInManifest = true
@@ -469,7 +474,9 @@ fun createDeviceProfile(
 
     val unsupportedRangeTypesAv1 =
         buildSet {
-            if (jellyfinTenEleven) add(WholphinVideoRangeType.DOVI_INVALID.serialName)
+            if (jellyfinTenEleven && !(directPlayInvalidDolbyVision && supportsAV1DolbyVision)) {
+                add(WholphinVideoRangeType.DOVI_INVALID.serialName)
+            }
 
             if (!decodeAv1) {
                 if (!supportsAV1DolbyVision) {
@@ -488,7 +495,9 @@ fun createDeviceProfile(
 
     val unsupportedRangeTypesHevc =
         buildSet {
-            if (jellyfinTenEleven) add(WholphinVideoRangeType.DOVI_INVALID.serialName)
+            if (jellyfinTenEleven && !(directPlayInvalidDolbyVision && supportsHevcDolbyVision)) {
+                add(WholphinVideoRangeType.DOVI_INVALID.serialName)
+            }
 
             if (!supportsHevcDolbyVisionEL) {
                 if (jellyfinTenEleven) {
@@ -589,7 +598,7 @@ fun createDeviceProfile(
         type = CodecType.VIDEO_AUDIO
 
         conditions {
-            ProfileConditionValue.AUDIO_CHANNELS lowerThanOrEquals if (downMixAudio) 2 else 8
+            ProfileConditionValue.AUDIO_CHANNELS lowerThanOrEquals audioChannelLimit
         }
     }
 
