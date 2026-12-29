@@ -337,7 +337,7 @@ class LocalAutoSetupService
                         .build()
                         .newCall(request)
                         .execute()
-                        .use { it.isSuccessful }
+                        .use { it.code < 500 }
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (_: Exception) {
