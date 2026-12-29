@@ -231,6 +231,7 @@ fun SwitchUserContent(
                                     },
                             )
                         }
+                        SwitchUserUpdateSection()
                     }
                     UserList(
                         users = state.users,
