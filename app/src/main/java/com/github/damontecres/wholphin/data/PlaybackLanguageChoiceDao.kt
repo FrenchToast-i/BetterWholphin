@@ -31,4 +31,7 @@ interface PlaybackLanguageChoiceDao {
         limit: Int,
         offset: Int,
     ): List<PlaybackLanguageChoice>
+
+    @Query("SELECT * FROM PlaybackLanguageChoice")
+    suspend fun getAllItems(): List<PlaybackLanguageChoice>
 }

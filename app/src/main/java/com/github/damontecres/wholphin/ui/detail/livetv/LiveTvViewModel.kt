@@ -579,65 +579,8 @@ class LiveTvViewModel
             fetchedGroupedBy.forEach { (channelId, programs) ->
                 if (channelId != null) {
                     val listing = mutableListOf<TvProgram>()
-                    programs as MutableList<BaseItemDto>
-                    programs.forEachIndexed { index, dto ->
-                        val category =
-                            if (dto.isKids ?: false) {
-                                ProgramCategory.KIDS
-                            } else if (dto.isMovie ?: false) {
-                                ProgramCategory.MOVIE
-                            } else if (dto.isNews ?: false) {
-                                ProgramCategory.NEWS
-                            } else if (isSportsProgram(dto)) {
-                                ProgramCategory.SPORTS
-                            } else {
-                                null
-                            }
-                        // Clean up name/subtitles by collapsing whitespace (including newlines) into single spaces
-                        val name = (dto.seriesName ?: dto.name)?.replace(Regex("\\s+"), " ")
-                        val subtitle =
-                            dto.episodeTitle
-                                .takeIf { dto.isSeries ?: false }
-                                ?.replace(Regex("\\s+"), " ")
-                        val p =
-                            TvProgram(
-                                id = dto.id,
-                                channelId = dto.channelId!!,
-                                start = dto.startDate!!,
-                                end = dto.endDate!!,
-                                startHours =
-                                    hoursBetween(
-                                        guideStart,
-                                        dto.startDate!!,
-                                    ).coerceAtLeast(0f),
-                                endHours = hoursBetween(guideStart, dto.endDate!!),
-                                duration = dto.runTimeTicks!!.ticks,
-                                name = name,
-                                subtitle = subtitle,
-                                overview = dto.overview,
-                                officialRating = dto.officialRating,
-                                genres = dto.genres.orEmpty(),
-                                productionYear = dto.productionYear,
-                                seasonEpisode =
-                                    if (dto.indexNumber != null && dto.parentIndexNumber != null) {
-                                        SeasonEpisode(
-                                            dto.parentIndexNumber!!,
-                                            dto.indexNumber!!,
-                                        )
-                                    } else {
-                                        null
-                                    },
-                                isRecording = dto.timerId.isNotNullOrBlank(),
-                                isSeriesRecording = dto.seriesTimerId.isNotNullOrBlank(),
-                                isRepeat = dto.isRepeat ?: false,
-                                category = category,
-                                imageUrl =
-                                    imageUrlService.getItemImageUrl(
-                                        dto.id,
-                                        ImageType.PRIMARY,
-                                        tag = dto.imageTags?.get(ImageType.PRIMARY),
-                                    ),
-                            )
+                    val validPrograms = programs.mapNotNull { it.toTvProgram(guideStart) }
+                    validPrograms.forEachIndexed { index, p ->
                         if (index == 0) {
                             if (p.startHours > 0) {
                                 // Fill out before the first program
@@ -685,7 +628,7 @@ class LiveTvViewModel
                             }
                             listing.add(p)
                         }
-                        if (index == (programs.size - 1)) {
+                        if (index == (validPrograms.size - 1)) {
                             if (p.endHours < MAX_HOURS) {
                                 // Fill after the last program
                                 val end = (p.endHours + 1).toInt()
@@ -918,8 +861,17 @@ class LiveTvViewModel
             warmChannel(channel.id)
         }
 
+        private var warmJob: Job? = null
+
         fun warmChannel(channelId: UUID) {
-            viewModelScope.launchIO { liveStreamWarmup.warm(channelId) }
+            // Moving across cards or guide rows fires focus for every row passed; wait a moment
+            // so only the row the viewer stopped on asks the server for its stream description.
+            warmJob?.cancel()
+            warmJob =
+                viewModelScope.launchIO {
+                    delay(120)
+                    liveStreamWarmup.warm(channelId)
+                }
         }
 
         /**

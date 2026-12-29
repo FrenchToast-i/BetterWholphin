@@ -800,6 +800,24 @@ sealed interface AppPreference<Pref, T> {
                 setter = { prefs, _ -> prefs },
             )
 
+        /** Save servers, profiles, logins and settings to one file in Downloads. */
+        val ExportSettings =
+            AppClickablePreference<AppPreferences>(
+                title = R.string.export_settings,
+                summary = R.string.export_settings_summary,
+                getter = { },
+                setter = { prefs, _ -> prefs },
+            )
+
+        /** Restore servers, profiles, logins and settings from an exported file. */
+        val ImportSettings =
+            AppClickablePreference<AppPreferences>(
+                title = R.string.import_settings,
+                summary = R.string.import_settings_summary,
+                getter = { },
+                setter = { prefs, _ -> prefs },
+            )
+
         val Update =
             AppClickablePreference<AppPreferences>(
                 title = R.string.check_for_updates,
@@ -1362,6 +1380,25 @@ sealed interface AppPreference<Pref, T> {
                 summary = R.string.stream_server_url_summary,
             )
 
+        /**
+         * The household Streamystats address, used read-only for learned end-of-video picks.
+         *
+         * Local configuration like the TMDB key: the address never leaves the device except as a
+         * request to that address. The summary is fixed, so the address is not echoed back.
+         */
+        val StreamystatsUrl =
+            AppStringPreference<AppPreferences>(
+                title = R.string.streamystats_url,
+                defaultValue = "",
+                getter = { it.interfacePreferences.streamystatsUrl },
+                setter = { prefs, value ->
+                    prefs.updateInterfacePreferences {
+                        streamystatsUrl = value.trim().trimEnd('/')
+                    }
+                },
+                summary = R.string.streamystats_url_summary,
+            )
+
         val QuickConnect =
             AppClickablePreference<AppPreferences>(
                 title = R.string.quick_connect,
@@ -1535,17 +1572,20 @@ val basicPreferences =
                     }
                     add(AppPreference.TmdbApiKey)
                     add(AppPreference.StreamServerUrl)
+                    add(AppPreference.StreamystatsUrl)
                 },
         ),
         PreferenceGroup(
             title = R.string.settings_system,
             description = R.string.settings_group_system,
-            preferences =
-                listOf(
-                    AppPreference.InstalledVersion,
-                    AppPreference.BugReports,
-                    AppPreference.AdvancedSettings,
-                ),
+                            preferences =
+                    listOf(
+                        AppPreference.InstalledVersion,
+                        AppPreference.ExportSettings,
+                        AppPreference.ImportSettings,
+                        AppPreference.BugReports,
+                        AppPreference.AdvancedSettings,
+                    ),
         ),
     )
 

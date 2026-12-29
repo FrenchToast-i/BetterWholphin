@@ -69,10 +69,17 @@ fun SeerrDialog(
 
         SeerrDialogMode.Add -> {
             val currentUser by seerrVm.currentUser.collectAsState(null)
+            val currentServer by seerrVm.currentSeerrServer.collectAsState(null)
             val state by seerrVm.state.collectAsState()
             val serverAddedMessage = stringResource(R.string.seerr_server_added)
             LaunchedEffect(state.serverConnectionStatus) {
                 if (state.serverConnectionStatus == LoadingState.Success) {
+                    Toast.makeText(context, serverAddedMessage, Toast.LENGTH_SHORT).show()
+                    onDismissRequest.invoke()
+                }
+            }
+            LaunchedEffect(currentServer) {
+                if (currentServer != null) {
                     Toast.makeText(context, serverAddedMessage, Toast.LENGTH_SHORT).show()
                     onDismissRequest.invoke()
                 }
@@ -94,6 +101,7 @@ fun SeerrDialog(
                         initialUrl = state.initialUrl,
                         currentUsername = currentUser?.name,
                         status = state.serverConnectionStatus,
+                        autoSearchStatus = state.autoSearchStatus,
                         onSubmit = seerrVm::submitServer,
                         onResetStatus = seerrVm::resetStatus,
                         onDismissRequest = onDismissRequest,
@@ -160,6 +168,7 @@ fun AddSeerServerDialog(
     onSubmit: (url: String, username: String, passwordOrApiKey: String, method: SeerrAuthMethod) -> Unit,
     onResetStatus: () -> Unit,
     onDismissRequest: () -> Unit,
+    autoSearchStatus: String? = null,
 ) {
     var authMethod by remember { mutableStateOf<SeerrAuthMethod?>(null) }
     LaunchedEffect(status) {
@@ -203,6 +212,14 @@ fun AddSeerServerDialog(
         }
 
         null -> {
+            if (autoSearchStatus != null) {
+                Text(
+                    text = autoSearchStatus,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
             ChooseSeerrLoginType(
                 onDismissRequest = onDismissRequest,
                 onChoose = {

@@ -219,4 +219,29 @@ class TestFindIndexByNumberOrId {
                 Assert.assertEquals(1, index)
             }
         }
+
+    @Test
+    fun `Test fallback search ignores a special with the same number`() =
+        runTest {
+            val unnumbered =
+                BaseItem(
+                    BaseItemDto(
+                        id = UUID.randomUUID(),
+                        type = BaseItemKind.EPISODE,
+                        indexNumber = null,
+                        parentIndexNumber = 2,
+                        parentId = season2Id,
+                    ),
+                )
+            val list = listOf(epS00E02, unnumbered, epS02E02)
+            findIndexByNumberOrId(
+                targetNum = 2,
+                targetId = null,
+                list = BlockingList.of(list),
+                parentId = season2Id,
+                parentIndex = 2,
+            ).let { index ->
+                Assert.assertEquals(2, index)
+            }
+        }
 }

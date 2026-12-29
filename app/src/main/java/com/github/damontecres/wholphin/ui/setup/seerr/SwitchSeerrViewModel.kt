@@ -7,6 +7,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.infrastructure.ClientException
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.SeerrAuthMethod
+import com.github.damontecres.wholphin.services.LocalAutoSetupService
 import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.ServerPluginApi
@@ -32,6 +33,7 @@ class SwitchSeerrViewModel
         private val seerrService: SeerrService,
         private val serverRepository: ServerRepository,
         private val serverPluginApi: ServerPluginApi,
+        private val localAutoSetupService: LocalAutoSetupService,
     ) : ViewModel() {
         val currentUser = serverRepository.currentUserFlow
         val currentSeerrServer = seerrServerRepository.currentServer
@@ -51,11 +53,27 @@ class SwitchSeerrViewModel
                     } finally {
                         _state.update { it.copy(loading = LoadingState.Success) }
                     }
+                    autoFindSeerr()
                 }
             } else {
                 // Without the plugin there is nothing to fetch. Leaving the state on Loading
                 // showed an endless spinner on the add-Seerr-server page.
                 _state.update { it.copy(loading = LoadingState.Success) }
+                autoFindSeerr()
+            }
+        }
+
+        /**
+         * When no Seerr server is connected yet, search the local network and sign in with the
+         * local account. Runs beside the manual form, so the viewer can always type an address.
+         */
+        fun autoFindSeerr() {
+            if (seerrServerRepository.currentServerValue != null) return
+            if (_state.value.autoSearchStatus != null) return
+            viewModelScope.launchIO {
+                localAutoSetupService.autoConfigureSeerr { status ->
+                    _state.update { it.copy(autoSearchStatus = status) }
+                }
             }
         }
 
@@ -177,6 +195,7 @@ data class SwitchSeerrState(
     val loading: LoadingState = LoadingState.Pending,
     val serverConnectionStatus: LoadingState = LoadingState.Pending,
     val initialUrl: String? = null,
+    val autoSearchStatus: String? = null,
 )
 
 fun createUrls(url: String): List<HttpUrl> {

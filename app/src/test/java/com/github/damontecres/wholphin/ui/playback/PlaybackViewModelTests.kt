@@ -20,6 +20,7 @@ import com.github.damontecres.wholphin.preferences.SkipSegmentBehavior
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.services.DatePlayedService
+import com.github.damontecres.wholphin.services.EndPicksService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LiveStreamWarmup
@@ -101,6 +102,7 @@ class PlaybackViewModelTests {
     private val mockApi = mockk<ApiClient>(relaxed = true)
     private val mockNavigationManager = mockk<NavigationManager>(relaxed = true)
     private val mockPlaylistCreator = mockk<PlaylistCreator>(relaxed = true)
+    private val mockEndPicksService = mockk<EndPicksService>(relaxed = true)
     private val mockItemPlaybackDao = mockk<ItemPlaybackDao>(relaxed = true)
     private val mockServerRepository = mockk<ServerRepository>(relaxed = true)
     private val mockItemPlaybackRepository = mockk<ItemPlaybackRepository>(relaxed = true)
@@ -120,6 +122,8 @@ class PlaybackViewModelTests {
     private val mockLiveStreamWarmup =
         mockk<LiveStreamWarmup>(relaxed = true) {
             coEvery { take(any(), any(), any()) } returns null
+            coEvery { takeProvider(any(), any(), any()) } returns null
+            coEvery { hasServerWarm(any(), any(), any()) } returns false
         }
     private val mockWatchPartyService =
         mockk<WatchPartyService>(relaxed = true) {
@@ -141,6 +145,7 @@ class PlaybackViewModelTests {
             api = mockApi,
             navigationManager = mockNavigationManager,
             playlistCreator = mockPlaylistCreator,
+            endPicksService = mockEndPicksService,
             itemPlaybackDao = mockItemPlaybackDao,
             serverRepository = mockServerRepository,
             itemPlaybackRepository = mockItemPlaybackRepository,
@@ -434,6 +439,28 @@ class PlaybackViewModelTests {
             Assert.assertFalse(dtos[0].enableTranscoding == true)
             Assert.assertTrue(dtos[1].autoOpenLiveStream == true)
             Assert.assertFalse(dtos[1].enableTranscoding == true)
+        }
+
+    @Test
+    fun `Retry with transcoding keeps the current position`() =
+        runTest(testDispatcher) {
+            setupPreferences { cinemaMode = false }
+            coEvery { mockUserLibraryApi.getItem(movie.id) } returns successResponse(movie)
+
+            val viewModel = createViewModel(Destination.Playback(movie.id, 0L))
+            every { mockPlayer.currentPosition } returns 120_000L
+
+            viewModel.retryWithTranscoding()
+            testScheduler.advanceUntilIdle()
+
+            val startPositions = mutableListOf<Long>()
+            verify(exactly = 2) {
+                mockPlayer.setMediaItem(any<MediaItem>(), capture(startPositions))
+            }
+            Assert.assertEquals(120_000L, startPositions[1])
+            // The failed direct attempt loaded picks with no currentPlayback; the retry loads
+            // them again for the transcoded playback.
+            coVerify(exactly = 2) { mockEndPicksService.picksFor(any(), any()) }
         }
 
     @Test

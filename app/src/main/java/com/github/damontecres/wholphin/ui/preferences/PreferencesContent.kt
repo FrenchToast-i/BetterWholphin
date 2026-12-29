@@ -2,6 +2,8 @@ package com.github.damontecres.wholphin.ui.preferences
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.tv.material3.surfaceColorAtElevation
@@ -82,13 +85,18 @@ import com.github.damontecres.wholphin.preferences.screensaverPreferences
 import com.github.damontecres.wholphin.preferences.toExpressiveContrast
 import com.github.damontecres.wholphin.preferences.updateInterfacePreferences
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
+import com.github.damontecres.wholphin.services.ExportResult
+import com.github.damontecres.wholphin.services.ImportError
+import com.github.damontecres.wholphin.services.ImportResult
 import com.github.damontecres.wholphin.services.Release
 import com.github.damontecres.wholphin.services.SeerrConnectionStatus
 import com.github.damontecres.wholphin.services.UpdateChecker
+import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.ConfirmDialog
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.ScrollableDialog
+import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
 import com.github.damontecres.wholphin.ui.nav.Destination
@@ -194,6 +202,73 @@ fun PreferencesContent(
     var seerrDialogMode by remember { mutableStateOf<SeerrDialogMode>(SeerrDialogMode.None) }
     var showQuickConnectDialog by remember { mutableStateOf(false) }
     var showLocaleChoiceDialog by remember { mutableStateOf(false) }
+    var showExportConfirm by remember { mutableStateOf(false) }
+    var showImportConfirm by remember { mutableStateOf(false) }
+    var backupDialog by remember { mutableStateOf<BackupDialog?>(null) }
+
+    fun dialogFor(result: ExportResult): BackupDialog =
+        when (result) {
+            is ExportResult.Success ->
+                BackupDialog(
+                    context.getString(R.string.export_settings_done_title),
+                    context.getString(
+                        R.string.export_settings_done_body,
+                        result.location,
+                        result.summary.profiles,
+                        result.summary.servers,
+                        result.summary.seerrServers,
+                    ),
+                )
+
+            is ExportResult.Error ->
+                BackupDialog(
+                    context.getString(R.string.settings_backup_failed_title),
+                    context.getString(R.string.export_settings_failed_body, result.detail),
+                )
+        }
+
+    fun dialogFor(result: ImportResult): BackupDialog =
+        when (result) {
+            is ImportResult.Success ->
+                BackupDialog(
+                    context.getString(R.string.import_settings_done_title),
+                    context.getString(
+                        R.string.import_settings_done_body,
+                        result.summary.profiles,
+                        result.summary.servers,
+                        result.summary.seerrServers,
+                    ),
+                )
+
+            is ImportResult.Error -> {
+                val body =
+                    when (result.kind) {
+                        ImportError.INVALID_FILE -> context.getString(R.string.import_settings_invalid_file)
+                        ImportError.NEWER_VERSION -> context.getString(R.string.import_settings_newer_version)
+                        ImportError.FAILED ->
+                            context.getString(
+                                R.string.import_settings_failed_body,
+                                result.detail ?: context.getString(R.string.unknown),
+                            )
+                    }
+                BackupDialog(context.getString(R.string.settings_backup_failed_title), body)
+            }
+
+            ImportResult.NotFound ->
+                BackupDialog(
+                    context.getString(R.string.settings_backup_failed_title),
+                    context.getString(R.string.import_settings_invalid_file),
+                )
+        }
+
+    val importFileLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    backupDialog = dialogFor(viewModel.importSettingsFromUri(uri))
+                }
+            }
+        }
 
     LaunchedEffect(Unit) {
         viewModel.preferenceDataStore.data.collect {
@@ -776,6 +851,28 @@ fun PreferencesContent(
                                     )
                                 }
 
+                                AppPreference.ExportSettings -> {
+                                    ClickPreference(
+                                        title = stringResource(pref.title),
+                                        onClick = { showExportConfirm = true },
+                                        modifier = focusModifier,
+                                        summary = pref.summary(context, null),
+                                        onLongClick = {},
+                                        interactionSource = interactionSource,
+                                    )
+                                }
+
+                                AppPreference.ImportSettings -> {
+                                    ClickPreference(
+                                        title = stringResource(pref.title),
+                                        onClick = { showImportConfirm = true },
+                                        modifier = focusModifier,
+                                        summary = pref.summary(context, null),
+                                        onLongClick = {},
+                                        interactionSource = interactionSource,
+                                    )
+                                }
+
                                 SubtitleSettings.Reset -> {
                                     ClickPreference(
                                         title = stringResource(pref.title),
@@ -915,7 +1012,7 @@ fun PreferencesContent(
                                         } ?: 0
                                     ChoicePreference(
                                         title = stringResource(pref.title),
-                                        summary = players[selectedIndex].name,
+                                        summary = players.getOrNull(selectedIndex)?.name ?: value,
                                         interactionSource = interactionSource,
                                         possibleValues = players,
                                         selectedIndex = selectedIndex,
@@ -1181,6 +1278,46 @@ fun PreferencesContent(
                                     }
                                 }
 
+                                AppPreference.StreamystatsUrl -> {
+                                    var showUrlDialog by remember { mutableStateOf(false) }
+                                    ClickPreference(
+                                        title = stringResource(R.string.streamystats_url),
+                                        onClick = { showUrlDialog = true },
+                                        summary = stringResource(R.string.streamystats_url_summary),
+                                        interactionSource = interactionSource,
+                                        modifier = focusModifier,
+                                    )
+                                    if (showUrlDialog) {
+                                        val save = { value: String ->
+                                            scope.launch(ExceptionHandler()) {
+                                                preferences =
+                                                    viewModel.preferenceDataStore.updateData { prefs ->
+                                                        prefs.updateInterfacePreferences {
+                                                            streamystatsUrl = value.trim().trimEnd('/')
+                                                        }
+                                                    }
+                                            }
+                                            showUrlDialog = false
+                                        }
+                                        StringInputDialog(
+                                            input =
+                                                StringInput(
+                                                    title = stringResource(R.string.streamystats_url),
+                                                    value = effectivePreferences.interfacePreferences.streamystatsUrl,
+                                                    keyboardOptions =
+                                                        KeyboardOptions(
+                                                            autoCorrectEnabled = false,
+                                                            imeAction = ImeAction.Done,
+                                                        ),
+                                                    onSubmit = save,
+                                                ),
+                                            onSave = save,
+                                            onDismissRequest = { showUrlDialog = false },
+                                            elevation = 3.dp,
+                                        )
+                                    }
+                                }
+
                                 else -> {
                                     val value = pref.getter.invoke(effectivePreferences)
                                     ComposablePreference(
@@ -1234,6 +1371,80 @@ fun PreferencesContent(
                         showPinFlow = false
                     },
                     onDismissRequest = { showPinFlow = false },
+                )
+            }
+        }
+    }
+
+    if (showExportConfirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.export_settings_confirm_title),
+            body = stringResource(R.string.export_settings_confirm_body),
+            onCancel = { showExportConfirm = false },
+            onConfirm = {
+                showExportConfirm = false
+                scope.launch { backupDialog = dialogFor(viewModel.exportSettings()) }
+            },
+            confirmStringRes = R.string.export_settings,
+        )
+    }
+
+    if (showImportConfirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.import_settings_confirm_title),
+            body = stringResource(R.string.import_settings_confirm_body),
+            onCancel = { showImportConfirm = false },
+            onConfirm = {
+                showImportConfirm = false
+                scope.launch {
+                    when (val result = viewModel.importSettings()) {
+                        ImportResult.NotFound -> {
+                            try {
+                                importFileLauncher.launch(arrayOf("*/*"))
+                            } catch (ex: Exception) {
+                                backupDialog =
+                                    BackupDialog(
+                                        context.getString(R.string.settings_backup_failed_title),
+                                        context.getString(R.string.import_settings_picker_failed),
+                                    )
+                            }
+                        }
+
+                        else -> backupDialog = dialogFor(result)
+                    }
+                }
+            },
+            confirmStringRes = R.string.import_settings,
+        )
+    }
+
+    backupDialog?.let { dialog ->
+        val glass = LocalLiquidGlass.current
+        BasicDialog(onDismissRequest = { backupDialog = null }) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(20.dp),
+            ) {
+                Text(
+                    text = dialog.title,
+                    style =
+                        if (glass) {
+                            GlassType.sectionTitle
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        },
+                    color = LocalContentColor.current,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = dialog.body,
+                    color = LocalContentColor.current,
+                )
+                TextButton(
+                    stringRes = R.string.close,
+                    onClick = { backupDialog = null },
+                    glassFilled = glass,
                 )
             }
         }
@@ -1398,6 +1609,11 @@ data class CacheUsage(
     val imageMemoryUsed: Long,
     val imageMemoryMax: Long,
     val imageDiskUsed: Long,
+)
+
+private data class BackupDialog(
+    val title: String,
+    val body: String,
 )
 
 /**

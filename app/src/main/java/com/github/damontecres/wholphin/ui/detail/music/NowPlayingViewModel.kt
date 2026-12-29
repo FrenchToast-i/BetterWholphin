@@ -38,14 +38,11 @@ import com.github.damontecres.wholphin.ui.main.settings.MoveDirection
 import com.github.damontecres.wholphin.ui.onMain
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.util.GetItemsRequestHandler
-import com.github.damontecres.wholphin.util.WholphinDispatchers
-import com.mayakapps.kache.InMemoryKache
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,13 +55,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import org.jellyfin.sdk.api.client.ApiClient
-import org.jellyfin.sdk.api.client.exception.InvalidStatusException
-import org.jellyfin.sdk.api.client.extensions.get
-import org.jellyfin.sdk.api.client.extensions.post
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.ImageType
@@ -127,34 +120,7 @@ class NowPlayingViewModel
                 coerceInputValues = true
             }
 
-        private val lyricTransport =
-            object : LyricsTransport {
-                override suspend fun get(
-                    path: String,
-                    pathParameters: Map<String, String>,
-                ): LyricsHttpResponse =
-                    try {
-                        val response = api.get<JsonElement>(path, pathParameters = pathParameters)
-                        LyricsHttpResponse(response.status, response.content)
-                    } catch (ex: InvalidStatusException) {
-                        // The SDK throws on a non-2xx answer (the saved lyric's 404, remote search's
-                        // 403); the loader decides from the status, so hand it over as data.
-                        LyricsHttpResponse(ex.status, null)
-                    }
-
-                override suspend fun post(
-                    path: String,
-                    pathParameters: Map<String, String>,
-                ): LyricsHttpResponse =
-                    try {
-                        val response = api.post<JsonElement>(path, pathParameters = pathParameters)
-                        LyricsHttpResponse(response.status, response.content)
-                    } catch (ex: InvalidStatusException) {
-                        LyricsHttpResponse(ex.status, null)
-                    }
-            }
-
-        private val lyricLoader = LyricsLoader(lyricTransport, lyricSheetFormat)
+        private val lyricLoader = LyricsLoader(JellyfinLyricsTransport(api), lyricSheetFormat)
 
         /**
          * Fetches word-timed TTML from the ArchiveTune source APIs when the saved Jellyfin lyric is
@@ -315,13 +281,15 @@ class NowPlayingViewModel
         }
 
         /**
-         * The wall-clock time (Unix ms) of the audio the player is rendering right now, if the HLS
-         * playlist carries `EXT-X-PROGRAM-DATE-TIME`. Media3 maps that date onto the live window,
-         * so `windowStartTimeMs + currentPosition` follows buffering, reconnects and the sliding
-         * live playlist exactly. Null when the player or station has no programme-date-time, in
-         * which case the fixed-delay fallback is used.
+         * The station's printed `EXT-X-PROGRAM-DATE-TIME` time (Unix ms) of the audio the player
+         * is rendering right now. Media3 maps the playlist date onto the live window, so
+         * `windowStartTimeMs + currentPosition` follows buffering, reconnects and the sliding
+         * live playlist. This is the station's *printed* time; the caller adds the measured
+         * [StarRadioState.hlsCorrectionMs], which is about zero when the station's PDT matches
+         * its audio and positive when the station's PDT lags. Null when the player or station
+         * has no programme-date-time.
          */
-        private suspend fun playerStreamTimeMs(): Long? =
+        private suspend fun playerPrintedStreamTimeMs(): Long? =
             onMain {
                 val timeline = player.currentTimeline
                 if (timeline.isEmpty) return@onMain null
@@ -332,6 +300,30 @@ class NowPlayingViewModel
                 windowStartMs + player.currentPosition
             }
 
+        /**
+         * Real wall-clock time (Unix ms) of the audio being heard, or null when the HLS stream
+         * clock or its measured correction is not available yet (the caller then uses the
+         * fixed-delay fallback). The direct MP3 stream has no programme date time, so it always
+         * uses [currentRadioStreamDelayMs] instead of this clock.
+         */
+        private suspend fun playerStreamTimeMs(): Long? {
+            val printed = playerPrintedStreamTimeMs() ?: return null
+            val correction = starRadioService.state.value.hlsCorrectionMs ?: return null
+            return printed + correction
+        }
+
+        /**
+         * The fixed-delay fallback for the stream currently playing: the HLS live-edge delay
+         * for the playlist, or the direct MP3 delay when the player fell back to direct.mp3.
+         */
+        private suspend fun currentRadioStreamDelayMs(): Long {
+            val url =
+                onMain {
+                    player.currentMediaItem?.localConfiguration?.uri?.toString()
+                }
+            return StarRadioConfig.streamDelayMs(url)
+        }
+
         /** Audible song position from the player's stream time, or the fixed-delay estimate. */
         private suspend fun radioPositionMs(
             nowPlaying: StarNowPlaying?,
@@ -341,7 +333,12 @@ class NowPlayingViewModel
             if (streamTimeMs != null) {
                 StarRadioPosition.audiblePositionAtStreamTimeMs(nowPlaying, streamTimeMs)?.let { return it }
             }
-            return StarRadioPosition.audiblePositionMs(nowPlaying, fetchedAtMs, SystemClock.elapsedRealtime())
+            return StarRadioPosition.audiblePositionMs(
+                nowPlaying,
+                fetchedAtMs,
+                SystemClock.elapsedRealtime(),
+                currentRadioStreamDelayMs(),
+            )
         }
 
         private suspend fun updateRadioTrack(
@@ -389,8 +386,9 @@ class NowPlayingViewModel
                     } else {
                         // Fallback when the station or player has no programme-date-time.
                         val now = SystemClock.elapsedRealtime()
+                        val delayMs = currentRadioStreamDelayMs()
                         val remainingHold =
-                            StarRadioPosition.switchHoldMs(next, StarRadioConfig.STREAM_DELAY_MS) -
+                            StarRadioPosition.switchHoldMs(next, delayMs) -
                                 (now - nextFetchedAt).coerceAtLeast(0L)
                         if (remainingHold <= 0L) break
                         pos =
@@ -399,7 +397,7 @@ class NowPlayingViewModel
                                 next,
                                 nextFetchedAt,
                                 now,
-                                StarRadioConfig.STREAM_DELAY_MS,
+                                delayMs,
                             )
                     }
                     val lyricIndex =
@@ -454,6 +452,7 @@ class NowPlayingViewModel
                                     current,
                                     fetchedAt,
                                     SystemClock.elapsedRealtime(),
+                                    currentRadioStreamDelayMs(),
                                 )
                         val index = LyricScroller.indexAt(lyrics.lyrics, lyrics.offsetMs + pos)
                         state.update {
@@ -483,6 +482,7 @@ class NowPlayingViewModel
                             current,
                             fetchedAt,
                             SystemClock.elapsedRealtime(),
+                            currentRadioStreamDelayMs(),
                         )
                 state.update { it.copy(radioPositionMs = pos) }
                 delay(500.milliseconds)
@@ -493,48 +493,14 @@ class NowPlayingViewModel
             itemId: UUID,
             radio: StarNowPlaying? = null,
         ): LyricOutcome {
-            val base =
-                lyricCache.getOrPut(itemId) {
-                    lyricLoader.load(itemId)
-                } ?: LyricOutcome.Unavailable
-            if (radio == null || base !is LyricOutcome.Loaded || WordHighlight.hasCues(base.sheet.lyrics)) {
-                return base
-            }
-            // The saved Jellyfin lyric is line-only (the household account cannot use the plugin's
-            // Manage-lyrics routes). Look for word-timed TTML through the ArchiveTune source APIs
-            // once per song; a failure keeps the saved line-timed lyric.
-            return radioTtmlCache.getOrPut(itemId) {
-                val query = TtmlQuery.from(radio)
-                val upgraded = query?.let { radioTtmlFetcher.fetch(it) }
-                if (upgraded != null) {
-                    lyricCache.put(itemId, upgraded)
-                    upgraded
-                } else {
-                    // Cache the line-only fallback too, so a song with no word source does not
-                    // re-query every source on every reload.
-                    base
-                }
-            } ?: base
-        }
-
-        companion object {
-            /**
-             * Per-item lyric answers, including "no lyrics" and "no permission".
-             *
-             * The cache lives on the class rather than the instance because leaving and
-             * reopening Now Playing builds a new view model: the viewer's move between screens
-             * must not refetch the lyric or repeat the remote search for the same song.
-             */
-            private val lyricCache =
-                InMemoryKache<UUID, LyricOutcome>(20) {
-                    creationScope = CoroutineScope(WholphinDispatchers.IO)
-                }
-
-            /** Per-song word-timed fallback answers, including a failed lookup. */
-            private val radioTtmlCache =
-                InMemoryKache<UUID, LyricOutcome>(20) {
-                    creationScope = CoroutineScope(WholphinDispatchers.IO)
-                }
+            // The saved lyric first; a line-only answer is upgraded to word-timed TTML through
+            // the ArchiveTune source APIs once per song (shared with the Live TV player).
+            return RadioLyricsCache.load(
+                itemId = itemId,
+                radio = radio,
+                loadBase = { lyricLoader.load(itemId) },
+                upgrade = { nowPlaying -> TtmlQuery.from(nowPlaying)?.let { radioTtmlFetcher.fetch(it) } },
+            )
         }
 
         private fun listenForBackdrop() {
@@ -657,7 +623,9 @@ class NowPlayingViewModel
                         current.currentMediaItem.radioBaseUrl ?: StarRadioConfig.DEFAULT_BASE_URL,
                     )
                 } else {
-                    if (player.isPlaying) player.pause() else player.play()
+                    onMain {
+                        if (player.isPlaying) player.pause() else player.play()
+                    }
                 }
                 controllerViewState.pulseControls()
             }
@@ -666,7 +634,12 @@ class NowPlayingViewModel
             navigationManager.goBack()
         }
 
-        fun playNext(index: Int) = viewModelScope.launchDefault { musicService.moveQueue(index, 1) }
+        fun playNext(index: Int) =
+            viewModelScope.launchDefault {
+                val current = state.value.musicServiceState.currentIndex
+                val target = playNextTargetIndex(index, current) ?: return@launchDefault
+                musicService.moveQueue(index, target)
+            }
 
         fun removeFromQueue(index: Int) = viewModelScope.launchDefault { musicService.removeFromQueue(index) }
 
@@ -754,4 +727,18 @@ class NowPlayingViewModel
                 initVisualizer()
             }
         }
+    }
+
+/**
+ * The queue index an item at [index] must move to so it plays immediately after the current
+ * item, or null when it is already current or next.
+ */
+internal fun playNextTargetIndex(
+    index: Int,
+    currentIndex: Int,
+): Int? =
+    when {
+        index == currentIndex || index == currentIndex + 1 -> null
+        index > currentIndex -> currentIndex + 1
+        else -> currentIndex
     }

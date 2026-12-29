@@ -682,6 +682,7 @@ class DiscoverSeriesViewModel
                 val currentRequest =
                     tv.mediaInfo?.requests?.firstOrNull {
                         it.status == RequestStatus.PENDING.status &&
+                            it.is4k == request.is4k &&
                             it.requestedBy?.id == currentUserId
                     }
                 var requested = false
@@ -755,7 +756,10 @@ class DiscoverSeriesViewModel
 
         fun cancelRequest(id: Int) {
             viewModelScope.launchIO {
-                state.value.tvSeries.successValue?.mediaInfo?.requests?.firstOrNull()?.let {
+                val currentUserId = seerrServerRepository.currentUserId.first()
+                state.value.tvSeries.successValue?.mediaInfo?.requests
+                    ?.firstOrNull { it.requestedBy?.id == currentUserId }
+                    ?.let {
                     // TODO handle multiple requests? Or just delete self's request?
                     try {
                         seerrService.api.requestApi.requestRequestIdDelete(it.id.toString())

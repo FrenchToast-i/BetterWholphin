@@ -3,7 +3,9 @@ package com.github.damontecres.wholphin.data.model
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import kotlinx.serialization.Serializable
 
+@Serializable
 enum class NavPinType {
     PINNED,
     UNPINNED,
@@ -12,6 +14,7 @@ enum class NavPinType {
 /**
  * Stores preference information about nav drawer items such as its order and whether to show or put in More
  */
+@Serializable
 @Entity(
     foreignKeys = [
         ForeignKey(

@@ -4,7 +4,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.jellyfin.sdk.model.serializer.toUUID
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
@@ -30,20 +33,45 @@ object StarRadioConfig {
     const val POLL_INTERVAL_MS: Long = 12_000L
 
     /**
-     * How far the audio heard in the app is behind the station's own clock.
+     * How far the audio heard through the HLS stream is behind the station's own clock when no
+     * HLS stream clock is available (the fallback path).
      *
      * The station serves 2 s HLS segments, and Media3 starts a live HLS stream three target
-     * durations (6 s) behind the playlist's live edge. The newest segment is written about
-     * 0.6-1.6 s after the audio it holds was fed to the encoder, and the player adds a small audio
-     * pipeline buffer, so the heard audio lags `now-playing.json` by about 7.3 s. The station
-     * position used for lyrics and the transport subtracts this delay so they follow what is heard.
+     * durations (6 s) behind the playlist's live edge. The player's audio buffer adds about
+     * 0.3 s, so the heard audio lags `now-playing.json` by about 6.3 s. The station position used
+     * for lyrics and the transport subtracts this delay so they follow what is heard.
      *
-     * This constant is the fallback when the station or player does not provide the exact
-     * mapping: `now-playing.json` now carries `serverTimeMs` and the HLS playlist carries
-     * `EXT-X-PROGRAM-DATE-TIME`, so the normal path uses the player's own stream time
-     * (`windowStartTimeMs + currentPosition`) against the station clock instead of this delay.
+     * The station's `EXT-X-PROGRAM-DATE-TIME` labels now match the audio (measured at about
+     * 0.1-0.2 s in December 2026, after the server fix), so the normal path uses the player's
+     * HLS stream time (`windowStartTimeMs + currentPosition`) corrected by the measured offset
+     * from [StarHlsClockTracker], which is about zero for a correct station and still corrects
+     * a station whose PDT regresses behind the audio. This constant is only the fallback when
+     * the playlist has no PDT or no correction has been measured yet.
      */
-    const val STREAM_DELAY_MS: Long = 7_300L
+    const val STREAM_DELAY_MS: Long = 6_300L
+
+    /**
+     * How far the direct MP3 stream heard in the app is behind the station's own clock.
+     *
+     * The direct MP3 has no `EXT-X-PROGRAM-DATE-TIME` timeline, and its real heard delay is
+     * about 1.5 s (measured at 1520 ms against the station clock, December 2026), much shorter
+     * than the HLS live-edge delay. It is kept separate from [STREAM_DELAY_MS] so the fallback
+     * after an HLS error does not overcorrect the lyrics.
+     */
+    const val DIRECT_STREAM_DELAY_MS: Long = 1_500L
+
+    /** The fallback stream delay for the stream URL currently playing (HLS or direct MP3). */
+    fun streamDelayMs(streamUrl: String?): Long {
+        val path = streamUrl?.trim()?.substringBefore('?')?.substringBefore('#').orEmpty()
+        return if (path.endsWith("/direct.mp3", ignoreCase = true)) {
+            DIRECT_STREAM_DELAY_MS
+        } else {
+            STREAM_DELAY_MS
+        }
+    }
+
+    /** How often the station's HLS playlist is polled to measure its real stream clock. */
+    const val HLS_CLOCK_POLL_MS: Long = 400L
 
     /** The fast poll interval used while an item is about to end or a jingle is on air. */
     const val FAST_POLL_INTERVAL_MS: Long = 1_500L
@@ -85,6 +113,25 @@ object StarRadioConfig {
     fun nowPlayingUrl(baseUrl: String = DEFAULT_BASE_URL): String = "${stationRoot(baseUrl)}/now-playing.json"
 
     fun iconUrl(baseUrl: String = DEFAULT_BASE_URL): String = "${stationRoot(baseUrl)}/icon.png"
+
+    /**
+     * The station's base address when [streamUrl] is one of its streams, else null.
+     *
+     * A Live TV channel only hands the player its provider stream URL (for example
+     * `http://192.168.1.88:8102/star1025/index.m3u8`). Finding the station path in that URL is
+     * what lets the Live TV player recognize Star 102.5 and read the same now-playing feed and
+     * lyrics as the Music tab.
+     */
+    fun baseUrlForStream(streamUrl: String?): String? {
+        val trimmed = streamUrl?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val marker = STATION_PATH.lowercase()
+        val pathIndex = trimmed.lowercase().indexOf(marker)
+        if (pathIndex <= 0) return null
+        val after = trimmed.getOrNull(pathIndex + marker.length)
+        if (after != null && after != '/' && after != '?' && after != '#') return null
+        return trimmed.substring(0, pathIndex).trimEnd('/').ifEmpty { null }
+    }
 }
 
 enum class StarItemKind {
@@ -229,11 +276,14 @@ object StarRadioPosition {
     /**
      * The station's position in [nowPlaying] at a stream time, using the player's own clock.
      *
-     * [streamTimeUtcMs] is the wall-clock time of the audio the player is rendering, derived from
-     * the HLS `EXT-X-PROGRAM-DATE-TIME` timeline (`windowStartTimeMs + currentPosition`). Both
-     * timestamps are Unix ms from the station, so their difference is exact and includes playlist
-     * lag, rebuffering, pauses and song transitions. Returns null when the station does not send
-     * [StarNowPlaying.serverTimeMs], so the caller can use the old fixed-delay estimate.
+     * [streamTimeUtcMs] is the real wall-clock time of the audio the player is rendering. The
+     * HLS `EXT-X-PROGRAM-DATE-TIME` timeline (`windowStartTimeMs + currentPosition`) gives the
+     * station's printed time, corrected with [pdtCorrectionMs]. A correct station needs about
+     * zero correction because its PDT matches the audio; the correction stays because a
+     * station whose PDT lags behind the audio is still handled. Both timestamps are Unix ms
+     * from the station, so their difference is exact and includes playlist lag, rebuffering,
+     * pauses and song transitions. Returns null when the station does not send
+     * [StarNowPlaying.serverTimeMs], so the caller can use the fixed-delay estimate.
      *
      * The result is not clamped below zero: a value below zero means the station has moved on to
      * this item while the listener still hears the end of the previous one.
@@ -241,18 +291,20 @@ object StarRadioPosition {
     fun elapsedAtStreamTimeMs(
         nowPlaying: StarNowPlaying?,
         streamTimeUtcMs: Long,
+        pdtCorrectionMs: Long = 0L,
     ): Long? {
         val serverTimeMs = nowPlaying?.serverTimeMs?.takeIf { it > 0L } ?: return null
         val elapsedMs = (nowPlaying.elapsedSeconds * 1000.0).roundToLong().coerceAtLeast(0L)
-        return elapsedMs + (streamTimeUtcMs - serverTimeMs)
+        return elapsedMs + (streamTimeUtcMs + pdtCorrectionMs - serverTimeMs)
     }
 
     /** The audible position in [nowPlaying] at [streamTimeUtcMs], clamped to its duration. */
     fun audiblePositionAtStreamTimeMs(
         nowPlaying: StarNowPlaying?,
         streamTimeUtcMs: Long,
+        pdtCorrectionMs: Long = 0L,
     ): Long? {
-        val raw = elapsedAtStreamTimeMs(nowPlaying, streamTimeUtcMs) ?: return null
+        val raw = elapsedAtStreamTimeMs(nowPlaying, streamTimeUtcMs, pdtCorrectionMs) ?: return null
         val durationMs =
             nowPlaying?.durationSeconds
                 ?.takeIf { it.isFinite() && it > 0.0 }
@@ -297,6 +349,244 @@ object StarRadioPosition {
     }
 }
 
+/** The item the listener is actually hearing, and its position in that item. */
+data class AudibleRadioItem(
+    val nowPlaying: StarNowPlaying,
+    val positionMs: Long,
+)
+
+/**
+ * Which item the ears are hearing at a given clock, for surfaces other than the Music tab.
+ *
+ * The station feed switches to the next song when the station clock reaches its start. The audio
+ * in the room is behind that clock, so right after a switch the listener still hears the end of
+ * the previous song. With a stream clock (HLS programme date time) the boundary is exact: the
+ * next item's raw elapsed time is negative until its first sample is audible. Without one, the
+ * same hold is measured with the fallback stream delay.
+ */
+object StarRadioTimeline {
+    fun audibleAtStreamTimeMs(
+        feed: StarNowPlaying?,
+        previous: StarNowPlaying?,
+        streamTimeUtcMs: Long,
+    ): AudibleRadioItem? {
+        if (feed == null) return null
+        val raw = StarRadioPosition.elapsedAtStreamTimeMs(feed, streamTimeUtcMs) ?: return null
+        if (raw >= 0L) {
+            val position = StarRadioPosition.audiblePositionAtStreamTimeMs(feed, streamTimeUtcMs) ?: return null
+            return AudibleRadioItem(feed, position)
+        }
+        if (previous == null) return AudibleRadioItem(feed, 0L)
+        val durationMs = durationMs(previous)
+        val position =
+            if (durationMs != null) {
+                (durationMs + raw).coerceIn(0L, durationMs)
+            } else {
+                0L
+            }
+        return AudibleRadioItem(previous, position)
+    }
+
+    fun audibleAtElapsedTimeMs(
+        feed: StarNowPlaying?,
+        previous: StarNowPlaying?,
+        fetchedAtMs: Long,
+        nowElapsedMs: Long,
+        delayMs: Long,
+    ): AudibleRadioItem? {
+        if (feed == null) return null
+        val delay = delayMs.coerceAtLeast(0L)
+        val elapsedAtFetchMs = (feed.elapsedSeconds * 1000.0).roundToLong().coerceAtLeast(0L)
+        val sinceFetchMs = (nowElapsedMs - fetchedAtMs).coerceAtLeast(0L)
+        if (elapsedAtFetchMs + sinceFetchMs >= delay) {
+            return AudibleRadioItem(
+                feed,
+                StarRadioPosition.audiblePositionMs(feed, fetchedAtMs, nowElapsedMs, delay),
+            )
+        }
+        if (previous == null) return AudibleRadioItem(feed, 0L)
+        val position =
+            StarRadioPosition.previousPositionDuringHold(
+                previous = previous,
+                next = feed,
+                nextFetchedAtMs = fetchedAtMs,
+                nowMs = nowElapsedMs,
+                delayMs = delay,
+            )
+        return AudibleRadioItem(previous, position)
+    }
+
+    private fun durationMs(item: StarNowPlaying): Long? =
+        item.durationSeconds
+            ?.takeIf { it.isFinite() && it > 0.0 }
+            ?.let { (it * 1000.0).roundToLong() }
+}
+
+/**
+ * One segment of the station's HLS playlist.
+ *
+ * [key] identifies the segment across playlist refreshes (media sequence plus its index in the
+ * playlist, or the URI when the playlist has no media sequence). [pdtStartMs] and [pdtEndMs]
+ * are the station's printed `EXT-X-PROGRAM-DATE-TIME` times in Unix ms, when present.
+ */
+data class StarHlsSegment(
+    val key: String,
+    val pdtStartMs: Long?,
+    val durationMs: Long,
+) {
+    val pdtEndMs: Long? get() = pdtStartMs?.let { it + durationMs }
+}
+
+/** Parses the newest segment out of the station's HLS media playlist. */
+internal object StarHlsPlaylist {
+    private val pdtFormatter: DateTimeFormatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME
+
+    fun newestSegment(body: String): StarHlsSegment? {
+        if (body.isBlank()) return null
+        var mediaSequence: Long? = null
+        var pdtStartMs: Long? = null
+        var nextPdtMs: Long? = null
+        var durationMs: Long? = null
+        var index = 0
+        var newest: StarHlsSegment? = null
+        for (raw in body.lineSequence()) {
+            val line = raw.trim()
+            when {
+                line.startsWith("#EXT-X-MEDIA-SEQUENCE:") ->
+                    mediaSequence = line.substringAfter(':').trim().toLongOrNull()
+                line.startsWith("#EXT-X-PROGRAM-DATE-TIME:") -> {
+                    val pdt = parseProgramDateTime(line.substringAfter(':').trim())
+                    pdtStartMs = pdt
+                    if (pdt != null) nextPdtMs = pdt
+                }
+                line.startsWith("#EXTINF:") ->
+                    durationMs =
+                        line.substringAfter(':').substringBefore(',').trim().toDoubleOrNull()
+                            ?.takeIf { it.isFinite() && it > 0.0 }
+                            ?.let { (it * 1000.0).roundToLong() }
+                line.isNotEmpty() && !line.startsWith('#') -> {
+                    val duration = durationMs
+                    if (duration != null) {
+                        val start = pdtStartMs ?: nextPdtMs
+                        val key = mediaSequence?.let { (it + index).toString() } ?: line
+                        newest = StarHlsSegment(key, start, duration)
+                        if (start != null) nextPdtMs = start + duration
+                    }
+                    pdtStartMs = null
+                    durationMs = null
+                    index += 1
+                }
+            }
+        }
+        return newest
+    }
+
+    internal fun parseProgramDateTime(raw: String): Long? {
+        if (raw.isEmpty()) return null
+        // The station writes the offset as +0000; java.time wants +00:00.
+        val normalized =
+            if (raw.length >= 5) {
+                val tail = raw.takeLast(5)
+                if ((tail[0] == '+' || tail[0] == '-') && tail.drop(1).all { it.isDigit() }) {
+                    raw.dropLast(2) + ":" + raw.takeLast(2)
+                } else {
+                    raw
+                }
+            } else {
+                raw
+            }
+        return runCatching {
+            OffsetDateTime.parse(normalized, pdtFormatter).toInstant().toEpochMilli()
+        }.getOrNull()
+    }
+}
+
+/**
+ * Measures how far the station's HLS `EXT-X-PROGRAM-DATE-TIME` labels run behind the real time
+ * of the audio in the segments.
+ *
+ * A station whose ffmpeg HLS encoder prints a PDT that drifts behind wall clock makes the
+ * player's `windowStartTimeMs + currentPosition` later than the real time of the heard audio.
+ * Each new segment appears in the playlist shortly after its audio has played out on the
+ * station. The midpoint between the poll that did not see the segment and the poll that did is
+ * compared with the segment's PDT end; the correction is the median of the recent estimates.
+ * A station whose PDT matches its audio (the server fixed in December 2026 publishes within
+ * about 0.15 s) therefore gives about zero correction, and a station that regresses to a
+ * lagging PDT still gives a positive correction. [serverEpochOffsetMs] converts the client's
+ * elapsed-realtime clock to station Unix time (`serverTimeMs - fetchedAtMs` from the
+ * now-playing feed), so a client/server wall-clock difference does not leak into the
+ * correction.
+ */
+class StarHlsClockTracker(
+    private val windowSize: Int = 5,
+    private val maxPollGapMs: Long = 2_000L,
+) {
+    data class State(
+        val lastPollElapsedMs: Long? = null,
+        val newestKey: String? = null,
+        val estimatesMs: List<Long> = emptyList(),
+        val correctionMs: Long? = null,
+    )
+
+    fun onPlaylist(
+        state: State,
+        body: String,
+        polledAtElapsedMs: Long,
+        serverEpochOffsetMs: Long?,
+    ): State {
+        val newest = StarHlsPlaylist.newestSegment(body)
+        val pdtEndMs = newest?.pdtEndMs
+        if (newest == null || pdtEndMs == null || serverEpochOffsetMs == null) {
+            return State(lastPollElapsedMs = polledAtElapsedMs)
+        }
+        val lastPoll = state.lastPollElapsedMs
+        val previousKey = state.newestKey
+        if (previousKey == null) {
+            return State(
+                lastPollElapsedMs = polledAtElapsedMs,
+                newestKey = newest.key,
+            )
+        }
+        if (previousKey == newest.key) {
+            return state.copy(lastPollElapsedMs = polledAtElapsedMs)
+        }
+        val raw =
+            if (lastPoll != null && polledAtElapsedMs - lastPoll in 0L..maxPollGapMs) {
+                val seenServerMs = (lastPoll + polledAtElapsedMs) / 2 + serverEpochOffsetMs
+                seenServerMs - pdtEndMs
+            } else {
+                null
+            }
+        if (raw == null || raw !in -10_000L..120_000L) {
+            return state.copy(
+                lastPollElapsedMs = polledAtElapsedMs,
+                newestKey = newest.key,
+            )
+        }
+        val previousCorrection = state.correctionMs
+        val estimates =
+            if (previousCorrection != null && abs(raw - previousCorrection) > 1_500L) {
+                // An encoder restart or clock jump: start a fresh window at once.
+                listOf(raw)
+            } else {
+                (state.estimatesMs + raw).takeLast(windowSize)
+            }
+        val sorted = estimates.sorted()
+        val median =
+            if (sorted.size % 2 == 0) {
+                (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2
+            } else {
+                sorted[sorted.size / 2]
+            }
+        return State(
+            lastPollElapsedMs = polledAtElapsedMs,
+            newestKey = newest.key,
+            estimatesMs = estimates,
+            correctionMs = median,
+        )
+    }
+}
+
 /** Whether a new now-playing answer describes a different item than the previous one. */
 fun starRadioTrackChanged(
     previous: StarNowPlaying?,
@@ -312,6 +602,11 @@ data class StarRadioState(
     val fetchedAtMs: Long = 0L,
     /** null before the first answer, true after success, false when the last fetch failed. */
     val reachable: Boolean? = null,
+    /**
+     * Measured ms to add to the player's HLS PDT clock to get the real time of the heard
+     * audio; null until the playlist clock has been observed (the caller then falls back).
+     */
+    val hlsCorrectionMs: Long? = null,
 )
 
 /**

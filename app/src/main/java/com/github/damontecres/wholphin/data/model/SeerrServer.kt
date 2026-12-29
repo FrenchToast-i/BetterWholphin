@@ -50,6 +50,7 @@ data class SeerrServer(
     ],
     primaryKeys = ["jellyfinUserRowId", "serverId"],
 )
+@Serializable
 data class SeerrUser(
     val jellyfinUserRowId: Int,
     val serverId: Int,
@@ -65,6 +66,7 @@ data class SeerrUser(
 /**
  * The method used to authenticate a user to the server
  */
+@Serializable
 enum class SeerrAuthMethod {
     LOCAL,
     JELLYFIN,

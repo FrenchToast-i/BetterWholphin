@@ -254,9 +254,15 @@ internal fun RenovatedHomeContent(
             // bar's profile disc would then keep focus, leaving the carousel unreachable by
             // left/right. The loop also stops as soon as the viewer moves into the shelves.
             repeat(80) {
-                if (initialFocusTaken || heroFocused) {
+                if (heroFocused) {
                     initialFocusTaken = true
                     listState.scrollToItem(0)
+                    return@LaunchedEffect
+                }
+                if (initialFocusTaken) {
+                    // A shelf took focus instead (the viewer moved into the page before the
+                    // hero reported focus). Leave the list where the viewer is instead of
+                    // pulling it back to the top.
                     return@LaunchedEffect
                 }
                 runCatching { leadFocus.requestFocus() }

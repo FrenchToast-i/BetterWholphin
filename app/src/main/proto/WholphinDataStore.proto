@@ -279,6 +279,9 @@ message InterfacePreferences {
   // The light string hangs along the top of the app; snowfall falls across every non-player page.
   bool christmas_lights = 26;
   ChristmasSnowLevel christmas_snow = 27;
+  // Base URL of the household Streamystats server, used read-only for learned end-of-video picks.
+  // Stored only on this device; blank means the Jellyfin-only fallback is used.
+  string streamystats_url = 28;
 }
 
 message AdvancedPreferences {

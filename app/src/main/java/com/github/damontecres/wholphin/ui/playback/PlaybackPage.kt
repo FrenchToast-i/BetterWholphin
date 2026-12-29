@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +59,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -85,6 +87,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.children
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.PlayerSurface
@@ -101,6 +106,7 @@ import com.github.damontecres.wholphin.preferences.DpadSeekMode
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.skipBackOnResume
+import com.github.damontecres.wholphin.services.StarRadioConfig
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.AspectRatios
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
@@ -132,6 +138,7 @@ import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.Media3SubtitleOverride
 import io.github.peerless2012.ass.media.widget.AssSubtitleView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.extensions.ticks
 import timber.log.Timber
@@ -237,6 +244,57 @@ fun PlaybackPageContent(
     val phonePortrait = isPhonePortrait()
     // Measured height of the player deck, used to lift subtitles clear of the controls.
     var controllerHeight by remember { mutableStateOf(0.dp) }
+    // The end-of-video picks show during the last seconds or credits as well as at STATE_ENDED,
+    // but never while the playlist still has a next episode to offer.
+    val nearEnd by
+        produceState(
+            initialValue = false,
+            key1 = player,
+            key2 = state.endPicks,
+            key3 = state.hasNext,
+        ) {
+            while (true) {
+                val duration = player.duration
+                val position = player.currentPosition
+                value = duration > 0L && position >= duration - END_PICKS_LEAD_MS
+                delay(400)
+            }
+        }
+    val endPicksVisible =
+        !state.isLiveTv &&
+            state.endPicks.isNotEmpty() &&
+            !state.hasNext &&
+            state.nextUp == null &&
+            !state.endPicksDismissed &&
+            (state.endScreen || state.creditsReached || nearEnd)
+
+    // A Star 102.5 Live TV channel is the radio station behind a logo video: show the same
+    // synced lyric sheet as the Music tab, on the video player's own programme-date-time clock.
+    val liveRadioLyricsViewModel: LiveTvRadioLyricsViewModel = hiltViewModel()
+    val liveRadioBaseUrl =
+        remember(state.isLiveTv, state.currentPlayback?.mediaSourceInfo?.path) {
+            if (state.isLiveTv) {
+                StarRadioConfig.baseUrlForStream(state.currentPlayback?.mediaSourceInfo?.path)
+            } else {
+                null
+            }
+        }
+    LaunchedEffect(liveRadioBaseUrl, player) {
+        if (liveRadioBaseUrl == null) {
+            liveRadioLyricsViewModel.unbind()
+            return@LaunchedEffect
+        }
+        liveRadioLyricsViewModel.bind(liveRadioBaseUrl)
+        try {
+            while (isActive) {
+                liveRadioLyricsViewModel.tick(playerStreamTimeMs(player), player.currentPosition)
+                delay(150.milliseconds)
+            }
+        } finally {
+            liveRadioLyricsViewModel.unbind()
+        }
+    }
+    val liveRadioLyrics by liveRadioLyricsViewModel.state.collectAsState()
 
     val prefs = preferences.appPreferences.playbackPreferences
     val scope = rememberCoroutineScope()
@@ -305,7 +363,7 @@ fun PlaybackPageContent(
         )
     }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
-    LaunchedEffect(playbackSpeed) { player.setPlaybackSpeed(playbackSpeed) }
+    LaunchedEffect(player, playbackSpeed) { player.setPlaybackSpeed(playbackSpeed) }
 
     LaunchedEffect(state.currentPlayback?.subtitleDelay) {
         (player as? MpvPlayer)?.subtitleDelay =
@@ -367,10 +425,10 @@ fun PlaybackPageContent(
         seekBarState.onValueChange(skipPosition)
     }
     val keyHandler =
-        remember(preferences) {
+        remember(preferences, player, state.nextUp == null, state.isLiveTv, endPicksVisible) {
             PlaybackKeyHandler(
                 player = player,
-                controlsEnabled = state.nextUp == null,
+                controlsEnabled = state.nextUp == null && !endPicksVisible,
                 skipWithLeftRight = true,
                 seekForward = preferences.appPreferences.playbackPreferences.skipForwardMs.milliseconds,
                 seekBack = preferences.appPreferences.playbackPreferences.skipBackMs.milliseconds,
@@ -407,7 +465,7 @@ fun PlaybackPageContent(
                 onChannelStep = { step -> viewModel.stepChannel(step) },
                 nextEpisodeAvailable = {
                     val s = viewModel.state.value
-                    !s.isLiveTv && (s.hasNext || s.nextUp != null)
+                    !s.isLiveTv && (s.hasNext || s.nextUp != null || s.endPicks.isNotEmpty())
                 },
             )
         }
@@ -473,19 +531,25 @@ fun PlaybackPageContent(
 
     val showSegment =
         state.currentSegment?.interacted == false &&
-            state.nextUp == null && !controllerViewState.controlsVisible && skipIndicatorDuration == 0L
+            state.nextUp == null && !endPicksVisible && !controllerViewState.controlsVisible && skipIndicatorDuration == 0L
     BackHandler(showSegment) {
         viewModel.updateSegment(state.currentSegment?.segment?.id, true)
     }
 
     Box(
         modifier
-            .background(if (state.nextUp == null) Color.Black else MaterialTheme.colorScheme.background),
+            .background(
+                if (state.nextUp == null && !endPicksVisible) {
+                    Color.Black
+                } else {
+                    MaterialTheme.colorScheme.background
+                },
+            ),
     ) {
         val expressive = LocalMaterialExpressive.current
         val playerSize by
             animateFloatAsState(
-                targetValue = if (state.nextUp == null) 1f else .6f,
+                targetValue = if (state.nextUp == null && !endPicksVisible) 1f else .6f,
                 animationSpec =
                     if (expressive) {
                         expressiveSpatialSpec()
@@ -789,6 +853,24 @@ fun PlaybackPageContent(
                 )
             }
 
+            // The radio lyric sheet for a Star 102.5 Live TV channel. Drawn under the player
+            // controls so the transport stays on top; it takes no focus.
+            val liveLyricsSheet = liveRadioLyrics.lyrics
+            if (liveLyricsSheet != null) {
+                LiveTvRadioLyricsPane(
+                    lyrics = liveLyricsSheet,
+                    currentLyricPosition = liveRadioLyrics.currentLyricIndex,
+                    positionMs = liveRadioLyrics.positionMs,
+                    modifier =
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(WindowInsets.systemBars.asPaddingValues())
+                            .padding(horizontal = 24.dp, vertical = 32.dp)
+                            .width(340.dp)
+                            .fillMaxHeight(0.78f),
+                )
+            }
+
             // The playback controls
 
             PlaybackOverlay(
@@ -919,6 +1001,35 @@ fun PlaybackPageContent(
                     modifier = Modifier.focusRequester(focusRequester),
                 )
             }
+        }
+
+        // End-of-video picks: three learned suggestions, first card focused.
+        BackHandler(endPicksVisible) {
+            if (player.isPlaying) {
+                viewModel.dismissEndPicks()
+            } else {
+                viewModel.navigationManager.goBack()
+            }
+        }
+        AnimatedVisibility(
+            visible = endPicksVisible,
+            enter = if (reduceMotion) fadeIn(tween(120)) else fadeIn(tween(180)) + expandIn(),
+            exit = if (reduceMotion) fadeOut(tween(120)) else shrinkOut() + fadeOut(),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(1 - playerSize),
+        ) {
+            EndPicksOverlay(
+                picks = state.endPicks,
+                onPick = { pick ->
+                    viewModel.reportInteraction()
+                    controllerViewState.hideControls()
+                    viewModel.playPick(pick)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         // Next up episode
@@ -1160,4 +1271,20 @@ private fun Context.findActivity(): Activity? {
         ctx = ctx.baseContext
     }
     return null
+}
+
+/**
+ * The wall-clock time (Unix ms) of the audio the player is rendering right now, if its HLS
+ * playlist carries `EXT-X-PROGRAM-DATE-TIME`. Media3 maps that date onto the live window, so
+ * `windowStartTimeMs + currentPosition` follows the player's own stream exactly; null for a
+ * playlist without a programme date time (the caller then uses the measured relay delay).
+ */
+private fun playerStreamTimeMs(player: Player): Long? {
+    val timeline = player.currentTimeline
+    if (timeline.isEmpty) return null
+    val window = Timeline.Window()
+    timeline.getWindow(player.currentMediaItemIndex, window)
+    val windowStartMs = window.windowStartTimeMs
+    if (windowStartMs == C.TIME_UNSET) return null
+    return windowStartMs + player.currentPosition
 }

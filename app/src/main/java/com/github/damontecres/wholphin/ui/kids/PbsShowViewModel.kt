@@ -9,6 +9,7 @@ import com.github.damontecres.wholphin.services.pbs.PbsVideo
 import com.github.damontecres.wholphin.ui.launchIO
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -33,6 +34,7 @@ class PbsShowViewModel
         val state: StateFlow<PbsShowState> = _state
 
         private var loadedSlug: String? = null
+        private var loadJob: Job? = null
         private var videos: List<PbsVideo> = emptyList()
 
         fun load(
@@ -41,46 +43,59 @@ class PbsShowViewModel
         ) {
             if (loadedSlug == slug) return
             loadedSlug = slug
+            // A second show opened before the first finished must not let the older answer
+            // overwrite the page the viewer is looking at.
+            loadJob?.cancel()
             _state.value = PbsShowState(loading = true, showSlug = slug, showTitle = title)
-            viewModelScope.launch {
-                try {
-                    // Only the videos that play right now: a show page lists what the viewer can
-                    // press, not what PBS used to publish. The first screen checks just enough
-                    // titles to draw the grid, then the rest stream in behind it.
-                    val catalog = pbsService.videos(slug)
-                    val list = pbsService.playable(catalog, SHOW_VERIFY)
-                    videos = list
-                    val show = PbsShow(slug = slug, title = title)
-                    _state.value =
-                        PbsShowState(
-                            loading = false,
-                            items = list.map { KidsItems.video(show, it) },
-                            heroImage = list.firstOrNull()?.image,
-                            showSlug = slug,
-                            showTitle = title,
-                        )
-                    val more = pbsService.playable(catalog, SHOW_VERIFY_MORE)
-                    if (more.size > list.size) {
-                        videos = more
+            loadJob =
+                viewModelScope.launch {
+                    try {
+                        // Only the videos that play right now: a show page lists what the viewer can
+                        // press, not what PBS used to publish. The first screen checks just enough
+                        // titles to draw the grid, then the rest stream in behind it.
+                        val catalog = pbsService.videos(slug)
+                        val list = pbsService.playable(catalog, SHOW_VERIFY)
+                        if (loadedSlug != slug) return@launch
+                        videos = list
+                        val show = PbsShow(slug = slug, title = title)
                         _state.value =
                             PbsShowState(
                                 loading = false,
-                                items = more.map { KidsItems.video(show, it) },
-                                heroImage = more.firstOrNull()?.image,
+                                items = list.map { KidsItems.video(show, it) },
+                                heroImage = list.firstOrNull()?.image,
                                 showSlug = slug,
                                 showTitle = title,
                             )
+                        val more = pbsService.playable(catalog, SHOW_VERIFY_MORE)
+                        if (loadedSlug != slug) return@launch
+                        if (more.size > list.size) {
+                            videos = more
+                            _state.value =
+                                PbsShowState(
+                                    loading = false,
+                                    items = more.map { KidsItems.video(show, it) },
+                                    heroImage = more.firstOrNull()?.image,
+                                    showSlug = slug,
+                                    showTitle = title,
+                                )
+                        }
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        Timber.w("Could not load the PBS show %s: %s", slug, ex.javaClass.simpleName)
+                        if (loadedSlug == slug) {
+                            // Let the next visit try again instead of remembering the failed slug.
+                            loadedSlug = null
+                            _state.value =
+                                PbsShowState(
+                                    loading = false,
+                                    showSlug = slug,
+                                    showTitle = title,
+                                    error = true,
+                                )
+                        }
                     }
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    Timber.w("Could not load the PBS show %s: %s", slug, ex.javaClass.simpleName)
-                    // Let the next visit try again instead of remembering the failed slug.
-                    loadedSlug = null
-                    _state.value =
-                        PbsShowState(loading = false, showSlug = slug, showTitle = title, error = true)
                 }
-            }
         }
 
         /** Reload a show page after a failed load. */

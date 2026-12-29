@@ -59,9 +59,9 @@ fun FilterableLanguagePreference(
     var query by remember { mutableStateOf("") }
 
     var filteredOptions by remember { mutableStateOf(options) }
-    LaunchedEffect(query) {
-        delay(500.milliseconds)
+    LaunchedEffect(query, options) {
         if (query.isNotNullOrBlank()) {
+            delay(500.milliseconds)
             withContext(WholphinDispatchers.Default) {
                 val q = query.lowercase()
                 filteredOptions =
@@ -93,7 +93,7 @@ fun FilterableLanguagePreference(
             color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
         )
         val listState = rememberLazyListState()
-        val focusRequesters = remember { List(filteredOptions.size) { FocusRequester() } }
+        val focusRequesters = remember(filteredOptions.size) { List(filteredOptions.size) { FocusRequester() } }
         LaunchedEffect(Unit) {
             focusRequesters.firstOrNull()?.tryRequestFocus()
         }

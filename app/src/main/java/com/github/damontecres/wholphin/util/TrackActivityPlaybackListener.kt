@@ -180,7 +180,9 @@ data class PlaybackItemState(
         itemId = playback.item.id,
         playMethod = playback.playMethod,
         audioStreamIndex = playback.audioIndex.takeIf { it >= 0 },
-        subtitleStreamIndex = playback.subtitleIndex.takeIf { it >= 0 },
+        // A live caption discovered in the provider's HLS playlist is not a Jellyfin stream
+        // index, so it must not be reported as one.
+        subtitleStreamIndex = playback.subtitleIndex.takeIf { it in 0..<com.github.damontecres.wholphin.ui.playback.LiveCaptionTracks.INDEX_BASE },
         playSessionId = playback.playSessionId,
         liveStreamId = playback.liveStreamId,
     )

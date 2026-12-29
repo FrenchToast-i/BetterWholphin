@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,6 +91,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -157,6 +159,7 @@ class CollectionFolderViewModel
 
         private val _state = MutableStateFlow(CollectionFolderState(viewOptions = defaultViewOptions))
         val state: StateFlow<CollectionFolderState> = _state
+        private var loadJob: Job? = null
 
         private val artistSource: ArtistSource
             get() = state.value.viewOptions.artistSource
@@ -341,7 +344,7 @@ class CollectionFolderViewModel
                     throw ex
                 } catch (ex: Exception) {
                     Timber.e(ex, "Error getting random")
-                    showToast(context, "Error: ${ex.localizedMessage}}")
+                    showToast(context, "Error: ${ex.localizedMessage}")
                 }
             }
         }
@@ -382,39 +385,47 @@ class CollectionFolderViewModel
             recursive: Boolean,
             filter: GetItemsFilter,
             useSeriesForPrimary: Boolean,
-        ) = viewModelScope.launch(WholphinDispatchers.IO) {
-            _state.update {
-                it.copy(
-                    items = DataLoadingState.Loading,
-                    backgroundLoading = LoadingState.Loading,
-                    sortAndDirection = sortAndDirection,
-                    filter = filter,
-                )
-            }
-            try {
-                val newPager =
-                    createPager(sortAndDirection, recursive, filter, useSeriesForPrimary).init()
-                if (newPager.isNotEmpty()) newPager.getBlocking(0)
-                _state.update {
-                    it.copy(
-                        items = DataLoadingState.Success(newPager),
-                        backgroundLoading = LoadingState.Success,
-                    )
+        ): Job {
+            loadJob?.cancel()
+            val job =
+                viewModelScope.launch(WholphinDispatchers.IO) {
+                    _state.update {
+                        it.copy(
+                            items = DataLoadingState.Loading,
+                            backgroundLoading = LoadingState.Loading,
+                            sortAndDirection = sortAndDirection,
+                            filter = filter,
+                        )
+                    }
+                    try {
+                        val newPager =
+                            createPager(sortAndDirection, recursive, filter, useSeriesForPrimary).init()
+                        if (newPager.isNotEmpty()) newPager.getBlocking(0)
+                        _state.update {
+                            it.copy(
+                                items = DataLoadingState.Success(newPager),
+                                backgroundLoading = LoadingState.Success,
+                            )
+                        }
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        Timber.e(
+                            ex,
+                            "Exception while loading data: sort=%s, filter=%s",
+                            sortAndDirection,
+                            filter,
+                        )
+                        _state.update {
+                            it.copy(
+                                items = DataLoadingState.Error(ex),
+                                backgroundLoading = LoadingState.Pending,
+                            )
+                        }
+                    }
                 }
-            } catch (ex: Exception) {
-                Timber.e(
-                    ex,
-                    "Exception while loading data: sort=%s, filter=%s",
-                    sortAndDirection,
-                    filter,
-                )
-                _state.update {
-                    it.copy(
-                        items = DataLoadingState.Error(ex),
-                        backgroundLoading = LoadingState.Pending,
-                    )
-                }
-            }
+            loadJob = job
+            return job
         }
 
         private fun createPager(
@@ -961,6 +972,7 @@ fun CollectionFolderViewContent(
     var filterDropdownShowing by remember { mutableStateOf(false) }
     val headerRowFocusRequester = remember { FocusRequester() }
     val filterButtonFocusRequester = remember { FocusRequester() }
+    val latestState = rememberUpdatedState(state)
 
     val gridActions =
         remember(actions) {
@@ -979,14 +991,15 @@ fun CollectionFolderViewContent(
                 },
                 onClickPlayAll =
                     actions.onClickPlayAll ?: { shuffle ->
+                        val currentState = latestState.value
                         itemId.toUUIDOrNull()?.let {
                             val destination =
-                                if (state.item.successValue?.type == BaseItemKind.PHOTO_ALBUM) {
+                                if (currentState.item.successValue?.type == BaseItemKind.PHOTO_ALBUM) {
                                     Destination.Slideshow(
                                         parentId = it,
                                         index = 0,
-                                        filter = CollectionFolderFilter(filter = state.filter),
-                                        sortAndDirection = state.sortAndDirection,
+                                        filter = CollectionFolderFilter(filter = currentState.filter),
+                                        sortAndDirection = currentState.sortAndDirection,
                                         recursive = true,
                                         startSlideshow = true,
                                     )
@@ -996,8 +1009,8 @@ fun CollectionFolderViewContent(
                                         startIndex = 0,
                                         shuffle = shuffle,
                                         recursive = recursive,
-                                        sortAndDirection = state.sortAndDirection,
-                                        filter = state.filter,
+                                        sortAndDirection = currentState.sortAndDirection,
+                                        filter = currentState.filter,
                                     )
                                 }
                             viewActions.navigateTo(destination)
@@ -1006,13 +1019,14 @@ fun CollectionFolderViewContent(
                     },
                 onClickPlayRemoteButton =
                     actions.onClickPlayRemoteButton ?: { index, item ->
+                        val currentState = latestState.value
                         val destination =
                             if (item.type == BaseItemKind.PHOTO_ALBUM) {
                                 Destination.Slideshow(
                                     parentId = item.id,
                                     index = index,
-                                    filter = CollectionFolderFilter(filter = state.filter),
-                                    sortAndDirection = state.sortAndDirection,
+                                    filter = CollectionFolderFilter(filter = currentState.filter),
+                                    sortAndDirection = currentState.sortAndDirection,
                                     recursive = true,
                                     startSlideshow = true,
                                 )

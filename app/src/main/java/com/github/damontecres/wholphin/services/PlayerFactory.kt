@@ -14,6 +14,7 @@ import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
@@ -212,6 +213,7 @@ class PlayerFactory
                             .setMediaSourceFactory(mediaSourceFactory)
                             .setRenderersFactory(renderersFactory)
                             .setTrackSelector(trackSelector)
+                            .setLoadControl(playbackLoadControl())
                             .build()
                             .apply {
                                 assHandler?.init(this)
@@ -266,7 +268,7 @@ class PlayerFactory
                         maxVideoHeight = maxHeight,
                         maxVideoBitrate = maxBitrate,
                     ),
-                )
+                ).setLoadControl(wallLoadControl())
                 .build()
                 .apply {
                     // The wall plays four players at once. If each one took audio focus, every
@@ -330,6 +332,40 @@ class PlayerFactory
                             .build()
                 }
         }
+
+        /**
+         * Buffering for the main player, tuned to show a picture sooner.
+         *
+         * The default waits for 2.5 seconds of media before it reports ready, which on a live
+         * channel is 2.5 seconds of black screen after the playlist arrives. One second is enough
+         * to start without stuttering, and the larger minimum buffer still absorbs normal jitter.
+         */
+        private fun playbackLoadControl(): DefaultLoadControl =
+            DefaultLoadControl
+                .Builder()
+                .setBufferDurationsMs(
+                    15_000,
+                    50_000,
+                    1_000,
+                    2_500,
+                ).setPrioritizeTimeOverSizeThresholds(true)
+                .build()
+
+        /**
+         * Buffering for a wall tile: many decoders share one television, so keep each tile's
+         * memory and pre-roll small. The player reports ready after the first segment's worth of
+         * data instead of waiting for the 50 second default.
+         */
+        private fun wallLoadControl(): DefaultLoadControl =
+            DefaultLoadControl
+                .Builder()
+                .setBufferDurationsMs(
+                    8_000,
+                    15_000,
+                    600,
+                    1_200,
+                ).setPrioritizeTimeOverSizeThresholds(true)
+                .build()
 
         private fun createExtractorsFactory() =
             DefaultExtractorsFactory()

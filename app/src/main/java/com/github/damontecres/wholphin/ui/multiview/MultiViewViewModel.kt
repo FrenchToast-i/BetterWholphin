@@ -4,6 +4,8 @@ package com.github.damontecres.wholphin.ui.multiview
 
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.compose.runtime.Immutable
+import androidx.media3.common.C
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -118,6 +120,7 @@ class MultiViewViewModel
             val end: LocalDateTime,
         )
 
+        @Immutable
         data class WallTile(
             val channelId: UUID,
             val title: String,
@@ -360,7 +363,16 @@ class MultiViewViewModel
                         if (mode == WallMode.ONE_TO_TWO) {
                             ensureOneToTwoWindow(focus)
                         } else {
-                            selection.forEach { game -> startTile(game) }
+                            // The focused stream starts at once; the other tiles follow a beat
+                            // apart so several decoders do not all initialize on the same frame.
+                            val ordered =
+                                selection.sortedBy { if (it.channelId == focus) 0 else 1 }
+                            ordered.forEachIndexed { index, game ->
+                                startTile(
+                                    game,
+                                    startDelayMs = if (index == 0) 0L else index * WALL_START_STAGGER_MS,
+                                )
+                            }
                         }
                     } catch (ex: CancellationException) {
                         throw ex
@@ -387,13 +399,17 @@ class MultiViewViewModel
          * candidate and is played straight away. Only when no provider URL exists is the server
          * live stream opened before the player starts.
          */
-        private fun startTile(game: LiveSportsService.SportsGame) {
+        private fun startTile(
+            game: LiveSportsService.SportsGame,
+            startDelayMs: Long = 0L,
+        ) {
             sessions[game.channelId]?.let { existing -> cancelSession(existing) }
             val session = TileSession(game.channelId)
             sessions[game.channelId] = session
             session.job =
                 viewModelScope.launch {
                     try {
+                        if (startDelayMs > 0L) delay(startDelayMs)
                         val appPreferences = preferences.data.first()
                         val allowTranscoding = appPreferences.playbackPreferences.allowTranscoding
                         val response =
@@ -617,6 +633,15 @@ class MultiViewViewModel
                         maxBitrate = caps.maxBitrate,
                     )
                 session.player = player
+                // Wall tiles never show captions: their text tracks would add a cue decoder and
+                // layout pass per tile for a label that is not part of the wall design.
+                runCatching {
+                    player.trackSelectionParameters =
+                        player.trackSelectionParameters
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                            .build()
+                }
                 updateTile(channelId) { it.copy(player = player, status = TileStatus.Connecting, retrying = false) }
                 player.addListener(session)
                 playCandidate(session, reset = false)
@@ -643,7 +668,7 @@ class MultiViewViewModel
             runCatching {
                 if (reset) player.stop()
                 player.setMediaItem(builder.build())
-                player.volume = if (_state.value.focusedChannelId == session.channelId) 1f else 0f
+                applyTileAudio(player, focused = _state.value.focusedChannelId == session.channelId)
                 player.prepare()
                 player.play()
             }.onFailure { ex ->
@@ -1047,11 +1072,31 @@ class MultiViewViewModel
             sessions.forEach { (channelId, session) ->
                 val player = session.player ?: return@forEach
                 runCatching {
-                    player.volume = if (channelId == focusedChannelId) 1f else 0f
+                    applyTileAudio(player, focused = channelId == focusedChannelId)
                 }.onFailure { ex ->
                     Timber.v("Could not set wall tile volume: %s", ex.javaClass.simpleName)
                 }
             }
+        }
+
+        /**
+         * Sound follows the focused tile, and the others turn their audio track off completely.
+         *
+         * Muting with volume 0 still decodes every tile's audio and feeds the mixer. On a
+         * television running several streams at once that wasted audio work competes with the
+         * video decoders for the same weak CPU, so an unfocused tile disables its audio track.
+         * Focusing it selects a track again within a frame.
+         */
+        private fun applyTileAudio(
+            player: ExoPlayer,
+            focused: Boolean,
+        ) {
+            player.volume = if (focused) 1f else 0f
+            player.trackSelectionParameters =
+                player.trackSelectionParameters
+                    .buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !focused)
+                    .build()
         }
 
         private fun isCurrent(session: TileSession): Boolean =
@@ -1236,6 +1281,7 @@ class MultiViewViewModel
             const val LIVE_EDGE_RETRY_DELAY_MS = 350L
             const val MAX_LIVE_EDGE_RETRIES = 4
             const val STABLE_PLAYBACK_RESET_MS = 15_000L
+            const val WALL_START_STAGGER_MS = 120L
             const val MAX_CAUSE_DEPTH = 16
         }
     }

@@ -2,15 +2,23 @@ package com.github.damontecres.wholphin.services
 
 import android.os.SystemClock
 import com.github.damontecres.wholphin.data.ServerRepository
+import com.github.damontecres.wholphin.ui.playback.PlaybackSourcePolicy
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.mediaInfoApi
+import org.jellyfin.sdk.api.client.extensions.playStateApi
 import org.jellyfin.sdk.model.api.PlaybackInfoDto
 import org.jellyfin.sdk.model.api.PlaybackInfoResponse
+import org.jellyfin.sdk.model.api.PlaybackStopInfo
 import timber.log.Timber
 import java.util.UUID
 import javax.inject.Inject
@@ -31,6 +39,12 @@ private const val LIVE_WARM_TTL_MS = 30_000L
  * viewer is still looking at the sports card or the guide row, so the encoder is already running
  * by the time the player asks for the playlist. Focus is the signal, and one channel is held at a
  * time, because a tuner is a scarce device and browsing must not exhaust it.
+ *
+ * A channel that has a provider link of its own is warmed without opening a server stream: the
+ * player opens that link directly, so starting a server tuner or encoder for it only costs the
+ * server and leaves a stream running that nobody will use. The provider answer is kept instead
+ * and handed to the player, which saves the PlaybackInfo round trip between the press and the
+ * picture.
  */
 @Singleton
 class LiveStreamWarmup
@@ -46,7 +60,9 @@ class LiveStreamWarmup
          *
          * The flags are kept with it: a warmed answer is only valid for the request the player
          * would have made. Serving a direct-play source to a request that asked for a transcode
-         * (or the other way round) would put a wrong stream on the screen.
+         * (or the other way round) would put a wrong stream on the screen. [openedLiveStream]
+         * records whether the answer came from a request that started a server stream, so a
+         * provider-only answer is never handed to the server-relay path (and the other way round).
          */
         private data class Warm(
             val channelId: UUID,
@@ -54,10 +70,18 @@ class LiveStreamWarmup
             val startedAtMs: Long,
             val allowTranscoding: Boolean,
             val maxBitrate: Long,
-        )
+            val openedLiveStream: Boolean,
+        ) {
+            fun isFresh(now: Long = SystemClock.elapsedRealtime()): Boolean =
+                now - startedAtMs < LIVE_WARM_TTL_MS
+        }
 
         private val mutex = Mutex()
+        private val scope = CoroutineScope(SupervisorJob() + WholphinDispatchers.IO)
         private var current: Warm? = null
+
+        /** Stops a warmed stream if the viewer never tunes it. */
+        private var expiryJob: Job? = null
 
         /**
          * The channel a request is open for right now.
@@ -68,21 +92,34 @@ class LiveStreamWarmup
          */
         private var warming: UUID? = null
 
+        /** The channel most recently asked for. An older in-flight request stops its stream. */
+        private var wanted: UUID? = null
+
         /** Open [channelId] now, unless the same channel is already open and still fresh. */
         suspend fun warm(channelId: UUID): Unit =
             withContext(WholphinDispatchers.IO) {
-                val alreadyWarm =
+                val previous =
                     mutex.withLock {
                         val existing = current
-                        val fresh =
-                            existing != null &&
-                                existing.channelId == channelId &&
-                                SystemClock.elapsedRealtime() - existing.startedAtMs < LIVE_WARM_TTL_MS
-                        fresh || warming == channelId
+                        if (existing != null &&
+                            existing.channelId == channelId &&
+                            existing.isFresh()
+                        ) {
+                            return@withContext
+                        }
+                        if (warming == channelId && wanted == channelId) {
+                            return@withContext
+                        }
+                        wanted = channelId
+                        warming = channelId
+                        val old = current
+                        current = null
+                        expiryJob?.cancel()
+                        expiryJob = null
+                        old
                     }
-                if (alreadyWarm) return@withContext
-
-                mutex.withLock { warming = channelId }
+                // The stream for the previous channel belongs to nobody now.
+                previous?.let(::stopOpenedStream)
                 try {
                     val preferences = userPreferencesService.getCurrent()
                     val playback = preferences.appPreferences.playbackPreferences
@@ -96,28 +133,33 @@ class LiveStreamWarmup
                             preferences.appPreferences,
                             serverRepository.currentServer?.serverVersion,
                         )
-                    val response =
+                    suspend fun request(openLiveStream: Boolean): PlaybackInfoResponse =
+                        api.mediaInfoApi
+                            .getPostedPlaybackInfo(
+                                channelId,
+                                PlaybackInfoDto(
+                                    startTimeTicks = null,
+                                    deviceProfile = profile,
+                                    maxAudioChannels = null,
+                                    audioStreamIndex = null,
+                                    subtitleStreamIndex = null,
+                                    mediaSourceId = null,
+                                    alwaysBurnInSubtitleWhenTranscoding = false,
+                                    maxStreamingBitrate = maxBitrate.toInt(),
+                                    enableDirectPlay = true,
+                                    enableDirectStream = true,
+                                    allowVideoStreamCopy = true,
+                                    allowAudioStreamCopy = true,
+                                    enableTranscoding = allowTranscoding,
+                                    autoOpenLiveStream = openLiveStream,
+                                ),
+                            ).content
+                    val info =
                         try {
-                            api.mediaInfoApi
-                                .getPostedPlaybackInfo(
-                                    channelId,
-                                    PlaybackInfoDto(
-                                        startTimeTicks = null,
-                                        deviceProfile = profile,
-                                        maxAudioChannels = null,
-                                        audioStreamIndex = null,
-                                        subtitleStreamIndex = null,
-                                        mediaSourceId = null,
-                                        alwaysBurnInSubtitleWhenTranscoding = false,
-                                        maxStreamingBitrate = maxBitrate.toInt(),
-                                        enableDirectPlay = true,
-                                        enableDirectStream = true,
-                                        allowVideoStreamCopy = true,
-                                        allowAudioStreamCopy = true,
-                                        enableTranscoding = allowTranscoding,
-                                        autoOpenLiveStream = true,
-                                    ),
-                                ).content
+                            // First ask for the source description only. This opens no tuner and
+                            // no encoder, and tells us whether the channel has a provider link
+                            // the television can open itself.
+                            request(openLiveStream = false)
                         } catch (ex: CancellationException) {
                             throw ex
                         } catch (ex: Exception) {
@@ -126,24 +168,84 @@ class LiveStreamWarmup
                             Timber.w(ex, "Could not open the live stream ahead of the press")
                             return@withContext
                         }
-                    mutex.withLock {
-                        current =
-                            Warm(
-                                channelId = channelId,
-                                response = response,
-                                startedAtMs = SystemClock.elapsedRealtime(),
-                                allowTranscoding = allowTranscoding,
-                                maxBitrate = maxBitrate,
-                            )
+                    if (!isWanted(channelId)) return@withContext
+                    val source = info.mediaSources.firstOrNull()
+                    val providerUrl =
+                        PlaybackSourcePolicy.resolveProviderUrl(
+                            PlaybackSourcePolicy.directLiveUrl(source),
+                            api.baseUrl,
+                        )
+                    val hasProvider = !providerUrl.isNullOrBlank()
+                    val response =
+                        if (hasProvider) {
+                            // The player opens the provider link directly; opening a server
+                            // stream here would hold a tuner for a stream nobody plays.
+                            info
+                        } else {
+                            try {
+                                request(openLiveStream = true)
+                            } catch (ex: CancellationException) {
+                                throw ex
+                            } catch (ex: Exception) {
+                                Timber.w(ex, "Could not open the live stream ahead of the press")
+                                return@withContext
+                            }
+                        }
+                    val warm =
+                        Warm(
+                            channelId = channelId,
+                            response = response,
+                            startedAtMs = SystemClock.elapsedRealtime(),
+                            allowTranscoding = allowTranscoding,
+                            maxBitrate = maxBitrate,
+                            openedLiveStream = !hasProvider,
+                        )
+                    val keep =
+                        mutex.withLock {
+                            if (wanted == channelId) {
+                                current = warm
+                                expiryJob?.cancel()
+                                expiryJob =
+                                    scope.launch {
+                                        delay(LIVE_WARM_TTL_MS)
+                                        val expired =
+                                            mutex.withLock {
+                                                if (current === warm) {
+                                                    current = null
+                                                    if (wanted == channelId) wanted = null
+                                                    expiryJob = null
+                                                    warm
+                                                } else {
+                                                    null
+                                                }
+                                            }
+                                        expired?.let(::stopOpenedStream)
+                                    }
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    if (!keep) {
+                        // A newer channel took over while this one was in flight.
+                        stopOpenedStream(warm)
+                        return@withContext
                     }
-                    Timber.v("Warmed live channel %s", channelId)
+                    Timber.v(
+                        "Warmed live channel %s (%s)",
+                        channelId,
+                        if (hasProvider) "provider" else "server stream",
+                    )
                 } finally {
                     mutex.withLock { if (warming == channelId) warming = null }
                 }
             }
 
+        private suspend fun isWanted(channelId: UUID): Boolean =
+            mutex.withLock { wanted == channelId }
+
         /**
-         * Take the warmed answer for [channelId], and only if it matches this request.
+         * Take the warmed server stream for [channelId], and only if it matches this request.
          *
          * Taking clears the entry: a channel is opened once and consumed once. A mismatch or an
          * expired entry returns null and the player asks the server itself.
@@ -152,30 +254,126 @@ class LiveStreamWarmup
             channelId: UUID,
             allowTranscoding: Boolean,
             maxBitrate: Long,
+        ): PlaybackInfoResponse? =
+            takeMatching(
+                channelId = channelId,
+                allowTranscoding = allowTranscoding,
+                maxBitrate = maxBitrate,
+                openedLiveStream = true,
+                kind = "live stream",
+            )
+
+        /**
+         * Take the warmed provider source description for [channelId]. The stream was not opened
+         * on the server; the player uses this answer's provider URL directly.
+         */
+        suspend fun takeProvider(
+            channelId: UUID,
+            allowTranscoding: Boolean,
+            maxBitrate: Long,
+        ): PlaybackInfoResponse? =
+            takeMatching(
+                channelId = channelId,
+                allowTranscoding = allowTranscoding,
+                maxBitrate = maxBitrate,
+                openedLiveStream = false,
+                kind = "provider link",
+            )
+
+        private suspend fun takeMatching(
+            channelId: UUID,
+            allowTranscoding: Boolean,
+            maxBitrate: Long,
+            openedLiveStream: Boolean,
+            kind: String,
         ): PlaybackInfoResponse? {
+            // With transcoding off the request carries the unlimited ceiling whatever the
+            // preference's bitrate cap says, so match on the value the server saw.
+            val effectiveBitrate =
+                if (allowTranscoding) maxBitrate else UNLIMITED_BITRATE.toLong()
             val taken =
                 mutex.withLock {
-                    val warm = current
-                    current = null
-                    warm
-                        ?.takeIf {
-                            it.channelId == channelId &&
-                                it.allowTranscoding == allowTranscoding &&
-                                it.maxBitrate == maxBitrate &&
-                                SystemClock.elapsedRealtime() - it.startedAtMs < LIVE_WARM_TTL_MS
-                        }
-                        ?.response
+                    val warm = current ?: return@withLock null
+                    val matches =
+                        warm.channelId == channelId &&
+                            warm.allowTranscoding == allowTranscoding &&
+                            warm.maxBitrate == effectiveBitrate &&
+                            warm.openedLiveStream == openedLiveStream &&
+                            warm.isFresh()
+                    if (matches) {
+                        current = null
+                        expiryJob?.cancel()
+                        expiryJob = null
+                        warm.response
+                    } else {
+                        null
+                    }
                 }
             if (taken != null) {
-                Timber.i("Using the warmed live stream for %s", channelId)
+                Timber.i("Using the warmed %s for %s", kind, channelId)
             } else {
-                Timber.v("No warm live stream for %s; opening it now", channelId)
+                Timber.v("No warm %s for %s; opening it now", kind, channelId)
             }
             return taken
         }
 
+        /** True when a fresh server stream is already open for this exact request. */
+        suspend fun hasServerWarm(
+            channelId: UUID,
+            allowTranscoding: Boolean,
+            maxBitrate: Long,
+        ): Boolean {
+            val effectiveBitrate =
+                if (allowTranscoding) maxBitrate else UNLIMITED_BITRATE.toLong()
+            return mutex.withLock {
+                val warm = current ?: return@withLock false
+                warm.channelId == channelId &&
+                    warm.allowTranscoding == allowTranscoding &&
+                    warm.maxBitrate == effectiveBitrate &&
+                    warm.openedLiveStream &&
+                    warm.isFresh()
+            }
+        }
+
         /** Drop the warmed channel, so a stream is not left open for a viewer who went elsewhere. */
         suspend fun forget() {
-            mutex.withLock { current = null }
+            val old = mutex.withLock {
+                val existing = current
+                current = null
+                wanted = null
+                expiryJob?.cancel()
+                expiryJob = null
+                existing
+            }
+            old?.let(::stopOpenedStream)
+        }
+
+        /**
+         * Close the server live stream a discarded warm answer started, best effort, off any
+         * caller's scope so leaving the page cannot cancel the cleanup.
+         */
+        private fun stopOpenedStream(warm: Warm) {
+            if (!warm.openedLiveStream) return
+            val playSessionId = warm.response.playSessionId
+            val liveStreamId = warm.response.mediaSources.firstOrNull()?.liveStreamId
+            if (playSessionId.isNullOrBlank() && liveStreamId.isNullOrBlank()) return
+            scope.launch {
+                runCatching {
+                    api.playStateApi.reportPlaybackStopped(
+                        PlaybackStopInfo(
+                            itemId = warm.channelId,
+                            positionTicks = null,
+                            failed = false,
+                            playSessionId = playSessionId,
+                            liveStreamId = liveStreamId,
+                        ),
+                    )
+                }.onFailure { ex ->
+                    Timber.v(
+                        "Could not close the warmed live stream: %s",
+                        ex.javaClass.simpleName,
+                    )
+                }
+            }
         }
     }

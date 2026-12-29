@@ -96,10 +96,10 @@ class StarRadioTest {
     @Test
     fun `audible position subtracts the HLS stream delay from the station clock`() {
         val song = StarNowPlayingParser.parse(songJson)!!
-        // 47.1 s at fetch, 5 s later -> station 52.1 s; heard audio is 7.3 s behind -> 44.8 s.
-        assertEquals(44_800L, StarRadioPosition.audiblePositionMs(song, 1_000L, 6_000L))
+        // 47.1 s at fetch, 5 s later -> station 52.1 s; heard audio is 6.3 s behind -> 45.8 s.
+        assertEquals(45_800L, StarRadioPosition.audiblePositionMs(song, 1_000L, 6_000L))
         // Early in the item the heard position has not started yet.
-        val early = song.copy(elapsedSeconds = 2.0)
+        val early = song.copy(elapsedSeconds = 1.0)
         assertEquals(0L, StarRadioPosition.audiblePositionMs(early, 1_000L, 6_000L))
         // A custom delay is honoured (e.g. measuring a different stream).
         assertEquals(47_100L, StarRadioPosition.audiblePositionMs(song, 1_000L, 6_000L, delayMs = 5_000L))
@@ -123,6 +123,9 @@ class StarRadioTest {
         // 3 s later the rendered audio is 50.1 s into the song, whatever the HLS window is.
         assertEquals(50_100L, StarRadioPosition.elapsedAtStreamTimeMs(timed, 1_003_000L))
         assertEquals(50_100L, StarRadioPosition.audiblePositionAtStreamTimeMs(timed, 1_003_000L))
+        // A measured PDT correction moves the rendered audio forward by that correction.
+        assertEquals(57_600L, StarRadioPosition.elapsedAtStreamTimeMs(timed, 1_003_000L, pdtCorrectionMs = 7_500L))
+        assertEquals(57_600L, StarRadioPosition.audiblePositionAtStreamTimeMs(timed, 1_003_000L, pdtCorrectionMs = 7_500L))
         // A stream time before the item begins is negative: the previous item is still heard.
         val fresh = timed.copy(elapsedSeconds = 2.0)
         assertEquals(-1_000L, StarRadioPosition.elapsedAtStreamTimeMs(fresh, 997_000L))
@@ -138,13 +141,13 @@ class StarRadioTest {
     fun `track switch holds the previous item for the stream delay`() {
         val next = StarNowPlayingParser.parse(songJson)!!
         val previous = next.copy(durationSeconds = 200.0, startedAt = "2026-12-23T23:45:00Z")
-        // Feed says the new song is 2 s in: 5.3 s of stream delay still separates us from it.
-        assertEquals(5_300L, StarRadioPosition.switchHoldMs(next.copy(elapsedSeconds = 2.0)))
+        // Feed says the new song is 2 s in: 4.3 s of stream delay still separates us from it.
+        assertEquals(4_300L, StarRadioPosition.switchHoldMs(next.copy(elapsedSeconds = 2.0)))
         // Feed is already past the delay: no hold.
         assertEquals(0L, StarRadioPosition.switchHoldMs(next.copy(elapsedSeconds = 10.0)))
-        // At fetch, the previous item is heard at (duration - remaining hold) = 200 - 5.3 = 194.7 s.
+        // At fetch, the previous item is heard at (duration - remaining hold) = 200 - 4.3 = 195.7 s.
         assertEquals(
-            194_700L,
+            195_700L,
             StarRadioPosition.previousPositionDuringHold(
                 previous = previous,
                 next = next.copy(elapsedSeconds = 2.0),
@@ -172,6 +175,188 @@ class StarRadioTest {
                 nowMs = 0L,
             ),
         )
+    }
+
+    private val playlistWithPdt =
+        """
+        #EXTM3U
+        #EXT-X-VERSION:3
+        #EXT-X-TARGETDURATION:2
+        #EXT-X-MEDIA-SEQUENCE:1234
+        #EXT-X-PROGRAM-DATE-TIME:2026-12-25T19:00:00.000+0000
+        #EXTINF:2.000,
+        seg1234.ts
+        #EXT-X-PROGRAM-DATE-TIME:2026-12-25T19:00:02.000+0000
+        #EXTINF:2.000,
+        seg1235.ts
+        #EXT-X-PROGRAM-DATE-TIME:2026-12-25T19:00:04.000+0000
+        #EXTINF:2.000,
+        seg1236.ts
+        """.trimIndent()
+
+    @Test
+    fun `playlist parser reads the newest segment key, duration and PDT`() {
+        val newest = StarHlsPlaylist.newestSegment(playlistWithPdt)!!
+        assertEquals("1236", newest.key)
+        assertEquals(2_000L, newest.durationMs)
+        val expectedStart = java.time.Instant.parse("2026-12-25T19:00:04Z").toEpochMilli()
+        assertEquals(expectedStart, newest.pdtStartMs)
+        assertEquals(expectedStart + 2_000L, newest.pdtEndMs)
+        assertEquals(expectedStart, StarHlsPlaylist.parseProgramDateTime("2026-12-25T19:00:04.000+0000"))
+        assertEquals(
+            java.time.Instant.parse("2026-12-25T19:00:04Z").toEpochMilli(),
+            StarHlsPlaylist.parseProgramDateTime("2026-12-25T19:00:04Z"),
+        )
+        assertNull(StarHlsPlaylist.parseProgramDateTime("not a time"))
+        assertNull(StarHlsPlaylist.newestSegment(""))
+        assertNull(StarHlsPlaylist.newestSegment("#EXTM3U\n#EXT-X-ENDLIST"))
+    }
+
+    @Test
+    fun `playlist parser carries one PDT tag forward across following segments`() {
+        val body =
+            """
+            #EXTM3U
+            #EXT-X-MEDIA-SEQUENCE:10
+            #EXT-X-PROGRAM-DATE-TIME:2026-12-25T19:00:00.000Z
+            #EXTINF:2.000,
+            a.ts
+            #EXTINF:2.000,
+            b.ts
+            """.trimIndent()
+        val newest = StarHlsPlaylist.newestSegment(body)!!
+        assertEquals("11", newest.key)
+        val start = java.time.Instant.parse("2026-12-25T19:00:02Z").toEpochMilli()
+        assertEquals(start, newest.pdtStartMs)
+        assertEquals(start + 2_000L, newest.pdtEndMs)
+    }
+
+    private fun oneSegmentPlaylist(key: Int, pdtStartMs: Long): String =
+        "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:$key\n" +
+            "#EXT-X-PROGRAM-DATE-TIME:${java.time.Instant.ofEpochMilli(pdtStartMs)}\n" +
+            "#EXTINF:2.000,\ns$key.ts\n"
+
+    /** PDT start that makes [key]'s estimated correction equal [rawCorrectionMs] for a poll pair. */
+    private fun pdtStartFor(rawCorrectionMs: Long, fromElapsedMs: Long, toElapsedMs: Long, epochOffsetMs: Long): Long {
+        val seenMidMs = (fromElapsedMs + toElapsedMs) / 2
+        val pdtEndMs = seenMidMs + epochOffsetMs - rawCorrectionMs
+        return pdtEndMs - 2_000L
+    }
+
+    @Test
+    fun `hls clock tracker gives about zero correction for a zero-drift playlist`() {
+        val tracker = StarHlsClockTracker()
+        val epochOffset = 1_000_000L
+        val base = java.time.Instant.parse("2026-12-25T19:00:00Z").toEpochMilli()
+        var state =
+            tracker.onPlaylist(StarHlsClockTracker.State(), oneSegmentPlaylist(10, base), 10_000L, epochOffset)
+        // The segment appears in the playlist right at its printed PDT end: the station is correct.
+        state =
+            tracker.onPlaylist(
+                state,
+                oneSegmentPlaylist(11, pdtStartFor(0L, 10_000L, 10_400L, epochOffset)),
+                10_400L,
+                epochOffset,
+            )
+        assertEquals(0L, state.correctionMs)
+        // A small fixed publication latency (about 0.15 s) still counts as zero-ish correction.
+        state =
+            tracker.onPlaylist(
+                state,
+                oneSegmentPlaylist(12, pdtStartFor(150L, 10_400L, 10_800L, epochOffset)),
+                10_800L,
+                epochOffset,
+            )
+        assertEquals(75L, state.correctionMs)
+        // A station that regresses to a lagging PDT is corrected again, not hidden by the old
+        // zero estimate: the jump resets the window at once.
+        state =
+            tracker.onPlaylist(
+                state,
+                oneSegmentPlaylist(13, pdtStartFor(7_800L, 10_800L, 11_200L, epochOffset)),
+                11_200L,
+                epochOffset,
+            )
+        assertEquals(listOf(7_800L), state.estimatesMs)
+        assertEquals(7_800L, state.correctionMs)
+    }
+
+    @Test
+    fun `hls clock tracker measures the PDT lag from when a new segment first appears`() {
+        val tracker = StarHlsClockTracker()
+        val epochOffset = 1_000_000L
+        val base = java.time.Instant.parse("2026-12-25T19:00:00Z").toEpochMilli()
+        // First poll is only a baseline: no estimate yet.
+        var state =
+            tracker.onPlaylist(StarHlsClockTracker.State(), oneSegmentPlaylist(10, base), 10_000L, epochOffset)
+        assertNull(state.correctionMs)
+        // Same newest segment: still no estimate.
+        state = tracker.onPlaylist(state, oneSegmentPlaylist(10, base), 10_400L, epochOffset)
+        assertNull(state.correctionMs)
+        // A new segment appears between 10_400 and 10_600. It is first seen 7.5 s after its
+        // printed PDT end, so the correction is +7,500 ms.
+        val start = pdtStartFor(7_500L, 10_400L, 10_600L, epochOffset)
+        state = tracker.onPlaylist(state, oneSegmentPlaylist(11, start), 10_600L, epochOffset)
+        assertEquals(7_500L, state.correctionMs)
+        // Without a server clock offset the measurement is unavailable.
+        val cold = tracker.onPlaylist(StarHlsClockTracker.State(), oneSegmentPlaylist(10, base), 20_000L, null)
+        assertNull(cold.correctionMs)
+        // A long gap between polls is not a usable bracket.
+        var gap = tracker.onPlaylist(StarHlsClockTracker.State(), oneSegmentPlaylist(10, base), 30_000L, epochOffset)
+        gap =
+            tracker.onPlaylist(
+                gap,
+                oneSegmentPlaylist(11, pdtStartFor(7_500L, 30_000L, 35_000L, epochOffset)),
+                35_000L,
+                epochOffset,
+            )
+        assertEquals("11", gap.newestKey)
+        assertNull(gap.correctionMs)
+    }
+
+    @Test
+    fun `hls clock tracker takes the median of recent estimates and restarts on a jump`() {
+        val tracker = StarHlsClockTracker()
+        val epochOffset = 1_000_000L
+        val base = java.time.Instant.parse("2026-12-25T19:00:00Z").toEpochMilli()
+        var state =
+            tracker.onPlaylist(StarHlsClockTracker.State(), oneSegmentPlaylist(10, base), 10_000L, epochOffset)
+        // Three estimates: 7,000; 8,000; 7,200. The median is 7,200.
+        state =
+            tracker.onPlaylist(
+                state,
+                oneSegmentPlaylist(11, pdtStartFor(7_000L, 10_000L, 10_400L, epochOffset)),
+                10_400L,
+                epochOffset,
+            )
+        assertEquals(7_000L, state.correctionMs)
+        state =
+            tracker.onPlaylist(
+                state,
+                oneSegmentPlaylist(12, pdtStartFor(8_000L, 10_400L, 10_800L, epochOffset)),
+                10_800L,
+                epochOffset,
+            )
+        assertEquals(7_500L, state.correctionMs)
+        state =
+            tracker.onPlaylist(
+                state,
+                oneSegmentPlaylist(13, pdtStartFor(7_200L, 10_800L, 11_200L, epochOffset)),
+                11_200L,
+                epochOffset,
+            )
+        assertEquals(7_200L, state.correctionMs)
+        assertEquals(listOf(7_000L, 8_000L, 7_200L), state.estimatesMs)
+        // A jump of more than 1.5 s (an encoder restart) discards the old window at once.
+        state =
+            tracker.onPlaylist(
+                state,
+                oneSegmentPlaylist(14, pdtStartFor(9_500L, 11_200L, 11_600L, epochOffset)),
+                11_600L,
+                epochOffset,
+            )
+        assertEquals(listOf(9_500L), state.estimatesMs)
+        assertEquals(9_500L, state.correctionMs)
     }
 
     @Test
@@ -302,6 +487,26 @@ class StarRadioTest {
                 }
             assertEquals(LyricOutcome.NoLyrics, LyricsLoader(noLyricsTransport, format).load(itemId))
         }
+
+    @Test
+    fun `stream delay is kept separate for the HLS stream and the direct MP3 fallback`() {
+        assertEquals(
+            StarRadioConfig.STREAM_DELAY_MS,
+            StarRadioConfig.streamDelayMs("http://192.168.1.88:8102/star1025/index.m3u8"),
+        )
+        assertEquals(
+            StarRadioConfig.DIRECT_STREAM_DELAY_MS,
+            StarRadioConfig.streamDelayMs("http://192.168.1.88:8102/star1025/direct.mp3"),
+        )
+        assertEquals(
+            StarRadioConfig.DIRECT_STREAM_DELAY_MS,
+            StarRadioConfig.streamDelayMs("http://192.168.1.88:8102/star1025/direct.mp3?token=abc"),
+        )
+        // No stream URL yet falls back to the HLS delay.
+        assertEquals(StarRadioConfig.STREAM_DELAY_MS, StarRadioConfig.streamDelayMs(null))
+        // The direct MP3 delay is the measured 1.3-1.5 s, not the HLS live-edge delay.
+        assertTrue(StarRadioConfig.DIRECT_STREAM_DELAY_MS in 1_300L..1_500L)
+    }
 
     @Test
     fun `station config builds every URL from one base`() {

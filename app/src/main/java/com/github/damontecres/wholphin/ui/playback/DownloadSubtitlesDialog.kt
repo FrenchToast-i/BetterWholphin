@@ -78,7 +78,7 @@ fun DownloadSubtitlesContent(
         }
 
         is SubtitleSearchStatus.Error -> {
-            ErrorMessage(null, s.ex, modifier)
+            ErrorMessage(s.message, s.ex, modifier)
         }
 
         is SubtitleSearchStatus.Success -> {

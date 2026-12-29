@@ -67,15 +67,15 @@ fun rememberIdColor(
     alpha: Float = 1f,
     nullColor: Color = MaterialTheme.colorScheme.surfaceVariant,
 ): Color =
-    remember(id, alpha) {
+    remember(id, alpha, nullColor) {
         if (id == null) {
             return@remember nullColor
         }
         // Generate a color based on the server ID hash, fallback to URL hash
         val hash = id.hashCode()
-        val hue = (hash % 360).toFloat()
-        val saturation = 0.6f + ((hash / 360) % 40).toFloat() / 100f // 0.6-1.0
-        val brightness = 0.4f + ((hash / 14400) % 30).toFloat() / 100f // 0.4-0.7 (darker colors)
+        val hue = Math.floorMod(hash, 360).toFloat()
+        val saturation = 0.6f + Math.floorMod(hash / 360, 40).toFloat() / 100f // 0.6-1.0
+        val brightness = 0.4f + Math.floorMod(hash / 14400, 30).toFloat() / 100f // 0.4-0.7 (darker colors)
 
         // Convert HSV to RGB
         val c = brightness * saturation

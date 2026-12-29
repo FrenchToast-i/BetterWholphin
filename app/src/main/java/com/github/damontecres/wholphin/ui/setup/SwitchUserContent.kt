@@ -206,7 +206,7 @@ fun SwitchUserContent(
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
                             ) {
-                                SwitchUserHeader(server, Modifier.weight(1f))
+                                SwitchUserHeader(server, Modifier.weight(1f), state.autoSignInStatus)
                                 userListContent(Modifier.weight(1f))
                             }
                         } else {
@@ -214,7 +214,7 @@ fun SwitchUserContent(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp),
                             ) {
-                                SwitchUserHeader(server, Modifier.fillMaxWidth())
+                                SwitchUserHeader(server, Modifier.fillMaxWidth(), state.autoSignInStatus)
                                 userListContent(Modifier.fillMaxWidth().weight(1f, fill = false))
                             }
                         }
@@ -224,6 +224,7 @@ fun SwitchUserContent(
                     SwitchUserHeader(
                         server,
                         Modifier.align(Alignment.CenterStart).padding(start = 72.dp).width(470.dp),
+                        state.autoSignInStatus,
                     )
                     userListContent(
                         Modifier
@@ -243,10 +244,16 @@ fun SwitchUserContent(
     }
 
     if (showAddUser) {
-        var useQuickConnect by remember { mutableStateOf(state.quickConnectEnabled) }
+        // The quick connect probe is a separate request from the user list, so it can arrive
+        // after the dialog opens. The override follows the probe until the viewer picks
+        // password login; otherwise a quick connect server opens on the password form.
+        var useQuickConnectOverride by remember { mutableStateOf<Boolean?>(null) }
+        val useQuickConnect = useQuickConnectOverride ?: state.quickConnectEnabled
         LaunchedEffect(Unit) {
             viewModel.clearSwitchUserState()
             viewModel.resetAttempts()
+        }
+        LaunchedEffect(useQuickConnect) {
             if (useQuickConnect) {
                 viewModel.initiateQuickConnect(server, addUser)
             }
@@ -315,7 +322,7 @@ fun SwitchUserContent(
                         onClick = {
                             viewModel.cancelQuickConnect()
                             viewModel.clearSwitchUserState()
-                            useQuickConnect = false
+                            useQuickConnectOverride = false
                         },
                         modifier =
                             Modifier
@@ -466,6 +473,9 @@ fun SwitchUserContent(
             },
             onTextChange = {
                 if (it == user.pin) {
+                    // Close the PIN sheet before switching: if the token has expired the error
+                    // handler opens the login sheet, and both dialogs must not stack.
+                    switchUserWithPin = null
                     trySwitchUser(user)
                 }
             },
@@ -477,6 +487,7 @@ fun SwitchUserContent(
 private fun SwitchUserHeader(
     server: JellyfinServer,
     modifier: Modifier = Modifier,
+    autoSignInStatus: String? = null,
 ) {
     val expressive = LocalMaterialExpressive.current
     Column(
@@ -542,6 +553,23 @@ private fun SwitchUserHeader(
                     .padding(top = 8.dp)
                     .then(if (isPhoneLayout()) Modifier.fillMaxWidth() else Modifier.width(390.dp)),
         )
+        autoSignInStatus?.let { status ->
+            Text(
+                text = status,
+                style =
+                    if (expressive) {
+                        MaterialTheme.typography.bodyMedium
+                    } else {
+                        GlassType.settingsSummary.copy(lineHeight = 20.sp)
+                    },
+                color =
+                    if (expressive) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color.White.copy(alpha = 0.78f)
+                    },
+            )
+        }
     }
 }
 

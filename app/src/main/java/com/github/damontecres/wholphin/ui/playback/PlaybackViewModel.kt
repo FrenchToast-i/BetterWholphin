@@ -51,6 +51,7 @@ import com.github.damontecres.wholphin.preferences.SkipSegmentBehavior
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.enabled
 import com.github.damontecres.wholphin.services.DatePlayedService
+import com.github.damontecres.wholphin.services.EndPicksService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LiveStreamWarmup
@@ -70,6 +71,7 @@ import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.SleepTimerPlan
 import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.StreamResult
+import com.github.damontecres.wholphin.services.getPreferredLanguage
 import com.github.damontecres.wholphin.services.UNLIMITED_BITRATE
 import com.github.damontecres.wholphin.services.UserPreferencesService
 import com.github.damontecres.wholphin.ui.formatBitrate
@@ -220,6 +222,7 @@ class PlaybackViewModel
         internal val api: ApiClient,
         val navigationManager: NavigationManager,
         private val playlistCreator: PlaylistCreator,
+        private val endPicksService: EndPicksService,
         private val itemPlaybackDao: ItemPlaybackDao,
         internal val serverRepository: ServerRepository,
         internal val itemPlaybackRepository: ItemPlaybackRepository,
@@ -262,6 +265,8 @@ class PlaybackViewModel
 
         /** The display-mode switch for the current stream, which must never hold up the picture. */
         private var displayModeJob: Job? = null
+
+        private var endPicksJob: Job? = null
 
         // Mutex & Job for changing playlist index
         private val playlistMutex = Mutex()
@@ -306,6 +311,13 @@ class PlaybackViewModel
                     )
         private var activityListener: TrackActivityPlaybackListener? = null
         private var trackChangeListener: TracksChangedListener? = null
+
+        /** Player listener for a live provider stream's own text tracks (Jellysports captions). */
+        private var liveCaptionListener: Player.Listener? = null
+        private var liveCaptionTracks: List<LiveCaptionTrack> = emptyList()
+
+        /** True once the viewer chose or turned off captions on this channel tune. */
+        private var liveCaptionsChosenByViewer: Boolean = false
         private val jobs = mutableListOf<Job>()
         private var subscribeJob: Job? = null
 
@@ -465,6 +477,7 @@ class PlaybackViewModel
                 this@PlaybackViewModel.trackChangeListener?.let {
                     player.removeListener(it)
                 }
+                detachLiveCaptionListener()
                 player.release()
                 mediaSession?.release()
             }
@@ -722,7 +735,7 @@ class PlaybackViewModel
                 playNextUp()
             }
 
-            if (!isPlaylist) {
+            if (!isPlaylist && queriedItem.type != BaseItemKind.TV_CHANNEL) {
                 val result = playlistCreator.createFrom(queriedItem)
                 if (result is PlaylistCreationResult.Success && result.playlist.items.isNotEmpty()) {
                     _state.update {
@@ -1199,7 +1212,17 @@ class PlaybackViewModel
 
                 // New item, so we can clear the media segment tracker & subtitle cues
                 resetSegmentState()
-                _state.update { it.copy(subtitleCues = emptyList()) }
+                endPicksJob?.cancel()
+                endPicksJob = null
+                _state.update {
+                    it.copy(
+                        subtitleCues = emptyList(),
+                        endPicks = emptyList(),
+                        endScreen = false,
+                        creditsReached = false,
+                        endPicksDismissed = false,
+                    )
+                }
 
                 viewModelScope.launchIO {
                     // Starting playback, so want to invalidate the last played timestamp for this item
@@ -1333,6 +1356,8 @@ class PlaybackViewModel
                 val chapters = Chapter.fromDto(base)
                 liveDirectUrl = null
                 liveStreamRetries = 0
+                detachLiveCaptionListener()
+                liveCaptionsChosenByViewer = false
                 _state.update {
                     it.copy(
                         currentItemPlayback = itemPlayback,
@@ -1384,6 +1409,7 @@ class PlaybackViewModel
                 // A live channel has no media segments: the analyser only runs over files, so this
                 // was a server round trip on every tune whose answer was always empty.
                 if (!isLiveTv) listenForSegments(item.id)
+                loadEndPicks(item)
                 return@withContext true
             }
 
@@ -1415,6 +1441,12 @@ class PlaybackViewModel
 
                 trackChangeListener?.let { onMain { player.removeListener(it) } }
                 trackChangeListener = null
+                detachLiveCaptionListener()
+                // A synthetic live-caption index is not a Jellyfin subtitle stream; the server
+                // path starts with captions off so the server is not asked for a stream it does
+                // not know.
+                val serverSubtitleIndex =
+                    if (LiveCaptionTracks.isLiveCaptionIndex(subtitleIndex)) TrackIndex.DISABLED else subtitleIndex
 
                 state.value.currentPlayback?.let { currentPlayback ->
                     if (!forceServer &&
@@ -1427,7 +1459,7 @@ class PlaybackViewModel
                             changeStreamsDirectPlay(
                                 currentPlayback = currentPlayback,
                                 audioIndex = audioIndex,
-                                subtitleIndex = subtitleIndex,
+                                subtitleIndex = serverSubtitleIndex,
                             )
                         if (wasSuccessful) return@withContext
                     }
@@ -1437,7 +1469,7 @@ class PlaybackViewModel
                     "changeStreams (%s): audioIndex=%s, subtitleIndex=%s, enableDirectPlay=%s, enableDirectStream=%s, positionMs=%s, maxBitrate=%s",
                     itemId,
                     audioIndex,
-                    subtitleIndex,
+                    serverSubtitleIndex,
                     enableDirectPlay,
                     enableDirectStream,
                     positionMs,
@@ -1459,7 +1491,7 @@ class PlaybackViewModel
                         item = item,
                         itemId = itemId,
                         audioIndex = audioIndex,
-                        subtitleIndex = subtitleIndex,
+                        subtitleIndex = serverSubtitleIndex,
                         sourceId = sourceId,
                         positionMs = positionMs,
                         enableDirectPlay = enableDirectPlay,
@@ -1501,7 +1533,7 @@ class PlaybackViewModel
                                         },
                                     maxAudioChannels = null,
                                     audioStreamIndex = audioIndex,
-                                    subtitleStreamIndex = subtitleIndex,
+                                    subtitleStreamIndex = serverSubtitleIndex,
                                     mediaSourceId = sourceId,
                                     alwaysBurnInSubtitleWhenTranscoding = false,
                                     maxStreamingBitrate =
@@ -1605,8 +1637,8 @@ class PlaybackViewModel
                     val externalSubtitleCount = source.externalSubtitlesCount
 
                     val externalSubtitle =
-                        source.findExternalSubtitle(subtitleIndex)?.let {
-                            Timber.v("Using externally delivered subtitle tracks %s", subtitleIndex)
+                        source.findExternalSubtitle(serverSubtitleIndex)?.let {
+                            Timber.v("Using externally delivered subtitle tracks %s", serverSubtitleIndex)
                             it.deliveryUrl?.let { deliveryUrl ->
                                 var flags = 0
                                 if (it.isForced) flags = flags.or(C.SELECTION_FLAG_FORCED)
@@ -1624,7 +1656,7 @@ class PlaybackViewModel
                         }
 
                     Timber.v(
-                        "subtitleIndex=$subtitleIndex, externalSubtitleCount=$externalSubtitleCount, externalSubtitle=$externalSubtitle",
+                        "subtitleIndex=$serverSubtitleIndex, externalSubtitleCount=$externalSubtitleCount, externalSubtitle=$externalSubtitle",
                     )
 
                     val mediaItem =
@@ -1658,7 +1690,7 @@ class PlaybackViewModel
                             liveStreamId = source.liveStreamId,
                             mediaSourceInfo = source,
                             audioIndex = audioIndex ?: TrackIndex.DISABLED,
-                            subtitleIndex = subtitleIndex ?: TrackIndex.DISABLED,
+                            subtitleIndex = serverSubtitleIndex ?: TrackIndex.DISABLED,
                         )
 
                     requestDisplayMode(source)
@@ -1708,11 +1740,11 @@ class PlaybackViewModel
                             }
                         }
                         val onTracksChangedListener =
-                            if (transcodeType == PlayMethod.DIRECT_PLAY && (audioIndex != null || subtitleIndex != null)) {
+                            if (transcodeType == PlayMethod.DIRECT_PLAY && (audioIndex != null || serverSubtitleIndex != null)) {
                                 TracksChangedListener(
                                     player = player,
                                     audioIndex = audioIndex,
-                                    subtitleIndex = subtitleIndex,
+                                    subtitleIndex = serverSubtitleIndex,
                                     source = source,
                                     onFailure = onFailure,
                                 )
@@ -1720,7 +1752,7 @@ class PlaybackViewModel
                                 TracksChangedListener(
                                     player = player,
                                     audioIndex = null, // Do not manually activate audio
-                                    subtitleIndex = subtitleIndex,
+                                    subtitleIndex = serverSubtitleIndex,
                                     source = source,
                                     onFailure = onFailure,
                                 )
@@ -1732,7 +1764,7 @@ class PlaybackViewModel
                             this@PlaybackViewModel.trackChangeListener = it
                         }
 
-                        if (subtitleIndex != null) {
+                        if (serverSubtitleIndex != null) {
                             viewModelScope.launchIO { loadSubtitleDelay() }
                         }
                     }
@@ -1761,33 +1793,45 @@ class PlaybackViewModel
             allowTranscoding: Boolean,
             maxBitrate: Long,
         ): Boolean {
+            // The channel may already have been looked at on the guide or sports page: reuse the
+            // provider source description it fetched so the click needs no PlaybackInfo round trip.
+            val warmedProvider =
+                liveStreamWarmup.takeProvider(itemId, allowTranscoding, maxBitrate)
+            if (warmedProvider == null &&
+                liveStreamWarmup.hasServerWarm(itemId, allowTranscoding, maxBitrate)
+            ) {
+                // The channel has no provider link and its server stream is already open; go
+                // straight to the server path instead of asking the server for a source again.
+                return false
+            }
             val response =
-                runCatching {
-                    api.mediaInfoApi.getPostedPlaybackInfo(
-                        itemId,
-                        PlaybackInfoDto(
-                            startTimeTicks = null,
-                            deviceProfile =
-                                deviceProfileService.getOrCreateDeviceProfile(
-                                    preferences.appPreferences,
-                                    serverRepository.currentServer?.serverVersion,
-                                ),
-                            maxAudioChannels = null,
-                            audioStreamIndex = audioIndex,
-                            subtitleStreamIndex = subtitleIndex,
-                            mediaSourceId = sourceId,
-                            alwaysBurnInSubtitleWhenTranscoding = false,
-                            maxStreamingBitrate =
-                                if (allowTranscoding) maxBitrate.toInt() else UNLIMITED_BITRATE,
-                            enableDirectPlay = enableDirectPlay,
-                            enableDirectStream = enableDirectStream,
-                            allowVideoStreamCopy = enableDirectStream,
-                            allowAudioStreamCopy = enableDirectStream,
-                            enableTranscoding = allowTranscoding,
-                            autoOpenLiveStream = false,
-                        ),
-                    ).content
-                }.getOrNull() ?: return false
+                warmedProvider
+                    ?: runCatching {
+                        api.mediaInfoApi.getPostedPlaybackInfo(
+                            itemId,
+                            PlaybackInfoDto(
+                                startTimeTicks = null,
+                                deviceProfile =
+                                    deviceProfileService.getOrCreateDeviceProfile(
+                                        preferences.appPreferences,
+                                        serverRepository.currentServer?.serverVersion,
+                                    ),
+                                maxAudioChannels = null,
+                                audioStreamIndex = audioIndex,
+                                subtitleStreamIndex = subtitleIndex,
+                                mediaSourceId = sourceId,
+                                alwaysBurnInSubtitleWhenTranscoding = false,
+                                maxStreamingBitrate =
+                                    if (allowTranscoding) maxBitrate.toInt() else UNLIMITED_BITRATE,
+                                enableDirectPlay = enableDirectPlay,
+                                enableDirectStream = enableDirectStream,
+                                allowVideoStreamCopy = enableDirectStream,
+                                allowAudioStreamCopy = enableDirectStream,
+                                enableTranscoding = allowTranscoding,
+                                autoOpenLiveStream = false,
+                            ),
+                        ).content
+                    }.getOrNull() ?: return false
             if (response.errorCode != null) return false
             val source = response.mediaSources.firstOrNull() ?: return false
             // The session may have been released while the playback request was in flight.
@@ -1871,6 +1915,7 @@ class PlaybackViewModel
                     )
                 }
                 player.setMediaItem(mediaItem, positionMs)
+                attachLiveCaptionListener()
             }
             return true
         }
@@ -1902,6 +1947,79 @@ class PlaybackViewModel
                         )
                     }.onFailure { Timber.w(it, "Could not change the display mode") }
                 }
+        }
+
+        /** Remove the live caption listener and forget the tracks it reported. */
+        private fun detachLiveCaptionListener() {
+            liveCaptionListener?.let { listener ->
+                if (this::player.isInitialized) {
+                    runCatching { player.removeListener(listener) }
+                }
+            }
+            liveCaptionListener = null
+            liveCaptionTracks = emptyList()
+        }
+
+        /**
+         * Follow text tracks of a live provider stream (Jellysports' WebVTT captions).
+         *
+         * Jellyfin reports only video and audio for an M3U tuner channel, so the captions menu
+         * would be empty even though ExoPlayer sees the HLS subtitle rendition. The found tracks
+         * are published into the menu and a matching track is switched on automatically until
+         * the viewer chooses otherwise.
+         */
+        private fun attachLiveCaptionListener() {
+            detachLiveCaptionListener()
+            if (!state.value.isLiveTv || currentPlayer.value?.backend != PlayerBackend.EXO_PLAYER) return
+            val listener =
+                object : Player.Listener {
+                    override fun onTracksChanged(tracks: Tracks) {
+                        handleLiveCaptionTracks(tracks)
+                    }
+                }
+            liveCaptionListener = listener
+            player.addListener(listener)
+            handleLiveCaptionTracks(player.currentTracks)
+        }
+
+        private fun handleLiveCaptionTracks(tracks: Tracks) {
+            if (!state.value.isLiveTv || !state.value.liveDirectSource) return
+            val found = LiveCaptionTracks.fromTracks(tracks)
+            if (found.isEmpty() || found == liveCaptionTracks) return
+            liveCaptionTracks = found
+            val streams = LiveCaptionTracks.toSimpleStreams(found)
+            _state.update {
+                it.copy(currentMediaInfo = it.currentMediaInfo.copy(subtitleStreams = streams))
+            }
+            val currentIndex = state.value.currentPlayback?.subtitleIndex
+            val chosen = found.firstOrNull { it.index == currentIndex }
+            if (chosen != null) {
+                applyLiveCaptionTrack(tracks, chosen)
+            } else if (!liveCaptionsChosenByViewer) {
+                val preferred =
+                    getPreferredLanguage(
+                        MediaStreamType.SUBTITLE,
+                        preferences,
+                        serverRepository.currentUserDto?.configuration,
+                    )
+                LiveCaptionTracks.pickDefault(found, preferred)?.let { pick ->
+                    applyLiveCaptionTrack(tracks, pick)
+                }
+            }
+        }
+
+        private fun applyLiveCaptionTrack(
+            tracks: Tracks,
+            track: LiveCaptionTrack?,
+        ) {
+            player.trackSelectionParameters =
+                LiveCaptionTracks.applySelection(player.trackSelectionParameters, tracks, track)
+            if (track != null) {
+                Timber.i("Live captions: selected %s (%s)", track.displayTitle, track.language)
+                _state.update {
+                    it.copy(currentPlayback = it.currentPlayback?.copy(subtitleIndex = track.index))
+                }
+            }
         }
 
         /**
@@ -2008,6 +2126,30 @@ class PlaybackViewModel
                 if (isStreamingSource()) return@launchIO
                 val currentPlayback = state.value.currentPlayback
                 if (currentPlayback != null) {
+                    // Captions discovered in a live provider's own playlist are selected in the
+                    // player directly: Jellyfin has no subtitle stream index for them.
+                    if (state.value.isLiveTv && state.value.liveDirectSource) {
+                        val liveTrack = liveCaptionTracks.firstOrNull { it.index == index }
+                        if (liveTrack != null) {
+                            liveCaptionsChosenByViewer = true
+                            withContext(WholphinDispatchers.Main) {
+                                applyLiveCaptionTrack(onMain { player.currentTracks }, liveTrack)
+                            }
+                            return@launchIO
+                        }
+                        if (index == TrackIndex.DISABLED || index == TrackIndex.ONLY_FORCED) {
+                            liveCaptionsChosenByViewer = true
+                            withContext(WholphinDispatchers.Main) {
+                                applyLiveCaptionTrack(onMain { player.currentTracks }, null)
+                            }
+                            _state.update {
+                                it.copy(
+                                    currentPlayback = it.currentPlayback?.copy(subtitleIndex = index),
+                                )
+                            }
+                            return@launchIO
+                        }
+                    }
                     Timber.d("Changing subtitle track to %s", index)
                     saveTrackSelection(index, MediaStreamType.SUBTITLE)
                     _state.update {
@@ -2129,10 +2271,17 @@ class PlaybackViewModel
                     }.build()
             // Mark the session before preparing: an error can arrive while the player is still
             // opening the URL, and the fallback has to know it was the direct stream that failed.
+            detachLiveCaptionListener()
+            liveCaptionsChosenByViewer = false
             _state.update {
                 it.copy(
                     liveDirectSource = true,
-                    currentPlayback = currentPlayback.copy(playMethod = PlayMethod.DIRECT_PLAY),
+                    currentPlayback =
+                        currentPlayback.copy(
+                            playMethod = PlayMethod.DIRECT_PLAY,
+                            subtitleIndex = TrackIndex.DISABLED,
+                        ),
+                    currentMediaInfo = it.currentMediaInfo.copy(subtitleStreams = emptyList()),
                 )
             }
             withContext(WholphinDispatchers.Main) {
@@ -2140,6 +2289,7 @@ class PlaybackViewModel
                 trackChangeListener?.let { player.removeListener(it) }
                 trackChangeListener = null
                 player.setMediaItem(mediaItem)
+                attachLiveCaptionListener()
                 player.prepare()
                 player.play()
             }
@@ -2168,7 +2318,7 @@ class PlaybackViewModel
                     sourceId = playback?.mediaSourceInfo?.id,
                     audioIndex = playback?.audioIndex,
                     subtitleIndex = playback?.subtitleIndex,
-                    positionMs = 0,
+                    positionMs = playback?.let { player.currentPosition.coerceAtLeast(0L) } ?: 0L,
                     enableDirectPlay = false,
                     enableDirectStream = false,
                     forceServer = true,
@@ -2178,6 +2328,10 @@ class PlaybackViewModel
                     player.prepare()
                     player.play()
                 }
+                // The first attempt failed before currentPlayback existed, so its picks job
+                // finished with no item to attach to. Load the end picks again for the retried
+                // playback, which now has its own currentPlayback.
+                loadEndPicks(currentItem.item)
             }
         }
 
@@ -2312,10 +2466,19 @@ class PlaybackViewModel
 
                         is PlaylistItem.Media -> {
                             val prefs = preferences.appPreferences.playbackPreferences
+                            val hasPicks =
+                                state.value.endPicks.isNotEmpty() &&
+                                    !state.value.isLiveTv &&
+                                    !state.value.endPicksDismissed
                             when {
                                 currentItem is PlaylistItem.Intro -> {
                                     Timber.v("Current item is intro, so playing next up immediately")
                                     playNextUp()
+                                }
+
+                                !state.value.hasNext && hasPicks -> {
+                                    Timber.v("Showing end picks")
+                                    _state.update { it.copy(nextUp = null, endScreen = true) }
                                 }
 
                                 prefs.showNextUpWhen == ShowNextUpWhen.NEXT_UP_NEVER && !prefs.autoPlayNext -> {
@@ -2335,8 +2498,17 @@ class PlaybackViewModel
                         }
 
                         null -> {
-                            Timber.v("No next up")
-                            navigationManager.goBack()
+                            val hasPicks =
+                                state.value.endPicks.isNotEmpty() &&
+                                    !state.value.isLiveTv &&
+                                    !state.value.endPicksDismissed
+                            if (hasPicks) {
+                                Timber.v("No next up; showing end picks")
+                                _state.update { it.copy(nextUp = null, endScreen = true) }
+                            } else {
+                                Timber.v("No next up")
+                                navigationManager.goBack()
+                            }
                         }
                     }
                 }
@@ -2396,6 +2568,14 @@ class PlaybackViewModel
                                 val state = state.value
 
                                 if (currentSegment.type == MediaSegmentType.OUTRO &&
+                                    prefs.showNextUpWhen != ShowNextUpWhen.NEXT_UP_NEVER &&
+                                    !state.hasNext &&
+                                    state.endPicks.isNotEmpty() &&
+                                    outroShownSegments.add(currentSegment.id)
+                                ) {
+                                    Timber.v("Showing end picks during outro")
+                                    _state.update { it.copy(creditsReached = true) }
+                                } else if (currentSegment.type == MediaSegmentType.OUTRO &&
                                     prefs.showNextUpWhen == ShowNextUpWhen.DURING_CREDITS &&
                                     state.hasNext &&
                                     outroShownSegments.add(currentSegment.id)
@@ -2544,12 +2724,90 @@ class PlaybackViewModel
                                     playNextUp()
                                 }
                             }
+                    } else if (state.endPicks.isNotEmpty()) {
+                        cancelUpNextEpisode()
+                        startPickQueue(state, state.endPicks.first().item)
                     } else {
                         Timber.w("Attempting to play next, but there are no more items")
                         return@launchDefault
                     }
                 }
             }
+        }
+
+        /** Hide the end-of-video picks for this title without leaving the player. */
+        fun dismissEndPicks() {
+            _state.update { it.copy(endPicksDismissed = true) }
+        }
+
+        /** Play one of the end-of-video picks and queue the other picks after it. */
+        fun playPick(item: BaseItem) {
+            viewModelScope.launchDefault {
+                playlistMutex.withLock {
+                    startPickQueue(state.value, item)
+                }
+            }
+        }
+
+        /**
+         * The "More Like This" queue: the chosen pick plays now and the other end-of-video picks
+         * follow it, so the player keeps advancing through them like any playlist.
+         */
+        private fun startPickQueue(
+            current: PlaybackState,
+            item: BaseItem,
+        ) {
+            val ordered =
+                (listOf(item) + current.endPicks.map { it.item }.filter { it.id != item.id })
+                    .map { PlaylistItem.Media(it) }
+            val insertAt = current.playlist.items.size
+            _state.update {
+                it.copy(
+                    playlist = Playlist(current.playlist.items + ordered),
+                    playlistIndex = insertAt,
+                    nextUp = null,
+                    endScreen = false,
+                    creditsReached = false,
+                    endPicksDismissed = false,
+                )
+            }
+            playlistJob?.cancel()
+            playlistJob =
+                viewModelScope.launchDefault {
+                    val played = play(PlaylistItem.Media(item), 0)
+                    if (!played) {
+                        playNextUp()
+                    }
+                }
+        }
+
+        /** Load the learned end-of-video picks in the background while the title plays. */
+        private fun loadEndPicks(item: BaseItem) {
+            endPicksJob?.cancel()
+            endPicksJob = null
+            if (item.type != BaseItemKind.MOVIE &&
+                item.type != BaseItemKind.SERIES &&
+                item.type != BaseItemKind.EPISODE
+            ) {
+                return
+            }
+            val userId = serverRepository.currentUser?.id ?: return
+            val loadedForId = item.id
+            endPicksJob =
+                viewModelScope.launchIO {
+                    val picks =
+                        try {
+                            endPicksService.picksFor(item, userId)
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            Timber.w("Could not load end picks: %s", ex.javaClass.simpleName)
+                            emptyList()
+                        }
+                    if (state.value.currentPlayback?.item?.id == loadedForId) {
+                        _state.update { it.copy(endPicks = picks) }
+                    }
+                }
         }
 
         fun playPrevious() {
@@ -3073,6 +3331,7 @@ class PlaybackViewModel
         fun release() {
             Timber.v("release")
             disconnectPlayer()
+            viewModelScope.launchIO { liveStreamWarmup.forget() }
             activityListener = null
             // Leaving the player is leaving the party (a host stops the room rather than leaving
             // the other televisions paused on a title nobody can restart). The service waits out

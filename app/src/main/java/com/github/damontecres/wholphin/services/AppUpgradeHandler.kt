@@ -457,7 +457,11 @@ class AppUpgradeHandler
                 }
             }
 
-            if (current.isEqualOrBefore(Version.fromString("1.0.8-0-g0"))) {
+            if (previous.isLessThan(Version.fromString("1.0.9"))) {
+                // The most recent server moved out of AppPreferences in the release after 1.0.8.
+                // This has to test the old version: an update can skip straight from 1.0.x to
+                // the current build, and testing the new version skipped the migration for
+                // every one of those updates.
                 try {
                     val prefs = appPreferences.data.firstOrNull()
                     val serverId = prefs?.currentServerId?.toUUIDOrNull()

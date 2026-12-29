@@ -352,20 +352,26 @@ class HomeViewModel
         ) {
             deleteItem(context, mediaManagementService, item) {
                 viewModelScope.launchDefault {
-                    val row = state.value.homeRows.getOrNull(position.row)
-                    if (row is HomeRowLoadingState.Success) {
-                        _state.update {
-                            val newRow =
-                                row.items.toMutableList().apply {
-                                    removeAt(position.column)
-                                }
-                            it.copy(
-                                homeRows =
-                                    it.homeRows.toMutableList().apply {
-                                        set(position.row, row.copy(items = newRow))
-                                    },
-                            )
-                        }
+                    _state.update {
+                        val row =
+                            it.homeRows.getOrNull(position.row) as? HomeRowLoadingState.Success
+                                ?: return@update it
+                        // The row can have reloaded while the menu was open, so find the deleted
+                        // item by id instead of trusting the remembered column, and never remove
+                        // past the end of the current list.
+                        val removeIndex =
+                            row.items
+                                .indexOfFirst { candidate -> candidate?.id == item.id }
+                                .takeIf { index -> index >= 0 }
+                                ?: position.column
+                        if (removeIndex !in row.items.indices) return@update it
+                        val newRow = row.items.toMutableList().apply { removeAt(removeIndex) }
+                        it.copy(
+                            homeRows =
+                                it.homeRows.toMutableList().apply {
+                                    set(position.row, row.copy(items = newRow))
+                                },
+                        )
                     }
                 }
             }
