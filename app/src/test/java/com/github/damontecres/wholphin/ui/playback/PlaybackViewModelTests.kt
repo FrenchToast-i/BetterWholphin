@@ -122,6 +122,8 @@ class PlaybackViewModelTests {
     private val mockLiveStreamWarmup =
         mockk<LiveStreamWarmup>(relaxed = true) {
             coEvery { take(any(), any(), any()) } returns null
+            coEvery { takeProvider(any(), any(), any()) } returns null
+            coEvery { hasServerWarm(any(), any(), any()) } returns false
         }
     private val mockWatchPartyService =
         mockk<WatchPartyService>(relaxed = true) {

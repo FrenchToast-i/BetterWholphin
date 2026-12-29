@@ -2,9 +2,6 @@ package com.github.damontecres.wholphin.ui.multiview
 
 import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -137,7 +135,8 @@ fun MultiViewPage(
     var chromeVisible by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableIntStateOf(0) }
     val tileIds = state.tiles.map { it.channelId }
-    val markInteraction: () -> Unit = { interactionTick++ }
+    val markInteraction: () -> Unit = remember { { interactionTick++ } }
+    val latestState by rememberUpdatedState(state)
 
     // A television that goes to the home screen must not leave tuner sessions running, and it
     // must rebuild the wall when it comes back.
@@ -192,19 +191,28 @@ fun MultiViewPage(
         }
     }
 
-    fun openPicker(target: UUID? = null) {
-        val channelId =
-            target ?: state.focusedChannelId ?: state.tiles.firstOrNull()?.channelId ?: return
-        viewModel.focusTile(channelId)
-        pickerTarget = channelId
-        pickerOpen = true
-        markInteraction()
-    }
+    val openPicker: (UUID?) -> Unit =
+        remember(viewModel) {
+            { target ->
+                val current = latestState
+                val channelId =
+                    target ?: current.focusedChannelId ?: current.tiles.firstOrNull()?.channelId
+                if (channelId != null) {
+                    viewModel.focusTile(channelId)
+                    pickerTarget = channelId
+                    pickerOpen = true
+                    markInteraction()
+                }
+            }
+        }
 
-    fun closePicker() {
-        pickerOpen = false
-        pickerTarget = null
-    }
+    val closePicker: () -> Unit =
+        remember {
+            {
+                pickerOpen = false
+                pickerTarget = null
+            }
+        }
 
     Box(
         modifier =
@@ -223,7 +231,7 @@ fun MultiViewPage(
                             state.tiles.isNotEmpty() &&
                             !pickerOpen
                         ) {
-                            openPicker()
+                            openPicker(null)
                             true
                         } else {
                             false
@@ -255,26 +263,25 @@ fun MultiViewPage(
                     focusedTileFocus = focusedTileFocus,
                     chromeVisible = chromeVisible,
                     onInteraction = markInteraction,
-                    onOpenPicker = { channelId -> openPicker(channelId) },
+                    onOpenPicker = openPicker,
                     modifier = Modifier.fillMaxSize(),
                 )
-                AnimatedVisibility(
-                    visible = chromeVisible && !pickerOpen,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.live_game_wall_hint),
-                        color = Color.White.copy(alpha = 0.86f),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        modifier =
-                            Modifier
-                                .clip(RoundedCornerShape(percent = 50))
-                                .background(Color.Black.copy(alpha = 0.52f))
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                if (chromeVisible && !pickerOpen) {
+                    Box(
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.live_game_wall_hint),
+                            color = Color.White.copy(alpha = 0.86f),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            modifier =
+                                Modifier
+                                    .clip(RoundedCornerShape(percent = 50))
+                                    .background(Color.Black.copy(alpha = 0.52f))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
                 }
             }
         }
@@ -292,7 +299,7 @@ fun MultiViewPage(
                     }
                     closePicker()
                 },
-                onDismiss = { closePicker() },
+                onDismiss = closePicker,
             )
         }
     }
@@ -418,7 +425,7 @@ private fun WallGrid(
     focusedTileFocus: FocusRequester,
     chromeVisible: Boolean,
     onInteraction: () -> Unit,
-    onOpenPicker: (UUID) -> Unit,
+    onOpenPicker: (UUID?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tiles = state.tiles
@@ -457,8 +464,7 @@ private fun WallGrid(
                             WallSlot(
                                 tile = tile,
                                 focused = state.focusedChannelId == tile.channelId,
-                                state = state,
-                                viewModel = viewModel,
+                                                                viewModel = viewModel,
                                 scores = scores,
                                 focusedTileFocus = focusedTileFocus,
                                 chromeVisible = chromeVisible,
@@ -482,8 +488,7 @@ private fun WallGrid(
                 WallSlot(
                     tile = tiles[0],
                     focused = state.focusedChannelId == tiles[0].channelId,
-                    state = state,
-                    viewModel = viewModel,
+                                        viewModel = viewModel,
                     scores = scores,
                     focusedTileFocus = focusedTileFocus,
                     chromeVisible = chromeVisible,
@@ -503,8 +508,7 @@ private fun WallGrid(
                         WallSlot(
                             tile = tile,
                             focused = state.focusedChannelId == tile.channelId,
-                            state = state,
-                            viewModel = viewModel,
+                                                        viewModel = viewModel,
                             scores = scores,
                             focusedTileFocus = focusedTileFocus,
                             chromeVisible = chromeVisible,
@@ -525,8 +529,7 @@ private fun WallGrid(
                     WallSlot(
                         tile = tiles[0],
                         focused = state.focusedChannelId == tiles[0].channelId,
-                        state = state,
-                        viewModel = viewModel,
+                                                viewModel = viewModel,
                         scores = scores,
                         focusedTileFocus = focusedTileFocus,
                         chromeVisible = chromeVisible,
@@ -543,8 +546,7 @@ private fun WallGrid(
                             WallSlot(
                                 tile = tile,
                                 focused = state.focusedChannelId == tile.channelId,
-                                state = state,
-                                viewModel = viewModel,
+                                                                viewModel = viewModel,
                                 scores = scores,
                                 focusedTileFocus = focusedTileFocus,
                                 chromeVisible = chromeVisible,
@@ -572,8 +574,7 @@ private fun WallGrid(
                                 WallSlot(
                                     tile = tile,
                                     focused = state.focusedChannelId == tile.channelId,
-                                    state = state,
-                                    viewModel = viewModel,
+                                                                        viewModel = viewModel,
                                     scores = scores,
                                     focusedTileFocus = focusedTileFocus,
                                     chromeVisible = chromeVisible,
@@ -600,7 +601,7 @@ private fun WallCarousel(
     focusedTileFocus: FocusRequester,
     chromeVisible: Boolean,
     onInteraction: () -> Unit,
-    onOpenPicker: (UUID) -> Unit,
+    onOpenPicker: (UUID?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -617,8 +618,7 @@ private fun WallCarousel(
                 WallSlot(
                     tile = tile,
                     focused = state.focusedChannelId == tile.channelId,
-                    state = state,
-                    viewModel = viewModel,
+                                        viewModel = viewModel,
                     scores = scores,
                     focusedTileFocus = focusedTileFocus,
                     chromeVisible = chromeVisible,
@@ -636,16 +636,46 @@ private fun WallCarousel(
 private fun WallSlot(
     tile: WallTile,
     focused: Boolean,
-    state: MultiViewViewModel.WallState,
     viewModel: MultiViewViewModel,
     scores: List<ScoreboardService.GameScore>,
     focusedTileFocus: FocusRequester,
     chromeVisible: Boolean,
     large: Boolean,
     onInteraction: () -> Unit,
-    onOpenPicker: (UUID) -> Unit,
+    onOpenPicker: (UUID?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The callbacks are remembered so a focus move or chrome tick does not give every tile on
+    // the wall a new lambda and force it to recompose. The latest tile is read through a state so
+    // clicks still see its current status.
+    val latestTile by rememberUpdatedState(tile)
+    val channelId = tile.channelId
+    val onFocus = remember(viewModel, channelId, onInteraction) {
+        {
+            onInteraction()
+            viewModel.focusTile(channelId)
+        }
+    }
+    val onClick = remember(viewModel, channelId, onInteraction) {
+        {
+            onInteraction()
+            val status = latestTile.status
+            // A tile that only needs transcoding opens the full-screen player, whose error page
+            // offers Play with transcoding. Retrying the wall cannot change the setting.
+            if (status is TileStatus.Failed && status.reason == WallFailure.NOT_STREAMING) {
+                viewModel.retryTile(channelId)
+            } else {
+                viewModel.openFullscreen(channelId)
+            }
+        }
+    }
+    val onLongClick = remember(viewModel, channelId, onInteraction, onOpenPicker) {
+        {
+            onInteraction()
+            viewModel.focusTile(channelId)
+            onOpenPicker(channelId)
+        }
+    }
     WallTileCard(
         tile = tile,
         focused = focused,
@@ -653,26 +683,9 @@ private fun WallSlot(
         focusedTileFocus = focusedTileFocus,
         chromeVisible = chromeVisible,
         large = large,
-        onFocus = {
-            onInteraction()
-            viewModel.focusTile(tile.channelId)
-        },
-        onClick = {
-            onInteraction()
-            val status = tile.status
-            // A tile that only needs transcoding opens the full-screen player, whose error page
-            // offers Play with transcoding. Retrying the wall cannot change the setting.
-            if (status is TileStatus.Failed && status.reason == WallFailure.NOT_STREAMING) {
-                viewModel.retryTile(tile.channelId)
-            } else {
-                viewModel.openFullscreen(tile.channelId)
-            }
-        },
-        onLongClick = {
-            onInteraction()
-            viewModel.focusTile(tile.channelId)
-            onOpenPicker(tile.channelId)
-        },
+        onFocus = onFocus,
+        onClick = onClick,
+        onLongClick = onLongClick,
         modifier = modifier,
     )
 }
@@ -779,18 +792,9 @@ private fun WallTileCard(
                                 .background(Color.Black.copy(alpha = 0.45f))
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        if (expressive) {
-                            LoadingIndicator(
-                                color = Color.White,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        } else {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                strokeWidth = 3.dp,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
+                        // No spinner animation here: on a wall of connecting tiles the endless
+                        // circular animations cost frames on the television's weak GPU while the
+                        // text already says what is happening.
                         Text(
                             text =
                                 stringResource(
@@ -853,12 +857,7 @@ private fun WallTileCard(
                 TileStatus.Playing -> Unit
             }
 
-            AnimatedVisibility(
-                visible = chromeVisible,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.fillMaxSize(),
-            ) {
+            if (chromeVisible) Box(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (focused) {
                         Box(
