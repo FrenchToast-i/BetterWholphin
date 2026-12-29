@@ -1,5 +1,9 @@
 # Wholphin Mobile changelog
 
+## 1.26.2
+- In-app updates now work in the phone app: the profile picker and Settings check the latest GitHub release for `Wholphin-Mobile-debug.apk` and offer Download & Update with the Android install permission flow.
+- The phone version code now grows with each app release tag, so Android accepts the update over the installed app.
+
 ## 1.26.1
 - Fixed account switching: the profile picker no longer signs straight back into the last profile when someone is already signed in.
 - Auto-tested service addresses saved per profile (Seerr 5055 first, then Streamystats 3000, Stream server 8080, Jellysports 8101); manual choices stay.

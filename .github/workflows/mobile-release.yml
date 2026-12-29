@@ -13,10 +13,22 @@ name: Mobile release
 # newest app tag with `git tag --list v*` / `git describe --match=v*` for `versionName`, so the
 # two workflows never trigger each other and the mobile tag does not change the app version.
 #
-# Only the debug variant is built: it is debug-signed by the Android plugin, already tested, and
-# sideload-ready. `:mobile:assembleRelease` currently fails at dex merge because the module and
-# `:shared-ui` both contain `SukisuGlassSupportKt` (duplicate class), so it is left out until the
-# mobile module builds cleanly in release.
+# Only the debug variant is built: it is already tested and sideload-ready.
+# `:mobile:assembleRelease` currently fails at dex merge because the module and `:shared-ui` both
+# contain `SukisuGlassSupportKt` (duplicate class), so it is left out until the mobile module
+# builds cleanly in release.
+#
+# Signing: Android refuses an in-app update whose APK has a different signing key. A plain
+# debug build uses the runner's freshly generated debug keystore, so every CI run would have a
+# different key and no release could update the last one. When the repository secrets
+# SIGNING_KEY/KEY_ALIAS/KEY_PASSWORD/KEY_STORE_PASSWORD are present, the mobile module signs the
+# debug APK with that fixed key (the same key the TV release uses). The workflow below passes
+# them to Gradle; without them the build still succeeds with a throwaway debug key.
+#
+# Version code: the phone version code is anchored on the newest `v*` tag plus the commit count,
+# so the next tag always has a higher versionCode than the installed phone app. The phone APK is
+# attached to the normal TV release (`v*`) as `Wholphin-Mobile-debug.apk`; the phone updater reads
+# that asset from the newest GitHub release.
 #
 # Output:
 #   Wholphin-Mobile-debug.apk   package com.github.damontecres.wholphin.mobile.debug
@@ -63,6 +75,10 @@ jobs:
       - name: Build debug APK
         env:
           CI: "true"
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: ./gradlew :mobile:assembleDebug --no-daemon
 
       - name: Prepare APK

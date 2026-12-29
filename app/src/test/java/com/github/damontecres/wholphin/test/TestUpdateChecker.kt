@@ -157,4 +157,35 @@ class TestUpdateChecker {
             getDownloadUrl(assets, true, listOf("arm64-v8a")),
         )
     }
+
+    /** The phone app must pick its own asset, never the TV debug APK beside it. */
+    @Test
+    fun `A mobile build finds the mobile APK`() {
+        val tv =
+            """{"name":"Wholphin-debug.apk","browser_download_url":"https://example/Wholphin-debug.apk"}"""
+        val mobile =
+            """{"name":"Wholphin-Mobile-debug.apk","browser_download_url":"https://example/Wholphin-Mobile-debug.apk"}"""
+        val assets = Json.parseToJsonElement("[$tv,$mobile]").jsonArray
+        Assert.assertEquals(
+            "https://example/Wholphin-Mobile-debug.apk",
+            getDownloadUrl(assets, true, listOf("arm64-v8a"), mobile = true),
+        )
+        Assert.assertEquals(
+            "https://example/Wholphin-debug.apk",
+            getDownloadUrl(assets, true, listOf("arm64-v8a")),
+        )
+    }
+
+    /** A release without the phone APK is not an update for the phone app. */
+    @Test
+    fun `A mobile build ignores a release without the mobile APK`() {
+        val tv =
+            """{"name":"Wholphin.apk","browser_download_url":"https://example/Wholphin.apk"}"""
+        val assets = Json.parseToJsonElement("[$tv]").jsonArray
+        Assert.assertNull(getDownloadUrl(assets, false, listOf("arm64-v8a"), mobile = true))
+        Assert.assertEquals(
+            "https://example/Wholphin.apk",
+            getDownloadUrl(assets, false, listOf("arm64-v8a")),
+        )
+    }
 }

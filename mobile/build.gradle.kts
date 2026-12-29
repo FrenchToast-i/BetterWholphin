@@ -2,6 +2,7 @@ import com.google.protobuf.gradle.id
 import com.mikepenz.aboutlibraries.plugin.DuplicateMode
 import com.mikepenz.aboutlibraries.plugin.DuplicateRule
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Base64
 
 plugins {
     alias(libs.plugins.android.application)
@@ -44,6 +45,34 @@ val latestAppTag =
 val mpvModuleExists =
     providers.provider { project.file("libs/wholphin-mpv-release.aar").exists() }
 
+val isCI = providers.environmentVariable("CI").orElse("false").map { it.toBoolean() }
+val shouldSign =
+    isCI.zip(
+        providers.environmentVariable("KEY_ALIAS").orElse("").map { it.isNotBlank() },
+    ) { isCi, hasKey ->
+        isCi && hasKey
+    }
+
+// Android refuses an update whose versionCode is lower than the installed one. The TV app can
+// use the raw commit count because it only ever ships from the main line; the phone branch is
+// merged, squashed and rebuilt beside it, so the count alone can go backwards. Anchor the phone
+// version code on the app version tag and use the commit count only as a rebuild suffix.
+val latestVersionParts =
+    latestAppTag
+        .trim()
+        .removePrefix("v")
+        .split(".")
+        .mapNotNull { it.toIntOrNull() }
+val tagVersionCode =
+    if (latestVersionParts.size >= 3) {
+        latestVersionParts[0] * 10_000_000 +
+            latestVersionParts[1] * 100_000 +
+            latestVersionParts[2] * 1_000
+    } else {
+        gitCommitCount * 1_000
+    }
+val mobileVersionCode = tagVersionCode + (gitCommitCount % 1_000)
+
 // The phone app is built from the TV app's real source, resources and data layer. Each
 // module compiles that shared source under its own application id, launcher and manifest.
 android {
@@ -55,25 +84,49 @@ android {
         applicationId = "com.github.damontecres.wholphin.mobile"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = gitCommitCount
+        versionCode = mobileVersionCode
         versionName = latestAppTag.trim().removePrefix("v").ifBlank { "0.1.0-mobile" }
         buildConfigField("long", "BUILD_TIME", System.currentTimeMillis().toString())
         buildConfigField("String", "RELEASE_TAG", "\"${latestAppTag.trim().ifBlank { "v0.0.0" }}\"")
-        buildConfigField("boolean", "UPDATING_ENABLED", "false")
+        buildConfigField("boolean", "UPDATING_ENABLED", "true")
         buildConfigField("boolean", "DISCOVER_ENABLED", "true")
         buildConfigField("String", "FLAVOR", "\"mobile\"")
+    }
+
+    signingConfigs {
+        if (shouldSign.get()) {
+            create("ci") {
+                file("ci.keystore").writeBytes(
+                    Base64.getDecoder().decode(System.getenv("SIGNING_KEY")),
+                )
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+                storePassword = System.getenv("KEY_STORE_PASSWORD")
+                storeFile = file("ci.keystore")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
             isShrinkResources = false
+            if (shouldSign.get()) {
+                signingConfig = signingConfigs.getByName("ci")
+            }
         }
         debug {
             isMinifyEnabled = false
             isShrinkResources = false
             isDebuggable = true
             applicationIdSuffix = ".debug"
+            if (shouldSign.get()) {
+                signingConfig = signingConfigs.getByName("ci")
+            }
         }
     }
 

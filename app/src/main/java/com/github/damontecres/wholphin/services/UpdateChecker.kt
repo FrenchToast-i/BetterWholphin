@@ -19,6 +19,7 @@ import androidx.preference.PreferenceManager
 import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.services.UpdateChecker.Companion.ASSET_NAME
+import com.github.damontecres.wholphin.services.UpdateChecker.Companion.MOBILE_ASSET_NAME
 import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.showToast
@@ -31,6 +32,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -59,7 +61,11 @@ class UpdateChecker
     ) {
         companion object {
             const val ASSET_NAME = "Wholphin"
-            const val APK_NAME = "$ASSET_NAME.apk"
+            const val MOBILE_ASSET_NAME = "Wholphin-Mobile-debug.apk"
+
+            /** The phone module compiles this source under the `mobile` build flavor. */
+            val IS_MOBILE = BuildConfig.FLAVOR == "mobile"
+            val APK_NAME = if (IS_MOBILE) MOBILE_ASSET_NAME else "$ASSET_NAME.apk"
 
             private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 
@@ -202,6 +208,35 @@ class UpdateChecker
          */
         suspend fun getLatestRelease(updateUrl: String): Release? =
             withContext(WholphinDispatchers.IO) {
+                if (IS_MOBILE) {
+                    // The phone APK is attached to the normal TV release, but a phone-only
+                    // release tagged `mobile-v*` may sort ahead of it without being marked
+                    // latest. Walk the release list and take the newest release that actually
+                    // carries the phone APK.
+                    val listUrl = releasesListUrl(updateUrl)
+                    if (listUrl != null) {
+                        val request =
+                            Request
+                                .Builder()
+                                .url(listUrl)
+                                .get()
+                                .build()
+                        return@withContext okHttpClient.newCall(request).execute().use { it ->
+                            if (!it.isSuccessful) {
+                                Timber.w("Update check failed ${it.code}: ${it.message}")
+                                return@use null
+                            }
+                            val releases = Json.parseToJsonElement(it.body.string()).jsonArray
+                            releases
+                                .mapNotNull { element -> element as? JsonObject }
+                                .filter { element ->
+                                    element["draft"]?.jsonPrimitive?.booleanOrNull != true &&
+                                        element["prerelease"]?.jsonPrimitive?.booleanOrNull != true
+                                }.mapNotNull { element -> parseRelease(element) }
+                                .firstOrNull()
+                        }
+                    }
+                }
                 val request =
                     Request
                         .Builder()
@@ -211,46 +246,65 @@ class UpdateChecker
                 getRelease(request)
             }
 
+        /** Turns the configured `/releases/latest` URL into a release list URL. */
+        private fun releasesListUrl(updateUrl: String): String? {
+            val trimmed = updateUrl.trim().trimEnd('/')
+            if (!trimmed.endsWith("/releases/latest")) return null
+            return trimmed.removeSuffix("/latest") + "?per_page=30"
+        }
+
         private fun getRelease(request: Request): Release? {
             return okHttpClient.newCall(request).execute().use {
                 if (it.isSuccessful) {
-                    val result = Json.parseToJsonElement(it.body.string())
-                    val name = result.jsonObject["name"]?.jsonPrimitive?.contentOrNull
-                    val version = Version.tryFromString(name)
-                    val publishedAt =
-                        result.jsonObject["published_at"]?.jsonPrimitive?.contentOrNull
-                    val body = result.jsonObject["body"]?.jsonPrimitive?.contentOrNull
-                    val downloadUrl =
-                        result.jsonObject["assets"]
-                            ?.jsonArray
-                            // A release with no installable file is reported as "no update" rather
-                            // than offered as an update whose download does nothing.
-                            ?.let { assets -> getDownloadUrl(assets, BuildConfig.DEBUG) }
-                    Timber.v("version=$version, downloadUrl=$downloadUrl")
-                    if (version != null && downloadUrl == null) {
-                        Timber.w("Update $version has no installable APK; ignoring it")
-                        return@use null
-                    }
-                    if (version != null) {
-                        val notes =
-                            if (body.isNotNullOrBlank()) {
-                                NOTE_REGEX
-                                    .findAll(body)
-                                    .map { m ->
-                                        m.groupValues[1]
-                                    }.toList()
-                            } else {
-                                emptyList()
-                            }
-                        return@use Release(version, downloadUrl, publishedAt, body, notes)
-                    } else {
-                        Timber.w("Update version parsing failed. name=$name")
-                    }
+                    val result = Json.parseToJsonElement(it.body.string()).jsonObject
+                    parseRelease(result)
                 } else {
                     Timber.w("Update check failed ${it.code}: ${it.message}")
+                    null
                 }
-                return@use null
             }
+        }
+
+        private fun parseRelease(result: JsonObject): Release? {
+            val name = result["name"]?.jsonPrimitive?.contentOrNull
+            val tagName = result["tag_name"]?.jsonPrimitive?.contentOrNull
+            val version = parseVersion(name) ?: parseVersion(tagName)
+            val publishedAt = result["published_at"]?.jsonPrimitive?.contentOrNull
+            val body = result["body"]?.jsonPrimitive?.contentOrNull
+            val downloadUrl =
+                result["assets"]
+                    ?.jsonArray
+                    // A release with no installable file is reported as "no update" rather
+                    // than offered as an update whose download does nothing.
+                    ?.let { assets -> getDownloadUrl(assets, BuildConfig.DEBUG, mobile = IS_MOBILE) }
+            Timber.v("version=$version, downloadUrl=$downloadUrl")
+            if (version != null && downloadUrl == null) {
+                Timber.w("Update $version has no installable APK; ignoring it")
+                return null
+            }
+            if (version != null) {
+                val notes =
+                    if (body.isNotNullOrBlank()) {
+                        NOTE_REGEX
+                            .findAll(body)
+                            .map { m ->
+                                m.groupValues[1]
+                            }.toList()
+                    } else {
+                        emptyList()
+                    }
+                return Release(version, downloadUrl, publishedAt, body, notes)
+            } else {
+                Timber.w("Update version parsing failed. name=$name tag=$tagName")
+            }
+            return null
+        }
+
+        /** Parses `v1.2.3` or a phone tag like `mobile-v1.2.3`. */
+        private fun parseVersion(value: String?): Version? {
+            val trimmed = value?.trim() ?: return null
+            val withoutPrefix = if (trimmed.startsWith("mobile-")) trimmed.removePrefix("mobile-") else trimmed
+            return Version.tryFromString(withoutPrefix)
         }
 
         /**
@@ -296,35 +350,39 @@ class UpdateChecker
                                     }
                                 }
 
-                                val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
+                                val intent = Intent(Intent.ACTION_VIEW)
+                                intent.setDataAndType(uri, APK_MIME_TYPE)
                                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                intent.data = uri
                                 context.startActivity(intent)
                             } else {
                                 Timber.e("Resolver URI is null, trying fallback")
 //                                showToast(context, "Unable to download the apk")
                                 val targetFile = fallbackDownload(it, callback)
-                                val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
-                                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                intent.data =
+                                val intent = Intent(Intent.ACTION_VIEW)
+                                intent.setDataAndType(
                                     FileProvider.getUriForFile(
                                         context,
                                         context.packageName + ".provider",
                                         targetFile,
-                                    )
+                                    ),
+                                    APK_MIME_TYPE,
+                                )
+                                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                                 context.startActivity(intent)
                             }
                         } else {
                             val targetFile = fallbackDownload(it, callback)
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                                val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
-                                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                intent.data =
+                                val intent = Intent(Intent.ACTION_VIEW)
+                                intent.setDataAndType(
                                     FileProvider.getUriForFile(
                                         context,
                                         context.packageName + ".provider",
                                         targetFile,
-                                    )
+                                    ),
+                                    APK_MIME_TYPE,
+                                )
+                                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                                 context.startActivity(intent)
                             } else {
                                 val intent = Intent(Intent.ACTION_VIEW)
@@ -467,9 +525,15 @@ fun getDownloadUrl(
     assets: JsonArray,
     debug: Boolean,
     supportedABIs: List<String> = Build.SUPPORTED_ABIS.toList(),
+    mobile: Boolean = false,
 ): String? {
-    val releaseSuffix = if (debug) "-debug" else "-release"
     val names = assets.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }
+    if (mobile) {
+        // The phone app has one debug-signed APK, named after the mobile module, in every
+        // release beside the TV APKs. It must never match the TV `Wholphin-debug.apk`.
+        return assets.find(MOBILE_ASSET_NAME)?.url()
+    }
+    val releaseSuffix = if (debug) "-debug" else "-release"
     val debugAsset = names.firstOrNull { it == "$ASSET_NAME$releaseSuffix.apk" }
     if (debug) return assets.find(debugAsset)?.url()
 
@@ -492,9 +556,10 @@ fun getDownloadUrl(
     // Older releases also carried `Wholphin-release.apk` and debug builds; the installable ones
     // are the plain and split release names, so a version-suffixed build log or a debug APK is
     // never chosen for a release install.
+    // Exclude the phone APK so a TV build can never pick it as its last resort.
     val plain = Regex("^$ASSET_NAME(-[a-z0-9_]+)?\\.apk$")
     val lastResort = names.firstOrNull { plain.matches(it) && !it.contains("debug") }
-        ?: names.firstOrNull { plain.matches(it) }
+        ?: names.firstOrNull { plain.matches(it) && it != MOBILE_ASSET_NAME }
     return preferredNames.firstNotNullOfOrNull { name -> assets.find(name)?.url() }
         ?: assets.find(lastResort)?.url()
 }
