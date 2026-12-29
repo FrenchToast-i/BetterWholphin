@@ -17,6 +17,7 @@ import com.github.damontecres.wholphin.data.model.RequestStatus
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.data.model.Trailer
+import com.github.damontecres.wholphin.data.model.canRequestTv
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.SeerrServerRepository
@@ -24,6 +25,7 @@ import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.services.StreamServerService
 import com.github.damontecres.wholphin.services.TmdbItem
 import com.github.damontecres.wholphin.services.isInFlight
+import com.github.damontecres.wholphin.services.jellyfinId
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.launchIO
@@ -53,7 +55,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.tvShowsApi
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.request.GetEpisodesRequest
 import timber.log.Timber
 
 @HiltViewModel(assistedFactory = DiscoverSeriesViewModel.Factory::class)
@@ -79,6 +83,7 @@ class DiscoverSeriesViewModel
         val state: StateFlow<DiscoverSeriesState> = _state
 
         private var statusPoll: Job? = null
+        private val episodeJobs = mutableMapOf<Int, Job>()
 
         val userConfig = seerrServerRepository.current.map { it?.config }
         val requestEnabled =
@@ -123,6 +128,7 @@ class DiscoverSeriesViewModel
 
                     updateSeasonStatus(tv)
                     updateAvailability()
+                    loadInitialEpisodes(tv)
                     startStatusPolling()
 
                     viewModelScope.launchIO {
@@ -194,6 +200,221 @@ class DiscoverSeriesViewModel
 
         fun navigateTo(destination: Destination) {
             navigationManager.navigateTo(destination)
+        }
+
+        /** Pick the season to show on open and fetch its episodes straight away. */
+        private fun loadInitialEpisodes(tv: TvDetails) {
+            val validNumbers = tv.seasons.orEmpty().mapNotNull { it.seasonNumber }.toSet()
+            val preferred =
+                state.value.seasons
+                    .firstOrNull {
+                        it.availability == SeerrAvailability.PENDING ||
+                            it.availability == SeerrAvailability.PROCESSING
+                    }?.season
+                    ?.seasonNumber
+            val fallback = defaultSeasonNumber(tv.seasons.orEmpty(), preferred)
+            val selected = state.value.selectedSeason?.takeIf { it in validNumbers } ?: fallback
+            _state.update { it.copy(selectedSeason = selected) }
+            selected?.let { loadSeasonEpisodes(tv, it) }
+        }
+
+        /** Choose a season from the chip row. Loads its episodes the first time it is opened. */
+        fun selectSeason(seasonNumber: Int) {
+            val tv = state.value.tvSeries.successValue ?: return
+            _state.update { it.copy(selectedSeason = seasonNumber) }
+            loadSeasonEpisodes(tv, seasonNumber)
+        }
+
+        /** Retry the selected season after an error. */
+        fun retrySelectedSeason() {
+            val tv = state.value.tvSeries.successValue ?: return
+            state.value.selectedSeason?.let { loadSeasonEpisodes(tv, it, force = true) }
+        }
+
+        private fun refreshSelectedEpisodes(tv: TvDetails) {
+            state.value.selectedSeason?.let { loadSeasonEpisodes(tv, it, force = true) }
+        }
+
+        private fun loadSeasonEpisodes(
+            tv: TvDetails,
+            seasonNumber: Int,
+            force: Boolean = false,
+        ) {
+            val existing = state.value.episodeSeasons[seasonNumber]
+            if (!force && existing?.loaded == true) return
+            if (!force && episodeJobs[seasonNumber]?.isActive == true) return
+            episodeJobs.remove(seasonNumber)?.cancel()
+            _state.update { current ->
+                current.copy(
+                    episodeSeasons =
+                        current.episodeSeasons +
+                            (seasonNumber to DiscoverEpisodeSeasonState(loading = true)),
+                )
+            }
+            episodeJobs[seasonNumber] =
+                viewModelScope.launchIO {
+                    try {
+                        val tvId = tv.id ?: item.id
+                        val season =
+                            seerrService.api.tvApi.tvTvIdSeasonSeasonNumberGet(
+                                tvId = tvId,
+                                seasonNumber = seasonNumber,
+                            )
+                        val library = fetchLibraryEpisodes(tv, seasonNumber)
+                        val episodes =
+                            season.episodes
+                                .orEmpty()
+                                .mapNotNull { ep ->
+                                    val number = ep.episodeNumber ?: return@mapNotNull null
+                                    DiscoverEpisode(
+                                        seasonNumber = ep.seasonNumber ?: seasonNumber,
+                                        episodeNumber = number,
+                                        title =
+                                            ep.name?.takeIf { it.isNotBlank() }
+                                                ?: context.getString(R.string.episode_number_short, number),
+                                        overview = ep.overview,
+                                        airDate = ep.airDate,
+                                        stillUrl =
+                                            seerrService.createTmdbImageUrl(
+                                                path = ep.stillPath,
+                                                size = EPISODE_STILL_SIZE,
+                                            ),
+                                    )
+                                }.sortedBy { it.episodeNumber }
+                        _state.update { current ->
+                            current.copy(
+                                episodeSeasons =
+                                    current.episodeSeasons +
+                                        (
+                                            seasonNumber to
+                                                DiscoverEpisodeSeasonState(
+                                                    loading = false,
+                                                    loaded = true,
+                                                    episodes = episodes,
+                                                    libraryEpisodes = library,
+                                                )
+                                        ),
+                            )
+                        }
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        Timber.w("Could not load episodes for season %s: %s", seasonNumber, ex.javaClass.simpleName)
+                        _state.update { current ->
+                            current.copy(
+                                episodeSeasons =
+                                    current.episodeSeasons +
+                                        (seasonNumber to DiscoverEpisodeSeasonState(loading = false, error = true)),
+                            )
+                        }
+                    }
+                }
+        }
+
+        private suspend fun fetchLibraryEpisodes(
+            tv: TvDetails,
+            seasonNumber: Int,
+        ): Map<Int, DiscoverSeriesEpisode> {
+            val seriesId = tv.mediaInfo?.jellyfinId ?: return emptyMap()
+            return try {
+                val items =
+                    api.tvShowsApi
+                        .getEpisodes(
+                            GetEpisodesRequest(
+                                seriesId = seriesId,
+                                season = seasonNumber,
+                            ),
+                        ).content.items
+                items
+                    .mapNotNull { dto ->
+                        val number = dto.indexNumber ?: return@mapNotNull null
+                        val parent = dto.parentIndexNumber
+                        if (parent != null && parent != seasonNumber) return@mapNotNull null
+                        number to
+                            DiscoverSeriesEpisode(
+                                id = dto.id,
+                                resumeMs = (dto.userData?.playbackPositionTicks ?: 0L) / 10_000L,
+                                title = dto.name,
+                            )
+                    }.toMap()
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                Timber.w("Could not read library episodes for season %s: %s", seasonNumber, ex.javaClass.simpleName)
+                emptyMap()
+            }
+        }
+
+        /**
+         * Play one episode. An episode already in the library plays from Jellyfin; otherwise the
+         * page streams it when a stream server is configured, or asks to request its season when
+         * the viewer is allowed to request.
+         */
+        fun playEpisode(episode: DiscoverEpisode) {
+            val tv = state.value.tvSeries.successValue ?: return
+            if (_state.value.playingEpisode != null) return
+            _state.update { it.copy(playingEpisode = episode.seasonNumber to episode.episodeNumber) }
+            viewModelScope.launchIO {
+                try {
+                    val cached =
+                        state.value.episodeSeasons[episode.seasonNumber]
+                            ?.libraryEpisodes
+                            ?.get(episode.episodeNumber)
+                    val local =
+                        cached ?: fetchLibraryEpisodes(tv, episode.seasonNumber)[episode.episodeNumber]
+                    if (local != null) {
+                        if (cached == null) {
+                            _state.update { current ->
+                                val existing = current.episodeSeasons[episode.seasonNumber]
+                                    ?: return@update current
+                                current.copy(
+                                    episodeSeasons =
+                                        current.episodeSeasons +
+                                            (
+                                                episode.seasonNumber to
+                                                    existing.copy(
+                                                        libraryEpisodes =
+                                                            existing.libraryEpisodes +
+                                                                (episode.episodeNumber to local),
+                                                    )
+                                            ),
+                                )
+                            }
+                        }
+                        navigationManager.navigateTo(Destination.Playback(local.id, local.resumeMs))
+                        return@launchIO
+                    }
+                    if (streamServerService.baseUrl() != null) {
+                        val tmdbItem =
+                            tv.toTmdbItem().copy(
+                                season = episode.seasonNumber,
+                                episode = episode.episodeNumber,
+                            )
+                        val started = streamTmdbItem(tmdbItem, streamServerService, navigationManager)
+                        if (!started) {
+                            showToast(context, context.getString(R.string.tmdb_stream_unavailable))
+                        }
+                        return@launchIO
+                    }
+                    if (userConfig.firstOrNull().canRequestTv) {
+                        _state.update { it.copy(episodeRequestSeason = episode.seasonNumber) }
+                    } else {
+                        showToast(context, context.getString(R.string.unavailable))
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w("Episode playback failed: %s", ex.javaClass.simpleName)
+                    showToast(context, context.getString(R.string.tmdb_stream_unavailable))
+                } finally {
+                    _state.update { it.copy(playingEpisode = null) }
+                }
+            }
+        }
+
+        /** The request dialog has taken the season hint from [DiscoverSeriesState.episodeRequestSeason]. */
+        fun clearEpisodeRequest() {
+            _state.update { it.copy(episodeRequestSeason = null) }
         }
 
         fun goTo(
@@ -387,6 +608,7 @@ class DiscoverSeriesViewModel
                                 _state.update { it.copy(tvSeries = DataLoadingState.Success(refreshed)) }
                                 updateSeasonStatus(refreshed)
                                 updateAvailability()
+                                refreshSelectedEpisodes(refreshed)
                             }
                         } catch (ex: CancellationException) {
                             throw ex
@@ -516,6 +738,7 @@ class DiscoverSeriesViewModel
                 if (refreshed != null) {
                     updateSeasonStatus(refreshed)
                     updateAvailability()
+                    refreshSelectedEpisodes(refreshed)
                 }
                 if (requested) {
                     if (refreshed != null && state.value.availability == SeerrAvailability.UNKNOWN) {
@@ -550,6 +773,7 @@ class DiscoverSeriesViewModel
                     fetchAndSetItem().await()?.let {
                         updateSeasonStatus(it)
                         updateAvailability()
+                        refreshSelectedEpisodes(it)
                     }
                     startStatusPolling()
                 }
@@ -571,4 +795,11 @@ data class DiscoverSeriesState(
     val requestData: SeerrRequestData = SeerrRequestData(),
     val availability: SeerrAvailability = SeerrAvailability.UNKNOWN,
     val streaming: Boolean = false,
+    val selectedSeason: Int? = null,
+    val episodeSeasons: Map<Int, DiscoverEpisodeSeasonState> = emptyMap(),
+    val playingEpisode: Pair<Int, Int>? = null,
+    val episodeRequestSeason: Int? = null,
 )
+
+/** Episode stills load at w300: sharp on a television row and fast on a first open. */
+private const val EPISODE_STILL_SIZE = "w300"

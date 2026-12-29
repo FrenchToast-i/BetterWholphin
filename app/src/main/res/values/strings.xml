@@ -1416,4 +1416,8 @@
     <string name="live_hub_filters">Filters</string>
     <string name="live_hub_nothing_live">Nothing live now · Next at %1$s</string>
     <string name="live_hub_nothing_live_plain">Nothing live now</string>
+    <string name="discover_episode_title">E%1$d · %2$s</string>
+    <string name="specials">Specials</string>
+    <string name="discover_no_episodes">No episodes listed for this season.</string>
+    <string name="discover_episodes_error">Could not load episodes for this season.</string>
 </resources>
