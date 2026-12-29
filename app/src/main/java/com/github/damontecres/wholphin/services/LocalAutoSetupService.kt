@@ -237,9 +237,22 @@ class LocalAutoSetupService
             try {
                 onStatus("Searching for Seerr on your local network…")
                 val candidates = LinkedHashSet<String>()
-                // The household's services share the Jellyfin host: try port 5055 first.
-                serverRepository.currentServer?.url?.let { jfUrl ->
-                    siblingUrl(jfUrl, LocalNetworkCandidates.SEERR_PORT)?.let { candidates += it }
+                // The household's services share the Jellyfin host: test port 5055 first and
+                // deterministically, before any saved or scanned candidate.
+                val sibling =
+                    serverRepository.currentServer?.url?.let { jfUrl ->
+                        siblingUrl(jfUrl, LocalNetworkCandidates.SEERR_PORT)
+                    }
+                if (sibling != null && seerrServerRepository.probeServer(sibling)) {
+                    onStatus("Found Seerr. Signing in…")
+                    if (seerrServerRepository.autoConnect(sibling, username)) {
+                        onStatus(null)
+                        return true
+                    }
+                    // The server answered, but this account could not sign in. Leave the
+                    // account unconfigured rather than saving a different address.
+                    onStatus(null)
+                    return false
                 }
                 candidates += savedForUser
                 runCatching { seerrServerDao.getServers().map { it.server.url } }
