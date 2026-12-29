@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
@@ -114,6 +116,17 @@ fun DiscoverSeriesDetails(
     var seasonDialog by remember { mutableStateOf<DialogParams?>(null) }
     var moreDialog by remember { mutableStateOf<DialogParams?>(null) }
     var showRequestSeasonDialog by remember { mutableStateOf(false) }
+    var requestSeasonPreselect by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(state.episodeRequestSeason) {
+        val seasonNumber = state.episodeRequestSeason
+        if (seasonNumber != null) {
+            requestSeasonPreselect = seasonNumber
+            viewModel.requestOnClick()
+            showRequestSeasonDialog = true
+            viewModel.clearEpisodeRequest()
+        }
+    }
 
     when (val st = state.tvSeries) {
         is DataLoadingState.Error -> {
@@ -158,6 +171,14 @@ fun DiscoverSeriesDetails(
                 inWatchlist = watchlist.containsWatchlist(tmdbItem),
                 onToggleWatchlist = { watchlistViewModel.toggle(tmdbItem) },
                 seasons = state.seasons,
+                selectedSeason = state.selectedSeason,
+                episodeSeasons = state.episodeSeasons,
+                playingEpisode = state.playingEpisode,
+                streamConfigured = streamConfigured,
+                canRequest = userConfig.canRequestTv,
+                onSelectSeason = { viewModel.selectSeason(it) },
+                onClickEpisode = { viewModel.playEpisode(it) },
+                onRetryEpisodes = { viewModel.retrySelectedSeason() },
                 people = state.people,
                 similar = state.similar,
                 recommended = state.recommended,
@@ -228,15 +249,20 @@ fun DiscoverSeriesDetails(
             title = state.tvSeries.successValue?.name ?: "",
             seasons = state.seasons,
             seasons4k = state.seasons4k,
+            initialSeason = requestSeasonPreselect,
             requestEnabled = requestEnabled,
             request4kEnabled = request4kEnabled,
             onSubmit = {
                 showRequestSeasonDialog = false
+                requestSeasonPreselect = null
                 viewModel.request(it)
             },
             loading = state.profileLoading,
             data = state.requestData,
-            onDismissRequest = { showRequestSeasonDialog = false },
+            onDismissRequest = {
+                showRequestSeasonDialog = false
+                requestSeasonPreselect = null
+            },
         )
     }
 }
@@ -261,6 +287,14 @@ fun DiscoverSeriesDetailsContent(
     inWatchlist: Boolean,
     onToggleWatchlist: () -> Unit,
     seasons: List<RequestSeason>,
+    selectedSeason: Int?,
+    episodeSeasons: Map<Int, DiscoverEpisodeSeasonState>,
+    playingEpisode: Pair<Int, Int>?,
+    streamConfigured: Boolean,
+    canRequest: Boolean,
+    onSelectSeason: (Int) -> Unit,
+    onClickEpisode: (DiscoverEpisode) -> Unit,
+    onRetryEpisodes: () -> Unit,
     similar: List<DiscoverItem>,
     recommended: List<DiscoverItem>,
     trailers: List<Trailer>,
@@ -397,34 +431,76 @@ fun DiscoverSeriesDetailsContent(
                         }
                     }
                 }
-//                item {
-//                    ItemRow(
-//                        title = stringResource(R.string.tv_seasons) + " (${seasons.size})",
-//                        items = seasons,
-//                        onClickItem = { index, item ->
-//                            position = SEASONS_ROW
-// //                            onClickItem.invoke(index, item)
-//                        },
-//                        onLongClickItem = { index, item ->
-//                            position = SEASONS_ROW
-//                        },
-//                        modifier =
-//                            Modifier
-//                                .fillMaxWidth()
-//                                .focusRequester(focusRequesters[SEASONS_ROW]),
-//                        cardContent = @Composable { index, item, mod, onClick, onLongClick ->
-//                            SeasonCard(
-//                                item = item,
-//                                onClick = onClick,
-//                                onLongClick = onLongClick,
-//                                imageHeight = Cards.height2x3,
-//                                imageWidth = Dp.Unspecified,
-//                                showImageOverlay = true,
-//                                modifier = mod,
-//                            )
-//                        },
-//                    )
-//                }
+                if (seasons.isNotEmpty()) {
+                    val sectionPadding = if (glass) GlassTokens.screenInset + 20.dp else 16.dp
+                    item(key = "seasons") {
+                        DiscoverSeasonsRow(
+                            seasons = seasons,
+                            selectedSeason = selectedSeason,
+                            onSelectSeason = onSelectSeason,
+                            modifier = Modifier.padding(horizontal = sectionPadding, vertical = 8.dp),
+                        )
+                    }
+                    val seasonNumber = selectedSeason
+                    val seasonState = seasonNumber?.let { episodeSeasons[it] }
+                    if (seasonNumber != null) {
+                        val rowModifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = sectionPadding, vertical = 2.dp)
+                        when {
+                            seasonState == null || seasonState.loading -> {
+                                item(key = "episodes_loading_$seasonNumber") {
+                                    DiscoverEpisodeStatusRow(
+                                        text = stringResource(R.string.loading),
+                                        modifier = rowModifier,
+                                    )
+                                }
+                            }
+
+                            seasonState.error -> {
+                                item(key = "episodes_error_$seasonNumber") {
+                                    DiscoverEpisodeStatusRow(
+                                        text = stringResource(R.string.discover_episodes_error),
+                                        onRetry = onRetryEpisodes,
+                                        modifier = rowModifier,
+                                    )
+                                }
+                            }
+
+                            seasonState.episodes.isEmpty() -> {
+                                item(key = "episodes_empty_$seasonNumber") {
+                                    DiscoverEpisodeStatusRow(
+                                        text = stringResource(R.string.discover_no_episodes),
+                                        modifier = rowModifier,
+                                    )
+                                }
+                            }
+
+                            else -> {
+                                items(
+                                    items = seasonState.episodes,
+                                    key = { "episode_${it.seasonNumber}_${it.episodeNumber}" },
+                                ) { episode ->
+                                    val playing =
+                                        playingEpisode == episode.seasonNumber to episode.episodeNumber
+                                    DiscoverEpisodeRow(
+                                        episode = episode,
+                                        availableInLibrary =
+                                            seasonState.libraryEpisodes.containsKey(episode.episodeNumber),
+                                        streamConfigured = streamConfigured,
+                                        canRequest = canRequest,
+                                        onClick = { onClickEpisode(episode) },
+                                        modifier =
+                                            rowModifier.then(
+                                                if (playing) Modifier.alpha(0.6f) else Modifier,
+                                            ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 if (people.isNotEmpty()) {
                     item {
                         DiscoverPersonRow(
