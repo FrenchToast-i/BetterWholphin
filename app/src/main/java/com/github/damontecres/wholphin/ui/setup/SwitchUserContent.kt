@@ -570,6 +570,7 @@ private fun SwitchUserHeader(
                     },
             )
         }
+        SwitchUserUpdateSection(Modifier.fillMaxWidth())
     }
 }
 
