@@ -130,26 +130,6 @@ fun SwitchUserUpdateSection(
                 }
             }
 
-            state.loading is LoadingState.Loading ||
-                state.loading is LoadingState.Pending -> {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CircularProgress(Modifier.size(18.dp))
-                    Text(
-                        text = stringResource(R.string.checking_for_updates),
-                        style =
-                            if (expressive) {
-                                MaterialTheme.typography.bodyMedium
-                            } else {
-                                GlassType.settingsSummary
-                            },
-                        color = quietColor,
-                    )
-                }
-            }
-
             updateAvailable && release != null -> {
                 if (state.loading is LoadingState.Error) {
                     // The check found an update but the download failed: offer a retry and
@@ -285,12 +265,26 @@ fun SwitchUserUpdateSection(
             }
 
             else -> {
+                // Checking and up-to-date share one row, with the button always present, so
+                // the focused button is not removed from under the viewer when a check starts
+                // or finishes (that used to throw focus across to the profile list).
+                val checking =
+                    state.loading is LoadingState.Loading ||
+                        state.loading is LoadingState.Pending
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (checking) {
+                        CircularProgress(Modifier.size(18.dp))
+                    }
                     Text(
-                        text = stringResource(R.string.up_to_date_version, viewModel.currentVersion.toString()),
+                        text =
+                            if (checking) {
+                                stringResource(R.string.checking_for_updates)
+                            } else {
+                                stringResource(R.string.up_to_date_version, viewModel.currentVersion.toString())
+                            },
                         style =
                             if (expressive) {
                                 MaterialTheme.typography.bodyMedium
@@ -301,7 +295,7 @@ fun SwitchUserUpdateSection(
                     )
                     TextButton(
                         stringRes = R.string.check_for_updates,
-                        onClick = { viewModel.init() },
+                        onClick = { if (!checking) viewModel.init() },
                         contentHeight = 30.dp,
                     )
                 }
