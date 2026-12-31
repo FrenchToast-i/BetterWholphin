@@ -2,9 +2,11 @@ package com.github.damontecres.wholphin.ui.discover
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
@@ -30,6 +32,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
 import com.github.damontecres.wholphin.data.model.DiscoverItem
+import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
@@ -238,16 +241,42 @@ fun SeerrRequestsPage(
                     focusRequesterOnEmpty?.tryRequestFocus()
                 }
             }
+            val glass = LocalLiquidGlass.current
             Column(modifier = modifier) {
-//                Text(
-//                    text = stringResource(R.string.request),
-//                    style = MaterialTheme.typography.displaySmall,
-//                    color = MaterialTheme.colorScheme.onBackground,
-//                    textAlign = TextAlign.Center,
-//                    modifier = Modifier.fillMaxWidth(),
-//                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = if (glass) 16.dp else if (expressive) 24.dp else 16.dp,
+                                end = if (glass) 16.dp else if (expressive) 24.dp else 16.dp,
+                                bottom = if (glass) 10.dp else 6.dp,
+                            ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.seerr_requests),
+                        style =
+                            when {
+                                glass -> GlassType.pageTitle
+                                expressive -> MaterialTheme.typography.headlineMedium
+                                else -> MaterialTheme.typography.headlineSmall
+                            },
+                        color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.seerr_requests_summary),
+                        style =
+                            if (glass) GlassType.meta else MaterialTheme.typography.bodyMedium,
+                        color =
+                            if (glass) {
+                                Color.White.copy(alpha = 0.62f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                    )
+                }
                 if (state.data.isEmpty()) {
-                    val glass = LocalLiquidGlass.current
                     // The same smoked state pane the library grids use for "nothing here":
                     // a bare sentence over someone else's poster is not legible.
                     Box(
@@ -277,22 +306,43 @@ fun SeerrRequestsPage(
                                         },
                                     ).padding(horizontal = 30.dp, vertical = 18.dp),
                         ) {
-                            Text(
-                                text = stringResource(R.string.no_results),
-                                style =
-                                    when {
-                                        glass -> GlassType.rowTitle
-                                        expressive -> MaterialTheme.typography.headlineSmall
-                                        else -> MaterialTheme.typography.titleLarge
-                                    },
-                                color =
-                                    when {
-                                        glass -> Color.White.copy(alpha = 0.92f)
-                                        expressive -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        else -> MaterialTheme.colorScheme.onBackground
-                                    },
-                                textAlign = TextAlign.Center,
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.seerr_no_requests_title),
+                                    style =
+                                        when {
+                                            glass -> GlassType.rowTitle
+                                            expressive -> MaterialTheme.typography.headlineSmall
+                                            else -> MaterialTheme.typography.titleLarge
+                                        },
+                                    color =
+                                        when {
+                                            glass -> Color.White.copy(alpha = 0.92f)
+                                            expressive -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            else -> MaterialTheme.colorScheme.onBackground
+                                        },
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    text = stringResource(R.string.seerr_no_requests_message),
+                                    style =
+                                        if (glass) {
+                                            GlassType.meta
+                                        } else {
+                                            MaterialTheme.typography.bodyMedium
+                                        },
+                                    color =
+                                        when {
+                                            glass -> Color.White.copy(alpha = 0.64f)
+                                            expressive -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 } else {
@@ -311,20 +361,43 @@ fun SeerrRequestsPage(
                         showLetterButtons = false,
                         spacing = 16.dp,
                         cardContent = @Composable { (item, index, onClick, onLongClick, widthPx, mod) ->
+                            val badgeRes = item?.let { requestBadgeRes(it.item.availability) }
                             DiscoverItemCard(
                                 item = item?.item,
                                 onClick = onClick,
                                 onLongClick = onLongClick,
-                                showOverlay = true,
+                                // The requests list states the status in words instead of
+                                // repeating the media type: status is what this page is for.
+                                showOverlay = false,
+                                badge = badgeRes?.let { stringResource(it) },
                                 modifier = mod,
                             )
                         },
                         columns = columns,
                         positionCallback = positionCallback,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (glass) Modifier.padding(horizontal = 16.dp) else Modifier,
+                                ),
                     )
                 }
             }
         }
     }
 }
+
+/** The request's state in one word for the poster badge. */
+private fun requestBadgeRes(availability: SeerrAvailability?): Int? =
+    when (availability) {
+        SeerrAvailability.PENDING -> R.string.seerr_request_badge_pending
+        SeerrAvailability.PROCESSING -> R.string.seerr_request_badge_processing
+        SeerrAvailability.PARTIALLY_AVAILABLE -> R.string.seerr_request_badge_partial
+        SeerrAvailability.AVAILABLE -> R.string.seerr_request_badge_available
+        SeerrAvailability.BLOCKLISTED,
+        SeerrAvailability.UNKNOWN,
+        SeerrAvailability.DELETED,
+        null,
+        -> null
+    }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +48,7 @@ import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.enableMarquee
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
@@ -60,6 +62,8 @@ fun DiscoverItemCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     showOverlay: Boolean = true,
+    /** A short status word over the poster's bottom corner, e.g. "Downloading". */
+    badge: String? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     width: Dp = Cards.height2x3 * AspectRatios.TALL,
 ) {
@@ -202,6 +206,27 @@ fun DiscoverItemCard(
                                     ).padding(4.dp),
                         )
                     }
+                }
+                if (badge != null) {
+                    Text(
+                        text = badge,
+                        style =
+                            if (glass) {
+                                GlassType.posterBadge
+                            } else {
+                                MaterialTheme.typography.labelSmall
+                            },
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(8.dp)
+                                .background(
+                                    color = Color.Black.copy(alpha = 0.66f),
+                                    shape = RoundedCornerShape(percent = 50),
+                                ).padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
                 }
             }
         }
