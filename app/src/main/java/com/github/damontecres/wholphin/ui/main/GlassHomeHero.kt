@@ -140,6 +140,10 @@ internal fun GlassHomeHeroStage(
     expanded: Boolean,
     onHeroFocusChange: (Boolean) -> Unit,
     onRequestFocusDown: () -> Unit,
+    /** Called after the hero has finished collapsing to its compact row. */
+    onCollapseSettled: () -> Unit = {},
+    /** Reports whether the collapse/expand animation is currently moving the hero height. */
+    onHeroMovingChange: (Boolean) -> Unit = {},
     now: LocalDateTime,
     greeting: String?,
     greetingSubtitle: String?,
@@ -175,11 +179,21 @@ internal fun GlassHomeHeroStage(
     val expansion = remember { Animatable(if (expanded) 1f else 0f) }
     LaunchedEffect(expanded, reduced) {
         val target = if (expanded) 1f else 0f
-        if (reduced) {
-            expansion.snapTo(target)
-        } else {
-            expansion.animateTo(target, GlassSprings.HeroCollapse)
+        if (expansion.value != target) {
+            if (reduced) {
+                expansion.snapTo(target)
+            } else {
+                onHeroMovingChange(true)
+                try {
+                    expansion.animateTo(target, GlassSprings.HeroCollapse)
+                } finally {
+                    onHeroMovingChange(false)
+                }
+            }
         }
+        // Only report a completed collapse, never a cancelled one: the page uses this to move
+        // focus into the shelves once the rows have finished rising under the compact row.
+        if (target == 0f) onCollapseSettled()
     }
 
     var heroFocused by remember { mutableStateOf(false) }

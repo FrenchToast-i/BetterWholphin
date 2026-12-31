@@ -106,6 +106,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.jellyfin.sdk.model.api.ImageType
+import kotlin.math.roundToInt
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -173,16 +174,43 @@ internal fun RenovatedHomeContent(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
+    val density = LocalDensity.current
+    val shelfSpacing = if (expressive) 20.dp else 18.dp
     // Height of the compact hero item, used to pull it clear of the top bar after a collapse.
-    val compactHeroPx = with(LocalDensity.current) { GlassHeroCompactTotalHeight.toPx().toInt() }
+    val compactHeroHeightPx = with(density) { GlassHeroCompactTotalHeight.toPx() }
+    val compactHeroPx = compactHeroHeightPx.toInt()
+    // Item 1 (the leading shelf) starts just below the compact hero and its list spacing.
+    val leadingShelfStartPx = compactHeroHeightPx + with(density) { shelfSpacing.toPx() }
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
+    val currentScrollPx =
+        remember(listState, leadingShelfStartPx) {
+            {
+                when (listState.firstVisibleItemIndex) {
+                    0 -> listState.firstVisibleItemScrollOffset
+                    1 -> leadingShelfStartPx.roundToInt() + listState.firstVisibleItemScrollOffset
+                    else -> -1
+                }
+            }
+        }
     // Space a shelf card is aligned to when focus moves inside the shelves: the top bar's
     // reserved contentTop plus the room a shelf heading and subtitle need above its cards.
     val shelfAbovePx =
-        with(LocalDensity.current) { (GlassTokens.contentTop + 72.dp).toPx() }
+        with(density) { (GlassTokens.contentTop + 72.dp).toPx() }
     val homeBringIntoViewSpec =
-        remember(defaultBringIntoViewSpec, shelfAbovePx) {
-            HomeBringIntoViewSpec(shelfAbovePx, defaultBringIntoViewSpec)
+        remember(
+            defaultBringIntoViewSpec,
+            shelfAbovePx,
+            compactHeroHeightPx,
+            leadingShelfStartPx,
+            currentScrollPx,
+        ) {
+            HomeBringIntoViewSpec(
+                shelfTopPx = shelfAbovePx,
+                compactHeroPx = compactHeroHeightPx,
+                leadingShelfStartPx = leadingShelfStartPx,
+                currentScrollPx = currentScrollPx,
+                fallback = defaultBringIntoViewSpec,
+            )
         }
     val leadFocus = remember { FocusRequester() }
     var initialFocusTaken by remember { mutableStateOf(false) }
@@ -196,7 +224,17 @@ internal fun RenovatedHomeContent(
     // effect below waits for this instead of trusting requestFocus(): on a cold start the hero item
     // may not be laid out yet, and focus otherwise stayed on the top bar's profile disc.
     var heroFocused by remember { mutableStateOf(false) }
+    var pendingHeroFocusDown by remember { mutableStateOf(false) }
+    var heroMoving by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val moveFocusDown: () -> Unit = {
+        scope.launch {
+            for (attempt in 0 until 48) {
+                if (focusManager.moveFocus(FocusDirection.Down)) break
+                delay(24)
+            }
+        }
+    }
     // "Waiting for you": when nothing is mid-watch, the shows with an episode already in the
     // library lead the page instead of the newest arrival. See [WaitingForYouPlanner].
     val waitingForYou =
@@ -302,7 +340,7 @@ internal fun RenovatedHomeContent(
                         onFocusPosition = onFocusPosition,
                         onClick = onClickItem,
                         onUpdateBackdrop = onUpdateBackdrop,
-                        modifier = homeItemMotion().then(shelfInset),
+                        modifier = homeItemMotion(heroMoving).then(shelfInset),
                     )
                 }
             }
@@ -316,7 +354,7 @@ internal fun RenovatedHomeContent(
                         onClickItem = onOpenItem,
                         onPlayItem = onPlayItem,
                         onFocusItem = { item -> item?.let(onUpdateBackdrop) },
-                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion()),
+                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion(heroMoving)),
                     )
                 }
             }
@@ -330,7 +368,7 @@ internal fun RenovatedHomeContent(
                         onLongClick = onLongClickItem,
                         onPlay = onPlayItem,
                         onUpdateBackdrop = onUpdateBackdrop,
-                        modifier = homeItemMotion().then(shelfInset),
+                        modifier = homeItemMotion(heroMoving).then(shelfInset),
                     )
                 }
             }
@@ -344,14 +382,14 @@ internal fun RenovatedHomeContent(
                         onLongClick = onLongClickItem,
                         onPlay = onPlayItem,
                         onUpdateBackdrop = onUpdateBackdrop,
-                        modifier = homeItemMotion().then(shelfInset),
+                        modifier = homeItemMotion(heroMoving).then(shelfInset),
                     )
                 }
             }
 
             if (myListShelf != null) {
                 shelf("my_list") {
-                    Box(modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion())) { myListShelf() }
+                    Box(modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion(heroMoving))) { myListShelf() }
                 }
             }
 
@@ -367,7 +405,7 @@ internal fun RenovatedHomeContent(
                         onClickItem = onOpenItem,
                         onPlayItem = onPlayItem,
                         onFocusItem = { item -> item?.let(onUpdateBackdrop) },
-                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion()),
+                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion(heroMoving)),
                     )
                 }
             }
@@ -379,7 +417,7 @@ internal fun RenovatedHomeContent(
                         onFindInLibrary = onFindTmdbInLibrary,
                         onFocusItem = onTmdbHomeFocus,
                         onFocusSeed = { item -> item?.let(onUpdateBackdrop) },
-                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion()),
+                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion(heroMoving)),
                     )
                 }
             }
@@ -390,7 +428,7 @@ internal fun RenovatedHomeContent(
                         state = seerrRequestsState,
                         onFindInLibrary = onFindTmdbInLibrary,
                         onFocusItem = onSeerrFocus,
-                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion()),
+                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion(heroMoving)),
                     )
                 }
             }
@@ -420,7 +458,7 @@ internal fun RenovatedHomeContent(
                             onUpdateBackdrop = onUpdateBackdrop,
                             onClickViewMore = onClickViewMore,
                             onOpenStarRadio = onOpenStarRadio,
-                            modifier = homeItemMotion().then(shelfInset),
+                            modifier = homeItemMotion(heroMoving).then(shelfInset),
                         )
                     }
                 }
@@ -432,7 +470,7 @@ internal fun RenovatedHomeContent(
                         state = tmdbTopTenState,
                         onFindInLibrary = onFindTmdbInLibrary,
                         onFocusItem = onTmdbTopTenFocus,
-                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion()),
+                        modifier = Modifier.fillMaxWidth().then(shelfInset).then(homeItemMotion(heroMoving)),
                     )
                 }
             }
@@ -440,7 +478,6 @@ internal fun RenovatedHomeContent(
             item(key = "bottom") { Spacer(Modifier.height(Cards.height2x3 + 24.dp)) }
     }
 
-    val shelfSpacing = if (expressive) 20.dp else 18.dp
     if (glass) {
         // A focus scroll that leaves the collapsed hero as the leading item part-way under the
         // floating bar hides its title. Once scrolling settles, pull the list back to offset 0;
@@ -510,32 +547,35 @@ internal fun RenovatedHomeContent(
                                 heroExpanded = focused
                                 homeBringIntoViewSpec.alignShelvesToTop = !focused
                                 if (focused) {
-                                    // Always re-anchor on return: even when the collapsed row rested
-                                    // at offset 0, expanding it to the full hero can leave the list
-                                    // part-scrolled and tuck the copy under the top bar.
-                                    scope.launch {
-                                        if (reduceMotion) {
-                                            listState.scrollToItem(0)
-                                        } else {
-                                            listState.animateScrollToItem(0)
-                                        }
-                                    }
+                                    pendingHeroFocusDown = false
+                                    // The focus scroll spec anchors the list at the top while
+                                    // the hero holds focus, so on the normal path back from the
+                                    // first shelf the list is already at offset 0 and the hero
+                                    // expands in place as the shelves slide down under it.
                                 }
                             },
                             onRequestFocusDown = {
-                                // Collapse first, then wait for the shelf rows to rise under the
-                                // compact row and move focus into the first shelf card. The spec
-                                // aligns the focused shelf below the bar as it scrolls; the
-                                // settled leading compact hero is then pulled back to offset 0.
-                                heroExpanded = false
-                                homeBringIntoViewSpec.alignShelvesToTop = true
-                                scope.launch {
-                                    for (attempt in 0 until 48) {
-                                        if (focusManager.moveFocus(FocusDirection.Down)) break
-                                        delay(24)
+                                // Collapse the hero in place first (the list stays at offset 0 and
+                                // the first shelf slides up under it), then move focus once the
+                                // collapse has settled. Focusing during the collapse made the
+                                // shelf scroll race the shrinking item height.
+                                if (!pendingHeroFocusDown) {
+                                    if (heroExpanded) {
+                                        pendingHeroFocusDown = true
+                                        heroExpanded = false
+                                        homeBringIntoViewSpec.alignShelvesToTop = true
+                                    } else {
+                                        moveFocusDown()
                                     }
                                 }
                             },
+                            onCollapseSettled = {
+                                if (pendingHeroFocusDown) {
+                                    pendingHeroFocusDown = false
+                                    moveFocusDown()
+                                }
+                            },
+                            onHeroMovingChange = { moving -> heroMoving = moving },
                             now = now,
                             greeting = greeting,
                             greetingSubtitle = greetingSubtitle,
@@ -638,7 +678,7 @@ internal fun RenovatedHomeContent(
  * Classic and reduced motion leave the list still.
  */
 @Composable
-private fun LazyItemScope.homeItemMotion(): Modifier =
+private fun LazyItemScope.homeItemMotion(disablePlacement: Boolean = false): Modifier =
     when {
         LocalReduceMotion.current -> Modifier
         LocalMaterialExpressive.current ->
@@ -647,7 +687,7 @@ private fun LazyItemScope.homeItemMotion(): Modifier =
                 placementSpec = expressiveSpatialSpec(),
                 fadeOutSpec = expressiveEffectsSpec(),
             )
-        LocalLiquidGlass.current -> glassAnimateItem()
+        LocalLiquidGlass.current -> glassAnimateItem(placement = !disablePlacement)
         else -> Modifier
     }
 

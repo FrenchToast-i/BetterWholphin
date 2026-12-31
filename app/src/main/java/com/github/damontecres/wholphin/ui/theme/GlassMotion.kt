@@ -155,13 +155,16 @@ internal object GlassTiming {
  * the list between two frames. Reduced motion leaves every item at rest.
  */
 @Composable
-fun LazyItemScope.glassAnimateItem(): Modifier =
+fun LazyItemScope.glassAnimateItem(placement: Boolean = true): Modifier =
     if (!LocalLiquidGlass.current || LocalReduceMotion.current) {
         Modifier
     } else {
         Modifier.animateItem(
             fadeInSpec = tween(durationMillis = GlassTiming.ItemFadeIn),
-            placementSpec = GlassSprings.Slide,
+            // Placement is skipped while the Home hero animates its height: every frame moves the
+            // shelves by a new distance, and chasing each one with a placement spring made the
+            // first shelf lag behind the shrinking carousel and settle after it.
+            placementSpec = if (placement) GlassSprings.Slide else null,
             fadeOutSpec = tween(durationMillis = GlassTiming.ItemFadeOut),
         )
     }
