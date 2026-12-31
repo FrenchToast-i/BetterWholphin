@@ -173,11 +173,12 @@ fun DiscoverSeriesDetails(
                 seasons = state.seasons,
                 selectedSeason = state.selectedSeason,
                 episodeSeasons = state.episodeSeasons,
-                playingEpisode = state.playingEpisode,
+                streamingEpisode = state.streamingEpisode,
                 streamConfigured = streamConfigured,
                 canRequest = userConfig.canRequestTv,
                 onSelectSeason = { viewModel.selectSeason(it) },
-                onClickEpisode = { viewModel.playEpisode(it) },
+                onClickEpisode = { viewModel.onClickEpisode(it) },
+                onStreamEpisode = { viewModel.streamEpisode(it) },
                 onRetryEpisodes = { viewModel.retrySelectedSeason() },
                 people = state.people,
                 similar = state.similar,
@@ -289,11 +290,12 @@ fun DiscoverSeriesDetailsContent(
     seasons: List<RequestSeason>,
     selectedSeason: Int?,
     episodeSeasons: Map<Int, DiscoverEpisodeSeasonState>,
-    playingEpisode: Pair<Int, Int>?,
+    streamingEpisode: Pair<Int, Int>?,
     streamConfigured: Boolean,
     canRequest: Boolean,
     onSelectSeason: (Int) -> Unit,
     onClickEpisode: (DiscoverEpisode) -> Unit,
+    onStreamEpisode: (DiscoverEpisode) -> Unit,
     onRetryEpisodes: () -> Unit,
     similar: List<DiscoverItem>,
     recommended: List<DiscoverItem>,
@@ -443,6 +445,7 @@ fun DiscoverSeriesDetailsContent(
                     }
                     val seasonNumber = selectedSeason
                     val seasonState = seasonNumber?.let { episodeSeasons[it] }
+                    val seasonRequest = seasons.firstOrNull { it.season.seasonNumber == seasonNumber }
                     if (seasonNumber != null) {
                         val rowModifier =
                             Modifier
@@ -482,18 +485,26 @@ fun DiscoverSeriesDetailsContent(
                                     items = seasonState.episodes,
                                     key = { "episode_${it.seasonNumber}_${it.episodeNumber}" },
                                 ) { episode ->
-                                    val playing =
-                                        playingEpisode == episode.seasonNumber to episode.episodeNumber
+                                    val inLibrary =
+                                        seasonState.libraryEpisodes.containsKey(episode.episodeNumber)
+                                    val streaming =
+                                        streamingEpisode == episode.seasonNumber to episode.episodeNumber
                                     DiscoverEpisodeRow(
                                         episode = episode,
-                                        availableInLibrary =
-                                            seasonState.libraryEpisodes.containsKey(episode.episodeNumber),
+                                        availableInLibrary = inLibrary,
+                                        status =
+                                            discoverEpisodeStatus(
+                                                inLibrary = inLibrary,
+                                                requestStatus = seasonRequest?.status,
+                                                availability = seasonRequest?.availability,
+                                            ),
                                         streamConfigured = streamConfigured,
-                                        canRequest = canRequest,
+                                        streaming = streaming,
                                         onClick = { onClickEpisode(episode) },
+                                        onStreamClick = { onStreamEpisode(episode) },
                                         modifier =
                                             rowModifier.then(
-                                                if (playing) Modifier.alpha(0.6f) else Modifier,
+                                                if (streaming) Modifier.alpha(0.6f) else Modifier,
                                             ),
                                     )
                                 }

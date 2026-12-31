@@ -346,70 +346,97 @@ class DiscoverSeriesViewModel
         }
 
         /**
-         * Play one episode. An episode already in the library plays from Jellyfin; otherwise the
-         * page streams it when a stream server is configured, or asks to request its season when
-         * the viewer is allowed to request.
+         * Tap on an episode row. A library episode plays from Jellyfin as before. Anything else
+         * opens the request dialog for its season first; streaming is the fallback only when the
+         * viewer cannot request, and the row's side button streams at any time.
          */
-        fun playEpisode(episode: DiscoverEpisode) {
+        fun onClickEpisode(episode: DiscoverEpisode) {
             val tv = state.value.tvSeries.successValue ?: return
-            if (_state.value.playingEpisode != null) return
-            _state.update { it.copy(playingEpisode = episode.seasonNumber to episode.episodeNumber) }
             viewModelScope.launchIO {
                 try {
-                    val cached =
-                        state.value.episodeSeasons[episode.seasonNumber]
-                            ?.libraryEpisodes
-                            ?.get(episode.episodeNumber)
-                    val local =
-                        cached ?: fetchLibraryEpisodes(tv, episode.seasonNumber)[episode.episodeNumber]
+                    val local = findLibraryEpisode(tv, episode)
                     if (local != null) {
-                        if (cached == null) {
-                            _state.update { current ->
-                                val existing = current.episodeSeasons[episode.seasonNumber]
-                                    ?: return@update current
-                                current.copy(
-                                    episodeSeasons =
-                                        current.episodeSeasons +
-                                            (
-                                                episode.seasonNumber to
-                                                    existing.copy(
-                                                        libraryEpisodes =
-                                                            existing.libraryEpisodes +
-                                                                (episode.episodeNumber to local),
-                                                    )
-                                            ),
-                                )
-                            }
-                        }
                         navigationManager.navigateTo(Destination.Playback(local.id, local.resumeMs))
                         return@launchIO
                     }
-                    if (streamServerService.baseUrl() != null) {
-                        val tmdbItem =
-                            tv.toTmdbItem().copy(
-                                season = episode.seasonNumber,
-                                episode = episode.episodeNumber,
-                            )
-                        val started = streamTmdbItem(tmdbItem, streamServerService, navigationManager)
-                        if (!started) {
-                            showToast(context, context.getString(R.string.tmdb_stream_unavailable))
+                    val action =
+                        discoverEpisodeTapAction(
+                            inLibrary = false,
+                            canRequest = userConfig.firstOrNull().canRequestTv,
+                            streamConfigured = streamServerService.baseUrl() != null,
+                        )
+                    when (action) {
+                        DiscoverEpisodeTapAction.REQUEST -> {
+                            _state.update { it.copy(episodeRequestSeason = episode.seasonNumber) }
                         }
-                        return@launchIO
-                    }
-                    if (userConfig.firstOrNull().canRequestTv) {
-                        _state.update { it.copy(episodeRequestSeason = episode.seasonNumber) }
-                    } else {
-                        showToast(context, context.getString(R.string.unavailable))
+
+                        DiscoverEpisodeTapAction.STREAM -> streamEpisode(episode)
+
+                        else -> showToast(context, context.getString(R.string.unavailable))
                     }
                 } catch (ex: CancellationException) {
                     throw ex
                 } catch (ex: Exception) {
-                    Timber.w("Episode playback failed: %s", ex.javaClass.simpleName)
-                    showToast(context, context.getString(R.string.tmdb_stream_unavailable))
-                } finally {
-                    _state.update { it.copy(playingEpisode = null) }
+                    Timber.w("Episode action failed: %s", ex.javaClass.simpleName)
+                    showToast(context, context.getString(R.string.unavailable))
                 }
             }
+        }
+
+        /** Stream one episode from the personal server; the row's side button calls this. */
+        fun streamEpisode(episode: DiscoverEpisode) {
+            val tv = state.value.tvSeries.successValue ?: return
+            if (_state.value.streamingEpisode != null) return
+            _state.update { it.copy(streamingEpisode = episode.seasonNumber to episode.episodeNumber) }
+            viewModelScope.launchIO {
+                try {
+                    val tmdbItem =
+                        tv.toTmdbItem().copy(
+                            season = episode.seasonNumber,
+                            episode = episode.episodeNumber,
+                        )
+                    val started = streamTmdbItem(tmdbItem, streamServerService, navigationManager)
+                    if (!started) {
+                        showToast(context, context.getString(R.string.tmdb_stream_unavailable))
+                    }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w("Episode stream failed: %s", ex.javaClass.simpleName)
+                    showToast(context, context.getString(R.string.tmdb_stream_unavailable))
+                } finally {
+                    _state.update { it.copy(streamingEpisode = null) }
+                }
+            }
+        }
+
+        /** Find one episode in the library, reading and caching the season's map when needed. */
+        private suspend fun findLibraryEpisode(
+            tv: TvDetails,
+            episode: DiscoverEpisode,
+        ): DiscoverSeriesEpisode? {
+            val cached =
+                state.value.episodeSeasons[episode.seasonNumber]
+                    ?.libraryEpisodes
+                    ?.get(episode.episodeNumber)
+            if (cached != null) return cached
+            val local = fetchLibraryEpisodes(tv, episode.seasonNumber)[episode.episodeNumber] ?: return null
+            _state.update { current ->
+                val existing = current.episodeSeasons[episode.seasonNumber] ?: return@update current
+                current.copy(
+                    episodeSeasons =
+                        current.episodeSeasons +
+                            (
+                                episode.seasonNumber to
+                                    existing.copy(
+                                        libraryEpisodes =
+                                            existing.libraryEpisodes +
+                                                (episode.episodeNumber to local),
+                                    )
+                            ),
+                )
+            }
+            return local
         }
 
         /** The request dialog has taken the season hint from [DiscoverSeriesState.episodeRequestSeason]. */
@@ -797,7 +824,7 @@ data class DiscoverSeriesState(
     val streaming: Boolean = false,
     val selectedSeason: Int? = null,
     val episodeSeasons: Map<Int, DiscoverEpisodeSeasonState> = emptyMap(),
-    val playingEpisode: Pair<Int, Int>? = null,
+    val streamingEpisode: Pair<Int, Int>? = null,
     val episodeRequestSeason: Int? = null,
 )
 
