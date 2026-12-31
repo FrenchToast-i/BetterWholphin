@@ -527,10 +527,18 @@ fun GlassTopBar(
                 0.dp
             }
         // A tab bar that scrolls has to keep the current tab on screen, otherwise the bar drifts
-        // away from the page it is describing.
-        LaunchedEffect(scrollAnchor, barItems.size, scrolling, scrollTarget, trailingSpace) {
+        // away from the page it is describing. A page change (where no pill is focused) snaps
+        // straight to the selected pill: the capsule had been left at the previous page's offset
+        // when returning from Settings (where it does not scroll), so the selected pill sat
+        // off-screen and the bar described a page the viewer could not see lit. Focus moves
+        // along the row still glide on the spring.
+        LaunchedEffect(scrollAnchor, selectedItemIndex, barItems.size, scrolling, scrollTarget, trailingSpace) {
             if (scrolling && scrollAnchor in barItems.indices) {
-                listState.animateScrollToItem(scrollTarget)
+                if (focusedPillIndex == null) {
+                    listState.scrollToItem(scrollTarget)
+                } else {
+                    listState.animateScrollToItem(scrollTarget)
+                }
             }
         }
 
