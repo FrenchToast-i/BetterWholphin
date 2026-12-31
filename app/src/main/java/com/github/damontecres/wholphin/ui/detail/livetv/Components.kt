@@ -67,6 +67,7 @@ fun Program(
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     cellHeight: Dp = GuideCellHeight,
+    maxTitleLines: Int = 1,
 ) {
     val startedBeforeGuide = program.start.isBefore(guideStart)
     val title =
@@ -181,7 +182,7 @@ fun Program(
                         fontSize = 14.sp,
                         lineHeight = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
+                        maxLines = maxTitleLines,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

@@ -114,7 +114,9 @@ fun TvGuideGrid(
     val tvPrefs = preferences.interfacePreferences.liveTvPreferences
     var showViewOptions by remember { mutableStateOf(false) }
     var focusedChannel by remember { mutableStateOf<TvChannel?>(null) }
-    var hourWidth by rememberSaveable { mutableIntStateOf(if (dense) 300 else 240) }
+    // TV cells get more width than the 300dp default: a full fixture title fits in a half-hour
+    // column, so long programme names stop ending in an ellipsis.
+    var hourWidth by rememberSaveable { mutableIntStateOf(if (dense) 360 else 240) }
     var jumpRequest by remember { mutableStateOf<GuideJump?>(null) }
 
     when (val st = state.loading) {
@@ -208,7 +210,7 @@ fun TvGuideGrid(
                             onTonight = { jumpRequest = GuideJump.TONIGHT },
                             onTomorrow = { jumpRequest = GuideJump.TOMORROW },
                             onZoomIn = { hourWidth = (hourWidth - 60).coerceAtLeast(120) },
-                            onZoomOut = { hourWidth = (hourWidth + 60).coerceAtMost(360) },
+                            onZoomOut = { hourWidth = (hourWidth + 60).coerceAtMost(420) },
                             onViewOptions = { showViewOptions = true },
                             modifier =
                                 Modifier.padding(
@@ -324,7 +326,7 @@ private const val LONG_PROGRAMME_HOURS = 8f
 
 private val epgGuideDimensions =
     ProgramGuideDimensions(
-        timelineHourWidth = 300.dp,
+        timelineHourWidth = 360.dp,
         timelineHeight = 24.dp,
         channelWidth = 166.dp,
         channelHeight = 44.dp,
@@ -360,7 +362,7 @@ private val glassGuideDimensions =
 private fun guideZoomLabel(hourWidth: Int): String =
     when {
         hourWidth <= 120 -> "1x"
-        hourWidth <= 180 -> "2x"
+        hourWidth <= 240 -> "2x"
         else -> "3x"
     }
 
@@ -721,6 +723,9 @@ internal fun TvGuideGridContent(
                     program = program,
                     now = now,
                     colorCode = preferences.colorCodePrograms,
+                    // The dense schedule row is tall enough for a second title line, so a long
+                    // fixture wraps instead of truncating inside its cell.
+                    maxTitleLines = if (flat) 2 else 1,
                     onClick = {
                         onClickProgram.invoke(programIndex, program)
                     },
