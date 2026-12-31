@@ -80,22 +80,24 @@ fun LiveTvPreview(
                 state.status == LiveTvPreviewViewModel.Status.PLAYING &&
                 state.player != null
         if (!playing) {
-            if (fallbackImageUrl.isNullOrBlank()) {
-                Text(
-                    text = fallbackLabel,
-                    color =
-                        if (expressive) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            GuideEpg.text.copy(alpha = 0.55f)
-                        },
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
-            } else {
+            // The channel/programme name always sits under the still, not instead of it. A
+            // failed or missing image used to leave the preview slot as an empty dark box; with
+            // the label behind the image the slot says what it is either way.
+            Text(
+                text = fallbackLabel,
+                color =
+                    if (expressive) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        GuideEpg.text.copy(alpha = 0.55f)
+                    },
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+            if (!fallbackImageUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = fallbackImageUrl,
                     contentDescription = null,
