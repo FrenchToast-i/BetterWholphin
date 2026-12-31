@@ -501,14 +501,15 @@ fun GlassTopBar(
                     barGap * (slots - 1).coerceAtLeast(0) -
                     10.dp
             ).coerceAtLeast(1.dp)
-        // When the tail from the tab before the anchor fits with room to spare, the lazy row
-        // clamps at the end and leaves the previous label sliced at the left edge (the "er" of
-        // Discover on the Live TV page). Move the start further left while the whole tail still
-        // fits, and add a trailing spacer equal to the spare room so the anchor sits flush at
-        // the start with no half label beside it. When the tail overflows to the right, keep one
-        // neighbour before the anchor and let the edge fade cover the clipped label.
+        // The anchor pill (the focused one while walking the bar, otherwise the selected one)
+        // starts the row, so the left edge is always a whole pill and never the tail of a
+        // neighbour (the "es" of Favorites beside Kids). When the tail from the anchor fits
+        // with room to spare, move the start further left while the whole tail still fits and
+        // add a trailing spacer equal to the spare room, so the row fills the capsule with clean
+        // pills at both edges. Only when the tail overflows the right edge does a neighbour get
+        // cut there, and the eased edge fade covers that.
         fun cleanScrollTarget(index: Int): Int {
-            var target = (index - 1).coerceAtLeast(0)
+            var target = index
             if (widthFrom(target) <= scrollViewport) {
                 while (target > 0 && widthFrom(target - 1) <= scrollViewport) {
                     target--
@@ -526,6 +527,10 @@ fun GlassTopBar(
             } else {
                 0.dp
             }
+        // True when the tail runs past the right edge, so the row always cuts a neighbour pill
+        // there; only then does the right edge need the wide ease-out fade.
+        val overflowing =
+            scrolling && scrollAnchor in barItems.indices && widthFrom(scrollTarget) > scrollViewport + 1.dp
         // A tab bar that scrolls has to keep the current tab on screen, otherwise the bar drifts
         // away from the page it is describing. A page change (where no pill is focused) snaps
         // straight to the selected pill: the capsule had been left at the previous page's offset
@@ -549,8 +554,10 @@ fun GlassTopBar(
                     .height(barHeight)
                     // One group, entered at the current destination's pill, so Up from a page
                     // lands on the page's own label rather than on whichever capsule happened to
-                    // sit above the last focused control.
-                    .focusGroup()
+                    // sit above the last focused control. focusProperties comes before focusGroup
+                    // on purpose: it applies to the focus target further down the chain, so the
+                    // old order left onEnter unattached and Up always entered at the group's
+                    // first child, the profile disc.
                     .focusProperties {
                         onEnter =
                             enter@{
@@ -570,7 +577,8 @@ fun GlassTopBar(
                                     focusStop(stops.firstOrNull())
                                 }
                             }
-                    },
+                    }
+                    .focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(barGap),
         ) {
@@ -619,15 +627,41 @@ fun GlassTopBar(
                                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                     .drawWithContent {
                                         drawContent()
-                                        val fade = 24.dp.toPx().coerceAtMost(size.width / 3f)
+                                        val width = size.width
+                                        if (width <= 0f) return@drawWithContent
+                                        // The left edge is always a full pill at rest, so it
+                                        // takes only a short fade. The right edge can cut a
+                                        // neighbour at any letter; its fade is wider and eased so
+                                        // a sliver like "S" or "Recording" near the edge is gone
+                                        // instead of reading as a clipped label.
+                                        val lead = 10.dp.toPx().coerceAtMost(width / 4f)
+                                        val trail = 56.dp.toPx().coerceAtMost(width / 2f)
+                                        val stops =
+                                            buildList {
+                                                add(0f to Color.Transparent)
+                                                add((lead / width).coerceAtMost(0.5f) to Color.Black)
+                                                if (overflowing) {
+                                                    val start = 1f - trail / width
+                                                    add(start to Color.Black)
+                                                    add(
+                                                        (start + trail * 0.25f / width) to
+                                                            Color.Black.copy(alpha = 0.56f),
+                                                    )
+                                                    add(
+                                                        (start + trail * 0.5f / width) to
+                                                            Color.Black.copy(alpha = 0.25f),
+                                                    )
+                                                    add(
+                                                        (start + trail * 0.75f / width) to
+                                                            Color.Black.copy(alpha = 0.06f),
+                                                    )
+                                                    add(1f to Color.Transparent)
+                                                } else {
+                                                    add(1f to Color.Black)
+                                                }
+                                            }
                                         drawRect(
-                                            brush =
-                                                Brush.horizontalGradient(
-                                                    0f to Color.Transparent,
-                                                    fade / size.width to Color.Black,
-                                                    (size.width - fade) / size.width to Color.Black,
-                                                    1f to Color.Transparent,
-                                                ),
+                                            brush = Brush.horizontalGradient(*stops.toTypedArray()),
                                             blendMode = BlendMode.DstIn,
                                         )
                                     }
