@@ -154,8 +154,8 @@ fun SwitchUserContent(
                             .matchParentSize()
                             .background(
                                 androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                    0f to Color.Black.copy(alpha = 0.76f),
-                                    0.34f to Color.Black.copy(alpha = 0.42f),
+                                    0f to Color.Black.copy(alpha = 0.86f),
+                                    0.34f to Color.Black.copy(alpha = 0.54f),
                                     0.62f to Color.Transparent,
                                 ),
                             ),
@@ -199,7 +199,7 @@ fun SwitchUserContent(
                                             if (expressive) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
-                                                Color.White.copy(alpha = 0.55f)
+                                                Color.White.copy(alpha = 0.78f)
                                             },
                                             CircleShape,
                                         ),
@@ -211,7 +211,7 @@ fun SwitchUserContent(
                                     if (expressive) {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     } else {
-                                        Color.White.copy(alpha = 0.82f)
+                                        Color.White.copy(alpha = 0.94f)
                                     },
                             )
                         }
@@ -227,7 +227,7 @@ fun SwitchUserContent(
                                 if (expressive) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {
-                                    Color.White.copy(alpha = 0.74f)
+                                    Color.White.copy(alpha = 0.88f)
                                 },
                             modifier = Modifier.padding(top = 8.dp).width(390.dp),
                         )
@@ -244,7 +244,7 @@ fun SwitchUserContent(
                                     if (expressive) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
-                                        Color.White.copy(alpha = 0.78f)
+                                        Color.White.copy(alpha = 0.92f)
                                     },
                             )
                         }
