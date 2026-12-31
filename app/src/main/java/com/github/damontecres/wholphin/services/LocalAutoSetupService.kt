@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.services
 import android.content.Context
 import androidx.datastore.core.DataStore
 import com.github.damontecres.wholphin.data.JellyfinServerDao
+import com.github.damontecres.wholphin.data.MostRecentServer
 import com.github.damontecres.wholphin.data.MostRecentServerProvider
 import com.github.damontecres.wholphin.data.SeerrServerDao
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -27,9 +28,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.api.client.HttpClientOptions
-import org.jellyfin.sdk.api.client.extensions.authenticateUserByName
 import org.jellyfin.sdk.api.client.extensions.systemApi
-import org.jellyfin.sdk.api.client.extensions.userApi
 import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import timber.log.Timber
 import java.net.Inet4Address
@@ -155,11 +154,12 @@ class LocalAutoSetupService
         }
 
         /**
-         * Sign in automatically with an unprotected local account when possible.
+         * Sign in automatically with the last active account on this server, when possible.
          *
-         * Tries a saved (protected-free) profile token first, then any public profile that the
-         * server accepts with no password. Profiles with a PIN or login requirement are skipped so
-         * the picker still asks for them.
+         * Only the account remembered as most recent is tried, and only when it is an
+         * unprotected profile with a saved token. If that account is missing, protected or its
+         * token fails, the picker asks instead of choosing another profile; it must never fall
+         * back to a different no-password account such as Dad.
          */
         suspend fun tryAutoSignIn(
             server: JellyfinServer,
@@ -167,46 +167,32 @@ class LocalAutoSetupService
         ): Boolean {
             onStatus("Signing in automatically…")
             try {
-                val knownUsers = serverDao.getServer(server.id)?.users.orEmpty()
-                val savedCandidates =
-                    knownUsers
-                        .filter { !it.isProtected && it.accessToken.isNotNullOrBlank() }
-                        .sortedByDescending { it.lastUsed }
-                for (user in savedCandidates) {
-                    try {
-                        serverRepository.changeUser(server, user)
-                        onStatus(null)
-                        return true
-                    } catch (ex: CancellationException) {
-                        throw ex
-                    } catch (ex: Exception) {
-                        Timber.w(ex, "Saved profile auto sign-in failed")
-                    }
+                val recent = mostRecentServerProvider.get()
+                val rememberedUserId =
+                    (recent as? MostRecentServer.ServerAndUser)
+                        ?.takeIf { it.serverId == server.id }
+                        ?.userId
+                if (rememberedUserId == null) {
+                    onStatus(null)
+                    return false
                 }
-
-                val api = jellyfin.createApi(server.url, httpClientOptions = shortTimeout)
-                val publicUsers =
-                    try {
-                        api.userApi.getPublicUsers().content
-                    } catch (ex: CancellationException) {
-                        throw ex
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                for (publicUser in publicUsers) {
-                    val known = knownUsers.firstOrNull { it.id == publicUser.id }
-                    if (known != null) continue
-                    val name = publicUser.name?.takeIf { it.isNotBlank() } ?: continue
-                    try {
-                        val auth by api.userApi.authenticateUserByName(name, "")
-                        serverRepository.changeUser(server.url, auth, null)
-                        onStatus(null)
-                        return true
-                    } catch (ex: CancellationException) {
-                        throw ex
-                    } catch (_: Exception) {
-                        // Password required for this profile; leave it to the picker.
-                    }
+                val user =
+                    serverDao
+                        .getServer(server.id)
+                        ?.users
+                        ?.firstOrNull { it.id == rememberedUserId }
+                if (user == null || user.isProtected || !user.accessToken.isNotNullOrBlank()) {
+                    onStatus(null)
+                    return false
+                }
+                try {
+                    serverRepository.changeUser(server, user)
+                    onStatus(null)
+                    return true
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "Saved profile auto sign-in failed")
                 }
             } catch (ex: CancellationException) {
                 throw ex
