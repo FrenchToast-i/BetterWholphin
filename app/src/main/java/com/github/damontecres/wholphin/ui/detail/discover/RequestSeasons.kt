@@ -45,6 +45,7 @@ import com.github.damontecres.wholphin.ui.cards.PendingIndicator
 import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.GlassToggle
 import com.github.damontecres.wholphin.ui.components.DialogActionButton
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
@@ -154,6 +155,18 @@ fun RequestSeasons(
         )
     }
 
+    val submitFocus = remember { FocusRequester() }
+    val selectAllFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        // Submit is the primary action once there is something to request; otherwise start
+        // on Select all rather than an action that is disabled.
+        if (selectedSeasons.isNotEmpty()) {
+            submitFocus.tryRequestFocus("submit")
+        } else if (allSeasonNumbers.isNotEmpty()) {
+            selectAllFocus.tryRequestFocus("select all")
+        }
+    }
+
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
@@ -187,6 +200,7 @@ fun RequestSeasons(
                         text = stringResource(R.string.submit),
                         onClick = ::submit,
                         enabled = selectedSeasons.isNotEmpty(),
+                        modifier = Modifier.focusRequester(submitFocus),
                     )
                 }
             }
@@ -237,6 +251,7 @@ fun RequestSeasons(
                                 selectedSeasons.addAll(allSeasonNumbers)
                             }
                         },
+                        modifier = Modifier.focusRequester(selectAllFocus),
                     )
                 }
             }
@@ -369,13 +384,24 @@ private fun ClickSurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val expressive = LocalMaterialExpressive.current
+    val glass = LocalLiquidGlass.current
     Surface(
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                focusedContainerColor = if (expressive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.inverseSurface,
-                focusedContentColor = if (expressive) MaterialTheme.colorScheme.onSecondary else contentColorFor(MaterialTheme.colorScheme.inverseSurface),
+                focusedContainerColor =
+                    when {
+                        expressive -> MaterialTheme.colorScheme.secondary
+                        glass -> Color.White.copy(alpha = 0.22f)
+                        else -> MaterialTheme.colorScheme.inverseSurface
+                    },
+                focusedContentColor =
+                    when {
+                        expressive -> MaterialTheme.colorScheme.onSecondary
+                        glass -> Color.White
+                        else -> contentColorFor(MaterialTheme.colorScheme.inverseSurface)
+                    },
                 pressedContainerColor = if (expressive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.inverseSurface,
                 pressedContentColor = if (expressive) MaterialTheme.colorScheme.onPrimaryContainer else contentColorFor(MaterialTheme.colorScheme.inverseSurface),
             ),
@@ -390,10 +416,11 @@ fun ClickSwitch(
     label: String,
     checked: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     ClickSurface(
         onClick = onClick,
-        modifier = Modifier,
+        modifier = modifier,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -443,8 +470,6 @@ fun RequestSeasonsDialog(
             }
 
             LoadingState.Success -> {
-                val focusRequester = remember { FocusRequester() }
-                LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
                 RequestSeasons(
                     id = id,
                     title = title,
@@ -455,10 +480,7 @@ fun RequestSeasonsDialog(
                     request4kEnabled = request4kEnabled,
                     onSubmit = onSubmit,
                     initialSeason = initialSeason,
-                    modifier =
-                        Modifier
-                            .padding(16.dp)
-                            .focusRequester(focusRequester),
+                    modifier = Modifier.padding(16.dp),
                 )
             }
         }
