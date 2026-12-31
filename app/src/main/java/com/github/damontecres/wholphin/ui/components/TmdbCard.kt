@@ -311,19 +311,16 @@ fun TmdbPosterShelf(
         // broken card, and the dialog is all this shelf has.
         onLongClickItem = { _, item -> onSelect(item) },
         horizontalPadding = 16.dp,
+        glassEdgePadding = 16.dp,
         showViewMore = false,
-        cardContent = { index, item, cardModifier, onClick, onLongClick ->
+        firstCardFocusRequester = firstFocusRequester,
+        cardContent = { _, item, cardModifier, onClick, onLongClick ->
             if (item != null) {
                 TmdbPosterCard(
                     item = item,
                     onClick = onClick,
                     onLongClick = onLongClick,
-                    modifier =
-                        if (index == 0 && firstFocusRequester != null) {
-                            cardModifier.focusRequester(firstFocusRequester)
-                        } else {
-                            cardModifier
-                        },
+                    modifier = cardModifier,
                     onFocus = onFocusItem?.let { callback -> { callback(item) } },
                 )
             }

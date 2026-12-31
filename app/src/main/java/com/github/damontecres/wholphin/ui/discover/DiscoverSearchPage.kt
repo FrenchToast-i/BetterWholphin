@@ -14,10 +14,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.preferences.UserPreferences
@@ -152,6 +154,9 @@ fun DiscoverSearchPage(
     }
     val gridFocusRequester = remember { FocusRequester() }
     val textFieldFocusRequester = remember { FocusRequester() }
+    // Down from the field goes into the result grid once there is something to land on.
+    // While the page is empty Down stays put instead of jumping to the microphone beside it.
+    val hasResults = (seerrResults as? SearchResult.SuccessSeerr)?.items?.isNotEmpty() == true
     LaunchedEffect(Unit) {
         if (position >= 0) {
             gridFocusRequester.tryRequestFocus("grid")
@@ -172,6 +177,8 @@ fun DiscoverSearchPage(
             focusRequester = textFieldFocusRequester,
             glass = glass,
             showVoiceSearch = prefs.showVoiceSearchButton,
+            downFocusRequester = if (hasResults) gridFocusRequester else null,
+            placeholder = stringResource(R.string.discover_search_placeholder),
             // Classic mode keeps the page's own 16dp inset; glass mode is inset by the shell,
             // like every other page, so the field lines up with the rows under it. Expressive
             // uses its wider 24dp page inset and a little top air.
@@ -185,7 +192,16 @@ fun DiscoverSearchPage(
         SearchCombinedResults(
             result = seerrResults,
             query = query,
+            emptySuccessMessage =
+                if (query.isNotBlank()) {
+                    stringResource(R.string.discover_search_no_results_message, query)
+                } else {
+                    null
+                },
             focusRequester = gridFocusRequester,
+            // Up from the result grid returns to the search field, not to the microphone
+            // capsule beside it (which would launch voice search).
+            upFocusRequester = textFieldFocusRequester,
             onClickItem = { _, _ -> },
             onLongClickItem = { _, _ -> },
             onPlayItem = { _, _ -> },

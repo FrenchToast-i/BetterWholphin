@@ -583,7 +583,11 @@ fun SearchPage(
                                         text = stringResource(R.string.search_no_results_message, query),
                                         style = if (glass) GlassType.meta else MaterialTheme.typography.titleMedium,
                                         color = if (glass) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onBackground,
-                                        modifier = Modifier.padding(bottom = 12.dp),
+                                        modifier =
+                                            Modifier.padding(
+                                                start = if (glass) 16.dp else 0.dp,
+                                                bottom = 12.dp,
+                                            ),
                                     )
                                     TmdbSearchSection(
                                         query = query,
@@ -742,6 +746,8 @@ fun SearchPage(
 fun SearchCombinedResults(
     result: SearchResult,
     query: String = "",
+    /** Overrides the empty-result sentence, e.g. for Discover search where nothing is local. */
+    emptySuccessMessage: String? = null,
     focusRequester: FocusRequester,
     /** Routes Up from the top result row to the search field when nothing else sits above the grid. */
     upFocusRequester: FocusRequester? = null,
@@ -800,11 +806,12 @@ fun SearchCombinedResults(
                     SearchResultPlaceholder(
                         title = stringResource(R.string.results),
                         message =
-                            if (query.isNotBlank()) {
-                                stringResource(R.string.search_no_results_message, query)
-                            } else {
-                                stringResource(R.string.no_results)
-                            },
+                            emptySuccessMessage
+                                ?: if (query.isNotBlank()) {
+                                    stringResource(R.string.search_no_results_message, query)
+                                } else {
+                                    stringResource(R.string.no_results)
+                                },
                         modifier = Modifier.padding(16.dp),
                     )
                     if (query.isNotBlank()) {
@@ -878,11 +885,12 @@ fun SearchCombinedResults(
                 SearchResultPlaceholder(
                     title = stringResource(R.string.results),
                     message =
-                        if (query.isNotBlank()) {
-                            stringResource(R.string.search_no_results_message, query)
-                        } else {
-                            stringResource(R.string.no_results)
-                        },
+                        emptySuccessMessage
+                            ?: if (query.isNotBlank()) {
+                                stringResource(R.string.search_no_results_message, query)
+                            } else {
+                                stringResource(R.string.no_results)
+                            },
                     modifier = modifier.padding(16.dp),
                 )
             } else {
