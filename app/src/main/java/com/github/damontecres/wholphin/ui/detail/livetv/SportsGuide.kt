@@ -179,6 +179,11 @@ fun LiveTvSportsTab(
                 val later = remember(sports, now) { sports.filter { it.start.isAfter(now) } }
                 val featured = SportsFeaturePolicy.pick(onNow, later)
                 val featureIsLive = featured != null && onNow.any { it.id == featured.id }
+                // The page submits its own art as soon as it opens, so the glass shell never
+                // shows the previous page's backdrop behind the fixtures.
+                LaunchedEffect(featured?.id) {
+                    featured?.let { viewModel.showSportsBackdrop(it) }
+                }
                 // The feature card already *is* the first live game, so the shelf underneath
                 // carries the rest. Repeating the same fixture one tile lower reads as a page
                 // that does not know what it has already shown.
@@ -208,7 +213,10 @@ fun LiveTvSportsTab(
                                 score = scoreFor(featured.name, featured.start.toLocalDate()),
                                 onClick = { onClickProgram(featured) },
                                 onLongClick = { onLongClickProgram?.invoke(featured) },
-                                onFocus = { viewModel.warmChannel(featured.channelId) },
+                                onFocus = {
+                                    viewModel.warmChannel(featured.channelId)
+                                    viewModel.showSportsBackdrop(featured)
+                                },
                                 focusRequester = focusRequester,
                             )
                         }
@@ -225,7 +233,10 @@ fun LiveTvSportsTab(
                                 scoreFor = scoreFor,
                                 onClick = onClickProgram,
                                 onLongClick = onLongClickProgram,
-                                onFocusProgram = { viewModel.warmChannel(it.channelId) },
+                                onFocusProgram = {
+                                    viewModel.warmChannel(it.channelId)
+                                    viewModel.showSportsBackdrop(it)
+                                },
                                 now = now,
                                 live = true,
                             )
@@ -240,7 +251,10 @@ fun LiveTvSportsTab(
                                 scoreFor = scoreFor,
                                 onClick = onClickProgram,
                                 onLongClick = onLongClickProgram,
-                                onFocusProgram = { viewModel.warmChannel(it.channelId) },
+                                onFocusProgram = {
+                                    viewModel.warmChannel(it.channelId)
+                                    viewModel.showSportsBackdrop(it)
+                                },
                                 now = now,
                                 live = false,
                             )
