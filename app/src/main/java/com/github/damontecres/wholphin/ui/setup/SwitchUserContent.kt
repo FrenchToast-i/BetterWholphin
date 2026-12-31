@@ -144,6 +144,23 @@ fun SwitchUserContent(
             Box(
                 modifier = modifier.dimBehindDialog(showAddUser || switchUserWithPin != null),
             ) {
+                // The setup background is a full-bleed photograph that can be snow-bright. The
+                // left column is white copy straight on that art, so it needs the same kind of
+                // left-hand scrim the home hero uses; without it the hint line and version row
+                // wash out to near-white on a pale frame.
+                if (!expressive) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    0f to Color.Black.copy(alpha = 0.76f),
+                                    0.34f to Color.Black.copy(alpha = 0.42f),
+                                    0.62f to Color.Transparent,
+                                ),
+                            ),
+                    )
+                }
                 // One layout, in every theme. This screen used to keep the classic centred list
                 // behind a `LocalLiquidGlass` branch, and because that local is only known once
                 // preferences load, a cold start drew the old "Select User" column for a frame or
@@ -194,7 +211,7 @@ fun SwitchUserContent(
                                     if (expressive) {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     } else {
-                                        Color.White.copy(alpha = 0.66f)
+                                        Color.White.copy(alpha = 0.82f)
                                     },
                             )
                         }
@@ -210,7 +227,7 @@ fun SwitchUserContent(
                                 if (expressive) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {
-                                    Color.White.copy(alpha = 0.46f)
+                                    Color.White.copy(alpha = 0.74f)
                                 },
                             modifier = Modifier.padding(top = 8.dp).width(390.dp),
                         )
