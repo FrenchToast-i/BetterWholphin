@@ -152,6 +152,7 @@ fun IntervalSeekBarImpl(
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     enabled: Boolean = true,
+    chapterPositions: List<Long> = emptyList(),
 ) {
     val isFocused by interactionSource.collectIsFocusedAsState()
     var hasSeeked by remember { mutableStateOf(false) }
@@ -186,6 +187,7 @@ fun IntervalSeekBarImpl(
         },
         interactionSource = interactionSource,
         modifier = modifier,
+        chapterPositions = chapterPositions,
     )
 }
 
@@ -205,6 +207,7 @@ private fun SeekBarDisplay(
     interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    chapterPositions: List<Long> = emptyList(),
 ) {
     val color = MaterialTheme.colorScheme.border
     val onSurface = MaterialTheme.colorScheme.onSurface
@@ -301,6 +304,12 @@ private fun SeekBarDisplay(
             LiquidSlider(
                 progress = progress.coerceIn(0f, 1f),
                 bufferedProgress = bufferedProgress.coerceIn(0f, 1f),
+                markers =
+                    if (durationMs > 0L) {
+                        chapterPositions.map { (it.toFloat() / durationMs).coerceIn(0f, 1f) }
+                    } else {
+                        emptyList()
+                    },
                 focused = isFocused,
                 activeColor = Color.White,
                 trackColor = Color.White.copy(alpha = if (isFocused) 0.30f else 0.22f),

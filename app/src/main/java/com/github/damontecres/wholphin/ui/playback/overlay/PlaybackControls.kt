@@ -82,7 +82,6 @@ import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.SelectedLeadingContent
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
-import com.github.damontecres.wholphin.ui.components.glassMenuRowColors
 import com.github.damontecres.wholphin.ui.components.glassMenuRowGlow
 import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
 import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
@@ -91,6 +90,8 @@ import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
+import com.github.damontecres.wholphin.ui.playback.playbackMenuRowColors
+import com.github.damontecres.wholphin.ui.playback.playbackPopupSurface
 import com.github.damontecres.wholphin.ui.seekBack
 import com.github.damontecres.wholphin.ui.seekForward
 import com.github.damontecres.wholphin.ui.skipStringRes
@@ -105,6 +106,7 @@ import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
+import com.github.damontecres.wholphin.ui.requestFocusWhenReady
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.delay
@@ -203,6 +205,8 @@ fun PlaybackControls(
     onRecord: () -> Unit = {},
     /** Live TV: the channel list, over the picture the viewer is already watching. */
     onShowChannelGuide: () -> Unit = {},
+    /** Chapter start times in milliseconds, drawn as ticks on the seek bar. */
+    chapterPositions: List<Long> = emptyList(),
 ) {
     val scope = rememberCoroutineScope()
 
@@ -264,6 +268,7 @@ fun PlaybackControls(
                 seekBack = seekBack,
                 seekForward = seekForward,
                 sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                chapterPositions = chapterPositions,
                 modifier =
                     Modifier
                         .padding(vertical = 0.dp)
@@ -370,6 +375,7 @@ fun SeekBar(
     modifier: Modifier = Modifier,
     sleepTimerRemainingSeconds: Int? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    chapterPositions: List<Long> = emptyList(),
 ) {
     var bufferedProgress by remember(player) { mutableFloatStateOf(player.bufferedPosition.toFloat() / player.duration) }
     var position by remember(player) { mutableLongStateOf(player.currentPosition) }
@@ -400,6 +406,7 @@ fun SeekBar(
             durationMs = player.duration,
             seekBack = seekBack,
             seekForward = seekForward,
+            chapterPositions = chapterPositions,
         )
         SeekTimecodes(
             positionMs = position,
@@ -475,7 +482,7 @@ fun SeekTimecodes(
     }
 }
 
-val buttonSpacing = 12.dp
+val buttonSpacing = 16.dp
 
 @Composable
 fun LeftPlaybackButtons(
@@ -719,7 +726,7 @@ fun PlaybackButton(
                 containerColor = AppColors.TransparentBlack25,
                 focusedContainerColor = if (expressive) MaterialTheme.colorScheme.secondary else selectedColor,
             ),
-        contentPadding = PaddingValues(4.dp),
+        contentPadding = PaddingValues(6.dp),
         interactionSource = interactionSource,
         modifier =
             modifier
@@ -727,7 +734,7 @@ fun PlaybackButton(
                 // take focus: tv-material still lets a disabled surface hold focus and draws only a
                 // faint grey ring, so the D-pad stops on a dead key with no white focus signal.
                 .focusProperties { canFocus = enabled }
-                .size(36.dp, 36.dp)
+                .size(44.dp, 44.dp)
                 .onFocusChanged {
                     focused = it.isFocused
                     onControllerInteraction.invoke()
@@ -811,12 +818,12 @@ fun PlaybackFaButton(
                 containerColor = AppColors.TransparentBlack25,
                 focusedContainerColor = if (expressive) MaterialTheme.colorScheme.secondary else selectedColor,
             ),
-        contentPadding = PaddingValues(4.dp),
+        contentPadding = PaddingValues(6.dp),
         interactionSource = interactionSource,
         modifier =
             modifier
                 .focusProperties { canFocus = enabled }
-                .size(36.dp, 36.dp)
+                .size(44.dp, 44.dp)
                 .onFocusChanged {
                     focused = it.isFocused
                     onControllerInteraction.invoke()
@@ -824,7 +831,7 @@ fun PlaybackFaButton(
     ) {
         Text(
             text = stringResource(iconRes),
-            fontSize = 18.sp,
+            fontSize = 20.sp,
             fontFamily = FontAwesome,
             textAlign = TextAlign.Center,
             color =
@@ -859,7 +866,15 @@ fun <T> BottomDialog(
     header: String? = null,
 ) {
     val initialIndex =
-        remember(choices, currentChoice) { choices.indexOfFirstOrNull { it == currentChoice } } ?: 0
+        remember(choices, currentChoice) {
+            val current = choices.indexOfFirstOrNull { it == currentChoice }
+            when {
+                current != null && choices.getOrNull(current)?.enabled != false -> current
+                // Do not land focus on a disabled row: Settings opens on Playback Speed when the
+                // backend cannot change speed, which left Select doing nothing until Down.
+                else -> choices.indexOfFirst { it.enabled }.takeIf { it >= 0 } ?: 0
+            }
+        }
     val listState =
         rememberLazyListState(
             initialFirstVisibleItemIndex = initialIndex,
@@ -867,11 +882,9 @@ fun <T> BottomDialog(
     val focusRequesters = remember(choices.size) { List(choices.size) { FocusRequester() } }
     val bringIntoViewRequesters =
         remember(choices.size) { List(choices.size) { BringIntoViewRequester() } }
-    if (currentChoice != null) {
-        LaunchedEffect(Unit) {
-            bringIntoViewRequesters.getOrNull(initialIndex)?.bringIntoView()
-            focusRequesters.getOrNull(initialIndex)?.tryRequestFocus()
-        }
+    LaunchedEffect(Unit) {
+        bringIntoViewRequesters.getOrNull(initialIndex)?.bringIntoView()
+        focusRequesters.getOrNull(initialIndex)?.requestFocusWhenReady()
     }
     // TODO enforcing a width ends up ignore the gravity
     Dialog(
@@ -894,16 +907,20 @@ fun <T> BottomDialog(
                     .wrapContentSize()
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
                     .padding(8.dp)
-                    .glassDialogSurface(
-                        shape =
-                            if (glass) {
-                                GlassTokens.panelShape
-                            } else if (expressive) {
-                                ExpressiveTokens.panelShape
-                            } else {
-                                RoundedCornerShape(8.dp)
-                            },
-                        classicElevation = 1.dp,
+                    .then(
+                        if (glass) {
+                            Modifier.playbackPopupSurface()
+                        } else {
+                            Modifier.glassDialogSurface(
+                                shape =
+                                    if (expressive) {
+                                        ExpressiveTokens.panelShape
+                                    } else {
+                                        RoundedCornerShape(8.dp)
+                                    },
+                                classicElevation = 1.dp,
+                            )
+                        },
                     ),
         ) {
             LazyColumn(
@@ -941,7 +958,7 @@ fun <T> BottomDialog(
                         selected = choice == currentChoice,
                         enabled = choice.enabled,
                         shape = glassMenuRowShape(),
-                        colors = glassMenuRowColors(),
+                        colors = playbackMenuRowColors(),
                         glow = glassMenuRowGlow(),
                         onClick = {
                             onDismissRequest()
@@ -965,6 +982,7 @@ fun <T> BottomDialog(
                         interactionSource = interactionSource,
                         modifier =
                             Modifier
+                                .focusProperties { canFocus = choice.enabled }
                                 .bringIntoViewRequester(bringIntoViewRequesters[index])
                                 .focusRequester(focusRequesters[index]),
                     )

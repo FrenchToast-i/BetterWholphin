@@ -58,7 +58,6 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.WatchParty
 import com.github.damontecres.wholphin.data.model.Chapter
 import com.github.damontecres.wholphin.data.model.PlaylistItem
-import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.components.TimeDisplay
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
@@ -339,6 +338,7 @@ fun PlaybackOverlay(
                         seekBarInteractionSource = seekBarInteractionSource,
                         watchParty = watchParty,
                         onWatchPartyClick = onWatchPartyClick,
+                        chapters = chapters,
                     )
                 }
 
@@ -494,8 +494,8 @@ fun PlaybackOverlay(
                     Modifier
                         .align(Alignment.TopStart)
                         .heightIn(max = height)
-                        .padding(bottom = 16.dp)
-                        .background(AppColors.TransparentBlack50)
+                        .padding(bottom = 10.dp)
+                        .background(Color.Black.copy(alpha = 0.68f))
                         .padding(8.dp)
                         .onFocusChanged {
                             if (it.hasFocus) {

@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -86,6 +87,7 @@ fun LiquidSlider(
     activeColor: Color = Color.White,
     trackColor: Color = GlassSliderDefaults.trackFill,
     bufferedProgress: Float? = null,
+    markers: List<Float> = emptyList(),
     focused: Boolean = false,
     showThumb: Boolean = true,
     height: Dp = GlassSliderDefaults.height,
@@ -180,6 +182,33 @@ fun LiquidSlider(
                         ),
                     cornerRadius = CornerRadius(trackH * 0.11f, trackH * 0.11f),
                 )
+            }
+        }
+
+        // Chapter ticks (seek bar only): a dark hairline under a light one so the mark reads on
+        // both the lit fill and the smoked track.
+        if (markers.isNotEmpty() && trackWidth > 0f) {
+            val tickInset = trackH * 0.2f
+            val tickTop = trackTop + tickInset
+            val tickBottom = trackTop + trackH - tickInset
+            markers.forEach { marker ->
+                val x = trackLeft + trackWidth * marker.coerceIn(0f, 1f)
+                if (x > trackLeft + tickInset && x < trackRight - tickInset) {
+                    drawLine(
+                        color = Color.Black.copy(alpha = 0.42f),
+                        start = Offset(x, tickTop),
+                        end = Offset(x, tickBottom),
+                        strokeWidth = (3.dp.toPx()).coerceAtMost(trackH * 0.6f),
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.9f),
+                        start = Offset(x, tickTop),
+                        end = Offset(x, tickBottom),
+                        strokeWidth = (1.5.dp.toPx()).coerceAtMost(trackH * 0.35f),
+                        cap = StrokeCap.Round,
+                    )
+                }
             }
         }
 
