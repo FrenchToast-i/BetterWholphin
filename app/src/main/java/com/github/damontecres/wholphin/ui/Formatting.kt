@@ -240,7 +240,10 @@ val MediaSegmentType.skipStringRes: Int
             MediaSegmentType.INTRO -> R.string.skip_segment_intro
         }
 
-fun AnnotatedString.Builder.dot() = append("  \u2022  ")
+// No line break is allowed after the bullet: a wrapped metadata line must never end on a
+// dangling separator, so the bullet stays glued to the item that follows it while the regular
+// spaces before it still give the line breaker a place to wrap.
+fun AnnotatedString.Builder.dot() = append("  \u2022\u00A0\u00A0")
 
 fun listToDotString(
     strings: List<String>,
