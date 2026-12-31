@@ -328,7 +328,7 @@ private val epgGuideDimensions =
     ProgramGuideDimensions(
         timelineHourWidth = 360.dp,
         timelineHeight = 24.dp,
-        channelWidth = 166.dp,
+        channelWidth = 204.dp,
         channelHeight = 44.dp,
         // One pixel of time, not a stripe through the programme titles.
         currentTimeWidth = 1.dp,
@@ -338,7 +338,7 @@ val tvGuideDimensions =
     ProgramGuideDimensions(
         timelineHourWidth = 240.dp,
         timelineHeight = 28.dp,
-        channelWidth = 120.dp,
+        channelWidth = 140.dp,
         channelHeight = 56.dp,
         currentTimeWidth = 2.dp,
     )
@@ -348,13 +348,14 @@ val tvGuideDimensions =
  *
  * Glass mode draws the channel name at a readable two-line size, and a sports tuner names its
  * channels after the fixture — "Washington Commanders at New York Giants" does not fit 120dp at
- * any legible size. The 30dp comes out of the timeline, which is 24 hours wide and can spare it.
+ * any legible size. The 64dp comes out of the timeline, which is 24 hours wide and can spare it;
+ * the dense guide got the same widening (166dp to 204dp) so names fit in both guides.
  */
 private val glassGuideDimensions =
     ProgramGuideDimensions(
         timelineHourWidth = 240.dp,
         timelineHeight = 28.dp,
-        channelWidth = 150.dp,
+        channelWidth = 184.dp,
         channelHeight = 56.dp,
         currentTimeWidth = 2.dp,
     )
