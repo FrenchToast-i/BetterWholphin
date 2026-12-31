@@ -190,6 +190,8 @@ fun PlaybackControls(
     initialFocusRequester: FocusRequester = remember { FocusRequester() },
     /** Where Down from the transport lands (the Chapters/Queue chip below the deck). */
     downFocusRequester: FocusRequester? = null,
+    /** The Settings key, reached after the chip and from the end of the transport order. */
+    settingsFocusRequester: FocusRequester = remember { FocusRequester() },
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     /**
      * A tuner channel has no timeline to scrub. Drawing the aim bar over it left the viewer with
@@ -209,6 +211,10 @@ fun PlaybackControls(
     chapterPositions: List<Long> = emptyList(),
 ) {
     val scope = rememberCoroutineScope()
+    val previousFocusRequester = remember { FocusRequester() }
+    val seekBarFocusRequester = remember { FocusRequester() }
+    val chapterFocus = downFocusRequester
+    val seekBarFocus = if (!isLive && seekEnabled) seekBarFocusRequester else null
 
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val onControllerInteraction = {
@@ -269,6 +275,9 @@ fun PlaybackControls(
                 seekForward = seekForward,
                 sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
                 chapterPositions = chapterPositions,
+                focusRequester = seekBarFocusRequester,
+                upFocusTarget = FocusRequester.Cancel,
+                downFocusTarget = initialFocusRequester,
                 modifier =
                     Modifier
                         .padding(vertical = 0.dp)
@@ -315,6 +324,10 @@ fun PlaybackControls(
                     player.seekToDefaultPosition()
                     player.play()
                 },
+                settingsFocusRequester = settingsFocusRequester,
+                settingsRightFocusRequester = if (previousEnabled) previousFocusRequester else initialFocusRequester,
+                settingsUpFocusRequester = seekBarFocus,
+                settingsDownFocusRequester = chapterFocus ?: initialFocusRequester,
                 modifier = Modifier.align(Alignment.CenterStart),
             )
 
@@ -329,6 +342,10 @@ fun PlaybackControls(
                 seekBack = seekBack,
                 seekForward = seekForward,
                 skipBackOnResume = skipBackOnResume,
+                previousFocusRequester = previousFocusRequester,
+                seekBarFocusRequester = seekBarFocus,
+                chapterFocusRequester = chapterFocus,
+                settingsFocusRequester = settingsFocusRequester,
                 modifier = Modifier.align(Alignment.Center),
             )
 
@@ -376,6 +393,9 @@ fun SeekBar(
     sleepTimerRemainingSeconds: Int? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     chapterPositions: List<Long> = emptyList(),
+    focusRequester: FocusRequester? = null,
+    upFocusTarget: FocusRequester? = null,
+    downFocusTarget: FocusRequester? = null,
 ) {
     var bufferedProgress by remember(player) { mutableFloatStateOf(player.bufferedPosition.toFloat() / player.duration) }
     var position by remember(player) { mutableLongStateOf(player.currentPosition) }
@@ -407,6 +427,9 @@ fun SeekBar(
             seekBack = seekBack,
             seekForward = seekForward,
             chapterPositions = chapterPositions,
+            focusRequester = focusRequester,
+            upFocusTarget = upFocusTarget,
+            downFocusTarget = downFocusTarget,
         )
         SeekTimecodes(
             positionMs = position,
@@ -498,6 +521,10 @@ fun LeftPlaybackButtons(
     liveOffsetMs: Long? = null,
     onReplay: () -> Unit = {},
     onGoLive: () -> Unit = {},
+    settingsFocusRequester: FocusRequester? = null,
+    settingsRightFocusRequester: FocusRequester? = null,
+    settingsUpFocusRequester: FocusRequester? = null,
+    settingsDownFocusRequester: FocusRequester? = null,
 ) {
     Row(
         modifier = modifier.focusGroup(),
@@ -570,7 +597,20 @@ fun LeftPlaybackButtons(
             },
             enabled = true,
             onControllerInteraction = onControllerInteraction,
-            modifier = Modifier,
+            modifier =
+                Modifier
+                    .then(
+                        if (settingsFocusRequester != null) {
+                            Modifier.focusRequester(settingsFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    ).focusProperties {
+                        left = FocusRequester.Cancel
+                        if (settingsRightFocusRequester != null) right = settingsRightFocusRequester
+                        if (settingsUpFocusRequester != null) up = settingsUpFocusRequester
+                        if (settingsDownFocusRequester != null) down = settingsDownFocusRequester
+                    },
         )
     }
 }
@@ -641,7 +681,24 @@ fun PlaybackButtons(
     skipBackOnResume: Duration?,
     seekForward: Duration,
     modifier: Modifier = Modifier,
+    previousFocusRequester: FocusRequester? = null,
+    seekBarFocusRequester: FocusRequester? = null,
+    chapterFocusRequester: FocusRequester? = null,
+    settingsFocusRequester: FocusRequester? = null,
 ) {
+    // Up from any transport key lands on the seek bar; Down lands on the Chapters/Queue chip
+    // when there is one, otherwise on Settings. Left from Previous stops instead of leaping
+    // across the deck to Settings.
+    fun Modifier.transportFocus(): Modifier =
+        focusProperties {
+            if (seekBarFocusRequester != null) up = seekBarFocusRequester
+            if (chapterFocusRequester != null) {
+                down = chapterFocusRequester
+            } else if (settingsFocusRequester != null) {
+                down = settingsFocusRequester
+            }
+        }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
             modifier = modifier.focusGroup(),
@@ -655,6 +712,16 @@ fun PlaybackButtons(
                 },
                 enabled = previousEnabled,
                 onControllerInteraction = onControllerInteraction,
+                modifier =
+                    Modifier
+                        .then(
+                            if (previousFocusRequester != null) {
+                                Modifier.focusRequester(previousFocusRequester)
+                            } else {
+                                Modifier
+                            },
+                        ).focusProperties { left = FocusRequester.Cancel }
+                        .transportFocus(),
             )
             PlaybackButton(
                 iconRes = R.drawable.baseline_fast_rewind_24,
@@ -663,9 +730,19 @@ fun PlaybackButtons(
                     player.seekBack(seekBack)
                 },
                 onControllerInteraction = onControllerInteraction,
+                modifier =
+                    Modifier
+                        .focusProperties {
+                            left =
+                                if (previousEnabled && previousFocusRequester != null) {
+                                    previousFocusRequester
+                                } else {
+                                    FocusRequester.Cancel
+                                }
+                        }.transportFocus(),
             )
             PlaybackButton(
-                modifier = Modifier.focusRequester(initialFocusRequester),
+                modifier = Modifier.focusRequester(initialFocusRequester).transportFocus(),
                 iconRes = if (showPlay) R.drawable.baseline_play_arrow_24 else R.drawable.baseline_pause_24,
                 onClick = {
                     onControllerInteraction.invoke()
@@ -687,6 +764,7 @@ fun PlaybackButtons(
                     player.seekForward(seekForward)
                 },
                 onControllerInteraction = onControllerInteraction,
+                modifier = Modifier.transportFocus(),
             )
             PlaybackButton(
                 iconRes = R.drawable.baseline_skip_next_24,
@@ -696,6 +774,7 @@ fun PlaybackButtons(
                 },
                 enabled = nextEnabled,
                 onControllerInteraction = onControllerInteraction,
+                modifier = Modifier.transportFocus(),
             )
         }
     }

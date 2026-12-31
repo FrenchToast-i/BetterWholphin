@@ -39,6 +39,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -153,6 +156,9 @@ fun IntervalSeekBarImpl(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     enabled: Boolean = true,
     chapterPositions: List<Long> = emptyList(),
+    focusRequester: FocusRequester? = null,
+    upFocusTarget: FocusRequester? = null,
+    downFocusTarget: FocusRequester? = null,
 ) {
     val isFocused by interactionSource.collectIsFocusedAsState()
     var hasSeeked by remember { mutableStateOf(false) }
@@ -188,6 +194,9 @@ fun IntervalSeekBarImpl(
         interactionSource = interactionSource,
         modifier = modifier,
         chapterPositions = chapterPositions,
+        focusRequester = focusRequester,
+        upFocusTarget = upFocusTarget,
+        downFocusTarget = downFocusTarget,
     )
 }
 
@@ -208,6 +217,9 @@ private fun SeekBarDisplay(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     chapterPositions: List<Long> = emptyList(),
+    focusRequester: FocusRequester? = null,
+    upFocusTarget: FocusRequester? = null,
+    downFocusTarget: FocusRequester? = null,
 ) {
     val color = MaterialTheme.colorScheme.border
     val onSurface = MaterialTheme.colorScheme.onSurface
@@ -296,6 +308,15 @@ private fun SeekBarDisplay(
                             }
                             return@onPreviewKeyEvent true
                         }
+                    }.then(
+                        if (focusRequester != null) {
+                            Modifier.focusRequester(focusRequester)
+                        } else {
+                            Modifier
+                        },
+                    ).focusProperties {
+                        if (upFocusTarget != null) up = upFocusTarget
+                        if (downFocusTarget != null) down = downFocusTarget
                     }.focusable(enabled = enabled, interactionSource = interactionSource)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(if (glass) 0.dp else 16.dp)) {
         if (glass) {

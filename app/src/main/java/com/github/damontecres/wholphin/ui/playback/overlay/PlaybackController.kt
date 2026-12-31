@@ -97,11 +97,12 @@ fun PlaybackController(
     onShowChannelGuide: () -> Unit = {},
     chapters: List<Chapter> = emptyList(),
 ) {
-    // Down from the transport lands on the Chapters/Queue chip below the deck and Up from the
-    // chip returns to the play/pause key. The overlay's auto-hide puts focus back on the
-    // transport, so this order is what makes the chip reachable with the D-pad.
+    // Down from the transport lands on the Chapters/Queue chip below the deck. Up from the chip
+    // goes to Settings, and Right from Settings returns to the transport, so focus cannot leap
+    // from Previous across the deck to Settings.
     val transportFocusRequester = remember { FocusRequester() }
     val rowChipFocusRequester = remember { FocusRequester() }
+    val settingsFocusRequester = remember { FocusRequester() }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
@@ -136,6 +137,7 @@ fun PlaybackController(
             chapters = chapters,
             initialFocusRequester = transportFocusRequester,
             downFocusRequester = rowChipFocusRequester.takeIf { nextState != null },
+            settingsFocusRequester = settingsFocusRequester,
             modifier = Modifier,
         )
         when (nextState) {
@@ -174,7 +176,8 @@ fun PlaybackController(
                             // switch sent the viewer straight back into the row.
                             ).focusRequester(rowChipFocusRequester)
                             .focusProperties {
-                                up = transportFocusRequester
+                                up = settingsFocusRequester
+                                down = FocusRequester.Cancel
                             }.onFocusChanged {
                                 if (it.isFocused) controllerViewState.pulseControls()
                             }.clickable(
@@ -230,6 +233,7 @@ fun Controller(
     onShowChannelGuide: () -> Unit = {},
     initialFocusRequester: FocusRequester = remember { FocusRequester() },
     downFocusRequester: FocusRequester? = null,
+    settingsFocusRequester: FocusRequester = remember { FocusRequester() },
     chapters: List<Chapter> = emptyList(),
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
@@ -359,6 +363,7 @@ fun Controller(
             seekEnabled = seekEnabled,
             initialFocusRequester = initialFocusRequester,
             downFocusRequester = downFocusRequester,
+            settingsFocusRequester = settingsFocusRequester,
             seekBarInteractionSource = seekBarInteractionSource,
             seekBarIntervals = 16,
             seekBack = seekBack,
