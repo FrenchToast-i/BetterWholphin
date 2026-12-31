@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -63,10 +61,10 @@ fun PlaybackTrackInfo(
         modifier = modifier,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        LazyColumn(
-            modifier = Modifier.weight(1f, fill = false),
-        ) {
-            item {
+        // A plain Column: the debug overlay scrolls the whole panel, so a nested lazy list
+        // would fight that scroll and could not be measured inside it.
+        Column {
+            run {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier,
@@ -102,7 +100,7 @@ fun PlaybackTrackInfo(
                 }
             }
             val tracks = if (expanded) trackSupport else selectedTracks
-            itemsIndexed(tracks) { index, track ->
+            tracks.forEachIndexed { index, track ->
                 ProvideTextStyle(textStyle) {
                     TrackSupportRow(
                         track = track,
@@ -179,7 +177,9 @@ fun TrackSupportRow(
 ) {
     Surface(
         onClick = {},
-        modifier = modifier,
+        // Debug rows only display data; keeping them out of the focus order lets the D-pad move
+        // between the real controls (Show more, the stream picker) instead of dead-ending here.
+        modifier = modifier.focusProperties { canFocus = false },
         scale =
             if (LocalMaterialExpressive.current) {
                 ClickableSurfaceDefaults.scale(focusedScale = 1.03f, pressedScale = 0.98f)

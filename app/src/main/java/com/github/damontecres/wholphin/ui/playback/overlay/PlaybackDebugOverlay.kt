@@ -5,6 +5,8 @@ import android.hardware.display.DisplayManager
 import android.view.Display
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,11 +48,11 @@ import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.playback.AnalyticsState
 import com.github.damontecres.wholphin.ui.playback.CurrentPlayback
 import com.github.damontecres.wholphin.ui.playback.StreamOption
+import com.github.damontecres.wholphin.ui.requestFocusWhenReady
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
-import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.TrackSupport
 import com.github.damontecres.wholphin.util.TrackSupportReason
 import com.github.damontecres.wholphin.util.TrackType
@@ -105,7 +107,8 @@ fun PlaybackDebugOverlay(
     }
     val textStyle =
         MaterialTheme.typography.bodySmall.copy(
-            fontSize = 10.sp,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
             color = MaterialTheme.colorScheme.onSurface,
         )
 
@@ -126,75 +129,88 @@ fun PlaybackDebugOverlay(
 
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier,
+        // Transcode tables plus the track table and the stream picker can be taller than the
+        // space above the deck; scroll instead of clipping the track rows in half.
+        modifier = modifier.verticalScroll(rememberScrollState()),
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.padding(start = 8.dp, top = 8.dp),
-        ) {
-            ProvideTextStyle(textStyle) {
-                SimpleTable(
-                    remember(currentPlayback, displayMode) {
-                        buildList {
-                            add("Backend:" to currentPlayback?.backend?.toString())
-                            add("Play method:" to currentPlayback?.playMethod?.serialName)
-                            if (currentPlayback?.backend == PlayerBackend.EXO_PLAYER) {
-                                add("Video Decoder:" to currentPlayback.videoDecoder)
-                                add("Audio Decoder:" to (currentPlayback.audioDecoder ?: "Non-ExoPlayer"))
-                            }
-                            add("Display Mode: " to displayMode)
-                        }
-                    },
-                    modifier = Modifier.weight(1f, fill = false),
-                    keyWidth = 80.dp,
-                )
-                SimpleTable(
-                    rows =
-                        listOf(
-                            "Bitrate: " to analyticsState.bitrate,
-                            "Bitrate (est): " to analyticsState.bitrateEstimate,
-                            "Dropped frames: " to analyticsState.droppedFrames,
-                            "Memory" to memoryUsed,
-                        ),
-                    keyWidth = 80.dp,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                currentPlayback?.transcodeInfo?.let { info ->
+        ProvideTextStyle(textStyle) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Two tables per row: four side by side crushed the decoder and display-mode
+                // values into wrapped slivers at TV distance.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     SimpleTable(
-                        listOf(
-                            "Reason:" to info.transcodeReasons.joinToString(", "),
-                            "HW Accel:" to info.hardwareAccelerationType?.toString(),
-                            "Container:" to info.container,
-                            "Bitrate:" to info.bitrate?.let { formatBitrate(it) },
-                        ),
-                        modifier = Modifier.weight(1f, fill = false),
-                        keyWidth = 64.dp,
+                        remember(currentPlayback, displayMode) {
+                            buildList {
+                                add("Backend:" to currentPlayback?.backend?.toString())
+                                add("Play method:" to currentPlayback?.playMethod?.serialName)
+                                if (currentPlayback?.backend == PlayerBackend.EXO_PLAYER) {
+                                    add("Video Decoder:" to currentPlayback.videoDecoder)
+                                    add("Audio Decoder:" to (currentPlayback.audioDecoder ?: "Non-ExoPlayer"))
+                                }
+                                add("Display Mode:" to displayMode)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        keyWidth = 96.dp,
                     )
                     SimpleTable(
-                        listOf(
-                            "Video:" to "${info.videoCodec}, ${info.width}x${info.height}",
-                            "Video Direct:" to info.isVideoDirect.toString(),
-                            "Audio:" to "${info.audioCodec}, ch=${info.audioChannels}",
-                            "Audio Direct:" to info.isAudioDirect.toString(),
-                        ),
-                        modifier = Modifier.weight(1f, fill = false),
-                        keyWidth = 64.dp,
+                        rows =
+                            listOf(
+                                "Bitrate:" to analyticsState.bitrate,
+                                "Bitrate (est):" to analyticsState.bitrateEstimate,
+                                "Dropped frames:" to analyticsState.droppedFrames,
+                                "Memory:" to memoryUsed,
+                            ),
+                        keyWidth = 96.dp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                currentPlayback?.transcodeInfo?.let { info ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        SimpleTable(
+                            listOf(
+                                "Reason:" to info.transcodeReasons.joinToString(", "),
+                                "HW Accel:" to info.hardwareAccelerationType?.toString(),
+                                "Container:" to info.container,
+                                "Bitrate:" to info.bitrate?.let { formatBitrate(it) },
+                            ),
+                            modifier = Modifier.weight(1f),
+                            keyWidth = 76.dp,
+                        )
+                        SimpleTable(
+                            listOf(
+                                "Video:" to "${info.videoCodec}, ${info.width}x${info.height}",
+                                "Video Direct:" to info.isVideoDirect.toString(),
+                                "Audio:" to "${info.audioCodec}, ch=${info.audioChannels}",
+                                "Audio Direct:" to info.isAudioDirect.toString(),
+                            ),
+                            modifier = Modifier.weight(1f),
+                            keyWidth = 76.dp,
+                        )
+                    }
+                }
+                // The stream picker sits directly under the summary tables so it stays on
+                // screen; the track table below it can scroll.
+                if (streamOptions.isNotEmpty()) {
+                    StreamPickerList(
+                        streamOptions = streamOptions,
+                        onSelectStream = onSelectStream,
+                        textStyle = textStyle,
+                    )
+                }
+                currentPlayback?.tracks?.letNotEmpty {
+                    PlaybackTrackInfo(
+                        trackSupport = it,
+                        textStyle = textStyle,
                     )
                 }
             }
-        }
-        currentPlayback?.tracks?.letNotEmpty {
-            PlaybackTrackInfo(
-                trackSupport = it,
-                textStyle = textStyle,
-            )
-        }
-        if (streamOptions.isNotEmpty()) {
-            StreamPickerList(
-                streamOptions = streamOptions,
-                onSelectStream = onSelectStream,
-                textStyle = textStyle,
-            )
         }
     }
 }
@@ -215,13 +231,13 @@ private fun StreamPickerList(
 ) {
     val glass = LocalLiquidGlass.current
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
+    LaunchedEffect(Unit) { focusRequester.requestFocusWhenReady() }
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier =
             Modifier
                 .padding(top = 4.dp)
-                .widthIn(max = 380.dp)
+                .widthIn(max = 480.dp)
                 .then(
                     if (glass) {
                         Modifier.glassPlayerDeck(shape = GlassTokens.panelShape)
@@ -231,20 +247,20 @@ private fun StreamPickerList(
                             RoundedCornerShape(8.dp),
                         )
                     },
-                ).padding(horizontal = 10.dp, vertical = 8.dp),
+                ).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(
             text = stringResource(R.string.best_stream),
-            style = textStyle,
+            style = textStyle.copy(fontSize = 13.sp),
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
         streamOptions.forEachIndexed { position, option ->
             Button(
                 onClick = { onSelectStream(option.index) },
                 glassFilled = glass,
-                contentHeight = 32.dp,
-                contentPadding = PaddingValues(horizontal = 12.dp),
+                contentHeight = 44.dp,
+                contentPadding = PaddingValues(horizontal = 14.dp),
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -256,7 +272,7 @@ private fun StreamPickerList(
                     text = option.codename,
                     style = textStyle,
                     fontWeight = if (option.active) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier.width(52.dp),
+                    modifier = Modifier.width(64.dp),
                 )
                 Text(
                     text = option.label,
@@ -280,7 +296,7 @@ fun SimpleTable(
     keyWidth: Dp = 100.dp,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = modifier,
     ) {
         rows.forEach {
