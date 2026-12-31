@@ -240,6 +240,7 @@ fun RequestOrRestoreFocus(
 fun Modifier.enableMarquee(
     focused: Boolean,
     spacingFraction: Float = 1f / 3f,
+    velocity: Dp = 40.dp,
 ): Modifier {
     // Nothing while unfocused. `basicMarquee` measures its child with unbounded width so it
     // can scroll it, which also removes the ellipsis a `Text` would otherwise draw: every long
@@ -257,12 +258,12 @@ fun Modifier.enableMarquee(
         // scroll with the rest of the moving backdrop while the viewer is pressing keys;
         // reduced motion keeps the label still. Classic and Expressive keep the stock marquee even
         // when the shared clock is provided for the app-wide Christmas dressing.
-        return Modifier.glassMarquee(clock, spacingFraction = spacingFraction)
+        return Modifier.glassMarquee(clock, velocity = velocity, spacingFraction = spacingFraction)
     }
     return this.basicMarquee(
         initialDelayMillis = 250,
         animationMode = MarqueeAnimationMode.Immediately,
-        velocity = 40.dp,
+        velocity = velocity,
     )
 }
 

@@ -44,6 +44,9 @@ import kotlinx.coroutines.delay
 /**
  * Card for use in [com.github.damontecres.wholphin.ui.detail.CardGrid]
  */
+/** Card subtitles are on screen longer than a channel pill, so they scroll slower. */
+private val GridCardMarqueeVelocity = 28.dp
+
 @Composable
 fun GridCard(
     item: BaseItem?,
@@ -167,8 +170,14 @@ fun GridCard(
                             // A full slot of gap between the scrolling copies leaves one
                             // readable piece of a long title on screen at a time; the stock
                             // third-of-a-slot gap showed the tail and the next start side by
-                            // side ("troit Lions   Ne") on narrow grid cards.
-                            .enableMarquee(focusedAfterDelay, spacingFraction = 1f),
+                            // side ("troit Lions   Ne") on narrow grid cards. 28dp/s instead of
+                            // the stock 40dp/s: at ten feet the faster scroll read as a blur
+                            // and the viewer kept missing the end of the title.
+                            .enableMarquee(
+                                focusedAfterDelay,
+                                spacingFraction = 1f,
+                                velocity = GridCardMarqueeVelocity,
+                            ),
                 )
                 Text(
                     text = item?.subtitle ?: "",
@@ -181,7 +190,7 @@ fun GridCard(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp)
-                            .enableMarquee(focusedAfterDelay),
+                            .enableMarquee(focusedAfterDelay, velocity = GridCardMarqueeVelocity),
                 )
             }
         }
