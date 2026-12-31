@@ -443,6 +443,14 @@ fun DiscoverSeriesDetailsContent(
                     }
                     val seasonNumber = selectedSeason
                     val seasonState = seasonNumber?.let { episodeSeasons[it] }
+                    val seasonInFlight =
+                        seasons.any {
+                            it.season.seasonNumber == seasonNumber &&
+                                (
+                                    it.availability == SeerrAvailability.PENDING ||
+                                        it.availability == SeerrAvailability.PROCESSING
+                                )
+                        }
                     if (seasonNumber != null) {
                         val rowModifier =
                             Modifier
@@ -490,6 +498,7 @@ fun DiscoverSeriesDetailsContent(
                                             seasonState.libraryEpisodes.containsKey(episode.episodeNumber),
                                         streamConfigured = streamConfigured,
                                         canRequest = canRequest,
+                                        streamInFlight = seasonInFlight,
                                         onClick = { onClickEpisode(episode) },
                                         modifier =
                                             rowModifier.then(

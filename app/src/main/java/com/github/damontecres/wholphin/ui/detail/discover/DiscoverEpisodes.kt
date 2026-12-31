@@ -234,6 +234,7 @@ fun DiscoverEpisodeRow(
     canRequest: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    streamInFlight: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     ListItem(
@@ -272,9 +273,12 @@ fun DiscoverEpisodeRow(
             }
         },
         trailingContent = {
+            // A row that can still be requested shows the request glyph. The stream glyph only
+            // appears when the episode is in the library or when streaming is the fallback
+            // (its request is already in flight, or the viewer may not request).
             val glyph =
                 when {
-                    availableInLibrary || streamConfigured -> R.string.fa_play
+                    availableInLibrary || (streamConfigured && (streamInFlight || !canRequest)) -> R.string.fa_play
                     canRequest -> R.string.fa_download
                     else -> null
                 }

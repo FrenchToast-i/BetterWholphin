@@ -2,6 +2,7 @@ package com.github.damontecres.wholphin.services
 
 import androidx.datastore.core.DataStore
 import com.github.damontecres.wholphin.preferences.AppPreferences
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,7 +70,15 @@ class StreamServerFakeTest {
             OkHttpClient.Builder().addInterceptor(script).build(),
             prefs,
             accountPreferencesService(),
+            passThroughPicker(),
         )
+    }
+
+    /** A picker that keeps the server's order, so these tests cover the answer decoding only. */
+    private fun passThroughPicker(): StreamPicker {
+        val picker = mockk<StreamPicker>(relaxed = true)
+        coEvery { picker.rank(any(), any()) } answers { secondArg() }
+        return picker
     }
 
     private fun accountPreferencesService(): AccountPreferencesService {
@@ -89,6 +98,7 @@ class StreamServerFakeTest {
             OkHttpClient.Builder().addInterceptor(script).build(),
             prefs,
             accountPreferencesService(),
+            passThroughPicker(),
         )
     }
 

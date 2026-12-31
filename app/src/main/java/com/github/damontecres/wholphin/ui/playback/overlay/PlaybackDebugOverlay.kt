@@ -4,18 +4,29 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.view.Display
 import androidx.annotation.OptIn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,15 +35,22 @@ import androidx.media3.common.util.UnstableApi
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ProvideTextStyle
 import androidx.tv.material3.Text
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
+import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.formatBitrate
 import com.github.damontecres.wholphin.ui.formatBytes
 import com.github.damontecres.wholphin.ui.letNotEmpty
 import com.github.damontecres.wholphin.ui.playback.AnalyticsState
 import com.github.damontecres.wholphin.ui.playback.CurrentPlayback
+import com.github.damontecres.wholphin.ui.playback.StreamOption
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
+import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.TrackSupport
 import com.github.damontecres.wholphin.util.TrackSupportReason
 import com.github.damontecres.wholphin.util.TrackType
@@ -60,6 +78,8 @@ fun PlaybackDebugOverlay(
     analyticsState: AnalyticsState,
     currentPlayback: CurrentPlayback?,
     modifier: Modifier = Modifier,
+    streamOptions: List<StreamOption> = emptyList(),
+    onSelectStream: (Int) -> Unit = {},
 ) {
     val context = LocalContext.current
     val display =
@@ -168,6 +188,87 @@ fun PlaybackDebugOverlay(
                 trackSupport = it,
                 textStyle = textStyle,
             )
+        }
+        if (streamOptions.isNotEmpty()) {
+            StreamPickerList(
+                streamOptions = streamOptions,
+                onSelectStream = onSelectStream,
+                textStyle = textStyle,
+            )
+        }
+    }
+}
+
+/**
+ * The stream list inside the debug info: the best three sources, alpha first.
+ *
+ * Focus lands on the list as soon as debug info opens while streaming, so the remote can pick a
+ * backup with Up/Down and Select. Selecting a row switches the picture and remembers the choice
+ * for next time. It is a smoked pane rather than sampled glass because the video is a platform
+ * surface with nothing for the lens to refract.
+ */
+@Composable
+private fun StreamPickerList(
+    streamOptions: List<StreamOption>,
+    onSelectStream: (Int) -> Unit,
+    textStyle: androidx.compose.ui.text.TextStyle,
+) {
+    val glass = LocalLiquidGlass.current
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier =
+            Modifier
+                .padding(top = 4.dp)
+                .widthIn(max = 380.dp)
+                .then(
+                    if (glass) {
+                        Modifier.glassPlayerDeck(shape = GlassTokens.panelShape)
+                    } else {
+                        Modifier.background(
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                            RoundedCornerShape(8.dp),
+                        )
+                    },
+                ).padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.best_stream),
+            style = textStyle,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+        streamOptions.forEachIndexed { position, option ->
+            Button(
+                onClick = { onSelectStream(option.index) },
+                glassFilled = glass,
+                contentHeight = 32.dp,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (position == 0) Modifier.focusRequester(focusRequester) else Modifier,
+                        ),
+            ) {
+                Text(
+                    text = option.codename,
+                    style = textStyle,
+                    fontWeight = if (option.active) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.width(52.dp),
+                )
+                Text(
+                    text = option.label,
+                    style = textStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (option.active) {
+                    Text(text = "●", style = textStyle)
+                }
+            }
         }
     }
 }

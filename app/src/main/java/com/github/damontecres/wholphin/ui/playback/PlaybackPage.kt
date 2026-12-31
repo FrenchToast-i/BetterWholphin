@@ -703,6 +703,8 @@ fun PlaybackPageContent(
                 onSeekBarChange = seekBarState::onValueChange,
                 showDebugInfo = showDebugInfo,
                 currentPlayback = state.currentPlayback,
+                streamOptions = state.streamOptions,
+                onSelectStream = viewModel::selectStreamOption,
                 chapters = state.currentMediaInfo.chapters,
                 trickplayInfo = state.currentMediaInfo.trickPlayInfo,
                 trickplayUrlFor = viewModel::getTrickplayUrl,
