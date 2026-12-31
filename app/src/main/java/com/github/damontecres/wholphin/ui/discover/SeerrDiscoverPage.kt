@@ -563,6 +563,8 @@ fun SeerrDiscoverPage(
                             ),
                         )
                     },
+                    glassEdgePadding = 16.dp,
+                    showTypeBadge = row.type == DiscoverRequestType.UNKNOWN,
                     modifier =
                         Modifier
                             .fillMaxWidth(),
@@ -576,8 +578,21 @@ fun SeerrDiscoverPage(
                 verticalArrangement = Arrangement.spacedBy(if (expressive) 12.dp else 8.dp),
                 contentPadding =
                     PaddingValues(
-                        start = if (expressive) 24.dp else 16.dp,
-                        end = if (expressive) 24.dp else 16.dp,
+                        // Glass mode moves the 16dp indent into the rows themselves, so their
+                        // LazyRow bounds start further left and a focused card can scale without
+                        // being clipped at the page edge.
+                        start =
+                            if (LocalLiquidGlass.current) {
+                                0.dp
+                            } else {
+                                if (expressive) 24.dp else 16.dp
+                            },
+                        end =
+                            if (LocalLiquidGlass.current) {
+                                0.dp
+                            } else {
+                                if (expressive) 24.dp else 16.dp
+                            },
                         bottom = 40.dp,
                     ),
                 modifier =
@@ -606,7 +621,12 @@ fun SeerrDiscoverPage(
                                 expressive -> MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.onSurface
                             },
-                        modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 2.dp),
+                        modifier =
+                            Modifier.padding(
+                                start = if (LocalLiquidGlass.current) 20.dp else 4.dp,
+                                top = 18.dp,
+                                bottom = 2.dp,
+                            ),
                     )
                 }
                 item {

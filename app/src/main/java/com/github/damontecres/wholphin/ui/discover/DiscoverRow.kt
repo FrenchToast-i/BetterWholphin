@@ -50,6 +50,8 @@ fun DiscoverRow(
     modifier: Modifier = Modifier,
     enableViewMore: Boolean = false,
     onClickViewMore: () -> Unit = {},
+    glassEdgePadding: Dp = 0.dp,
+    showTypeBadge: Boolean = true,
 ) {
     when (val state = row.items) {
         is DataLoadingState.Error -> {
@@ -83,6 +85,8 @@ fun DiscoverRow(
                 onCardFocus = onCardFocus,
                 enableViewMore = enableViewMore,
                 onClickViewMore = onClickViewMore,
+                glassEdgePadding = glassEdgePadding,
+                showTypeBadge = showTypeBadge,
                 modifier = modifier.focusRequester(focusRequester),
             )
         }
@@ -100,11 +104,15 @@ fun DiscoverItemRow(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 16.dp,
     onClickViewMore: () -> Unit = {},
+    glassEdgePadding: Dp = 0.dp,
+    showTypeBadge: Boolean = true,
 ) {
     val glass = LocalLiquidGlass.current
-    // Glass pages sit inside the shell's screen inset, so the row's edge padding is zero to keep
-    // the first card on the same left edge as the page heading (same rule as ItemRow).
-    val edgePadding = if (glass) 0.dp else horizontalPadding
+    // Glass pages sit inside the shell's screen inset, so the row's edge padding defaults to zero
+    // to keep the first card on the same left edge as the page heading (same rule as ItemRow).
+    // A row whose focused card scales past its bounds passes a non-zero glassEdgePadding so the
+    // focus ring and caption are not clipped.
+    val edgePadding = if (glass) glassEdgePadding else horizontalPadding
     val state = rememberLazyListState()
     val firstFocus = remember { FocusRequester() }
     val focusRequester = remember { FocusRequester() }
@@ -126,7 +134,7 @@ fun DiscoverItemRow(
                 }
             },
     ) {
-        ItemRowTitle(title)
+        ItemRowTitle(title, startPadding = edgePadding)
 
         LazyRow(
             state = state,
@@ -171,7 +179,7 @@ fun DiscoverItemRow(
                     item = item,
                     onClick = onClick,
                     onLongClick = onLongClick,
-                    showOverlay = true,
+                    showOverlay = showTypeBadge,
                     modifier = cardModifier.expressiveAnimateItem(this),
                 )
             }

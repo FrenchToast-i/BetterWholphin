@@ -77,6 +77,7 @@ fun DiscoverGenreRow(
                 },
                 modifier = modifier,
                 horizontalPadding = 16.dp,
+                glassEdgePadding = 16.dp,
                 showViewMore = false,
                 viewMoreCardContent = {},
             )
