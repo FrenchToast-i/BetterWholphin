@@ -462,6 +462,21 @@ fun SearchPage(
                                 viewModel.navigationManager.navigateTo(Destination.Search(item.displayTitle))
                             },
                             firstFocusRequester = trendingFocusRequester,
+                            // Without a TMDB key the shelf is absent, which used to leave a
+                            // blank lower page under the chips. A small pane explains that
+                            // library search still works and fills the gap deliberately.
+                            noKeyContent = {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                                ) {
+                                    SearchResultPlaceholder(
+                                        title = stringResource(R.string.search_library_title),
+                                        message = stringResource(R.string.search_library_hint),
+                                        modifier = Modifier.fillMaxWidth(0.6f),
+                                    )
+                                }
+                            },
                         )
                     }
                 }
