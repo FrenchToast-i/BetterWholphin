@@ -168,7 +168,14 @@ fun LiveTvSportsTab(
                     focusRequester = focusRequester,
                 )
             } else {
-                val onNow = remember(sports, now) { sports.filter { it.start <= now && now.isBefore(it.end) } }
+                // A 48-hour filler block ("NFL GameDay") is on air, not a game: the live
+                // shelves and the feature are for real fixtures only.
+                val onNow =
+                    remember(sports, now) {
+                        sports.filter {
+                            !it.isSportsPlaceholder() && it.start <= now && now.isBefore(it.end)
+                        }
+                    }
                 val later = remember(sports, now) { sports.filter { it.start.isAfter(now) } }
                 val featured = SportsFeaturePolicy.pick(onNow, later)
                 val featureIsLive = featured != null && onNow.any { it.id == featured.id }
@@ -255,6 +262,10 @@ fun LiveTvSportsTab(
         }
     }
 }
+
+/** A sports listing longer than a game is filler; it is on air but it is not a live game. */
+private fun TvProgram.isSportsPlaceholder(): Boolean =
+    java.time.Duration.between(start, end) > java.time.Duration.ofHours(6)
 
 /**
  * The one game worth the biggest tile: live now if anything is, otherwise the next kickoff.
@@ -734,8 +745,13 @@ private fun SportsProgramCard(
                                     ),
                                 )
                             } else {
+                                // A dark foot under the copy keeps the title and meta readable
+                                // over artwork that carries its own large lettering (channel
+                                // logos, show art), instead of white text on white title art.
                                 Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                                    0f to Color.Transparent,
+                                    0.30f to Color.Black.copy(alpha = 0.32f),
+                                    1f to Color.Black.copy(alpha = 0.88f),
                                 )
                             },
                         ).padding(horizontal = 14.dp, vertical = 12.dp),

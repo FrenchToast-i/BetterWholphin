@@ -385,6 +385,7 @@ private fun WallEmpty(
             when (reason) {
                 EmptyReason.NO_LIVE_GAMES -> R.string.live_game_wall_empty
                 EmptyReason.LOAD_FAILED -> R.string.live_game_wall_load_failed
+                EmptyReason.STREAMS_UNAVAILABLE -> R.string.live_game_wall_streams_unavailable
                 null -> R.string.live_game_wall_empty
             },
         )
@@ -395,6 +396,9 @@ private fun WallEmpty(
             -> stringResource(R.string.live_game_wall_empty_hint)
 
             EmptyReason.LOAD_FAILED -> null
+
+            EmptyReason.STREAMS_UNAVAILABLE ->
+                stringResource(R.string.live_game_wall_streams_unavailable_hint)
         }
     Box(
         modifier = modifier,
