@@ -148,6 +148,10 @@ sealed class Destination(
          * the same order, so the player carries the rest of it rather than being told twice.
          */
         val fallbackUrls: List<String> = emptyList(),
+        /** Short labels for the ranked sources, aligned with [url] followed by [fallbackUrls]. */
+        val sourceLabels: List<String> = emptyList(),
+        /** Stable source keys for the ranked sources, in the same order as [sourceLabels]. */
+        val sourceKeys: List<String> = emptyList(),
         /** Every source this title was offered, so a failure can name the last one honestly. */
         val handledUrls: List<String> = emptyList(),
         /** The PBS KIDS video's own id, for a video playing from PBS rather than from the server. */

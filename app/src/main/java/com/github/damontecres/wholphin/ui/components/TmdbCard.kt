@@ -469,7 +469,8 @@ fun TmdbDetailDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(top = 18.dp),
                         ) {
-                            if (showRequest && status != null && !showStream) {
+                            val requestIsPrimary = showRequest && requestState.canRequestNow
+                            if (showRequest && status != null) {
                                 val text =
                                     when {
                                         requestState.submitting -> stringResource(R.string.tmdb_requesting)
@@ -506,14 +507,18 @@ fun TmdbDetailDialog(
                                     onClick = { if (requestState.canStreamNow) onStream?.invoke() },
                                     enabled = requestState.canStreamNow,
                                     modifier =
-                                        if (requestState.canStreamNow) {
+                                        if (requestState.canStreamNow && !requestIsPrimary) {
                                             Modifier
                                                 .focusRequester(primaryFocus)
                                                 .onFocusChanged { primaryHasFocus = it.isFocused }
                                         } else {
                                             Modifier
                                         },
-                                    glassProminent = glass && requestState.canStreamNow,
+                                    // Streaming is the fallback while Jellyfin downloads or holds a
+                                    // request. When the title can still be requested, Request is
+                                    // the lit pill and Stream sits beside it as a quieter option.
+                                    glassProminent = glass && requestState.canStreamNow && !requestIsPrimary,
+                                    glassFilled = glass && !requestIsPrimary,
                                 ) {
                                     Text(
                                         text =

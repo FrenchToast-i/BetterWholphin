@@ -69,8 +69,10 @@ import com.github.damontecres.wholphin.services.StreamServerService
 import com.github.damontecres.wholphin.services.RefreshRateService
 import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.SleepTimerPlan
+import com.github.damontecres.wholphin.services.STREAM_CODENAMES
 import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.StreamResult
+import com.github.damontecres.wholphin.services.streamTitleKey
 import com.github.damontecres.wholphin.services.getPreferredLanguage
 import com.github.damontecres.wholphin.services.UNLIMITED_BITRATE
 import com.github.damontecres.wholphin.services.UserPreferencesService
@@ -356,11 +358,17 @@ class PlaybackViewModel
         /** The handle this session holds on the player's network while the stream is on screen. */
         private var streamToken: Long? = null
 
-        /** The source on screen out of the server's list, and its own headers. */
+        /** The source on screen out of the ranked list, and its own headers. */
         private var streamSource: StreamResult.Playable.Source? = null
 
-        /** How many of the server's fallback sources have been tried, so a failure moves on. */
-        private var streamSourceTried = 0
+        /** The ranked sources in the order the picker chose, best first. */
+        private var streamSources: List<StreamResult.Playable.Source> = emptyList()
+
+        /** Index into [streamSources] that is playing now. */
+        private var streamSourceIndex = 0
+
+        /** True once the current source reported that it actually started playing. */
+        private var streamPlayedRecorded = false
 
         /** The library item the stream started on, so the hand-over knows when it has a new one. */
         private var streamEpisodeId: UUID? = null
@@ -801,8 +809,86 @@ class PlaybackViewModel
                         val name = header.substringBefore('=', missingDelimiterValue = "")
                         if (name.isBlank()) null else name to header.substringAfter('=')
                     }
-            return listOf(StreamResult.Playable.Source(url, pairs)) +
-                fallbackUrls.map { StreamResult.Playable.Source(it) }
+            return listOf(
+                StreamResult.Playable.Source(
+                    url = url,
+                    headers = pairs,
+                    label = sourceLabels.getOrElse(0) { "" },
+                    sourceKey = sourceKeys.getOrElse(0) { "" },
+                ),
+            ) + fallbackUrls.mapIndexed { index, fallback ->
+                StreamResult.Playable.Source(
+                    url = fallback,
+                    label = sourceLabels.getOrElse(index + 1) { "" },
+                    sourceKey = sourceKeys.getOrElse(index + 1) { "" },
+                )
+            }
+        }
+
+        /** The three best stream choices, codenamed alpha, bravo and charlie. */
+        private fun streamOptions(
+            sources: List<StreamResult.Playable.Source>,
+            activeIndex: Int,
+        ): List<StreamOption> =
+            sources.take(STREAM_CODENAMES.size).mapIndexed { index, source ->
+                StreamOption(
+                    index = index,
+                    codename = STREAM_CODENAMES[index],
+                    label = source.label.ifBlank { "Stream ${index + 1}" },
+                    active = index == activeIndex,
+                )
+            }
+
+        /** The title key for learned stream hints, or null for a PBS video with no TMDB title. */
+        private fun streamTitleKeyFor(d: Destination.PlaybackStream): String? =
+            d.tmdbId?.let { streamTitleKey(it, d.season, d.episode) }
+
+        private fun streamMediaItem(
+            item: BaseItem,
+            source: StreamResult.Playable.Source,
+        ): MediaItem =
+            MediaItem
+                .Builder()
+                .setMediaId(item.id.toString())
+                .setMediaMetadata(item.toMediaMetadata(null))
+                .setUri(source.url.toUri())
+                .liveEdge()
+                .apply {
+                    // The server's playlists are HLS; a direct file is sniffed from its URL.
+                    if (source.url.contains(".m3u8", ignoreCase = true)) {
+                        setMimeType(MimeTypes.APPLICATION_M3U8)
+                    }
+                    requestHeaders(source.headers)?.let { setRequestMetadata(it) }
+                }.build()
+
+        /**
+         * Switch to one of the ranked streams at the viewer's current place.
+         *
+         * The pick is remembered for this title and profile, so the next open starts on it.
+         */
+        fun selectStreamOption(index: Int) {
+            val d = streamDestination ?: return
+            if (switchingToLibrary || !this::player.isInitialized) return
+            val sources = streamSources
+            val source = sources.getOrNull(index) ?: return
+            if (index == streamSourceIndex) return
+            val item = runCatching { currentItem.item }.getOrNull() ?: return
+            val position = runCatching { player.currentPosition }.getOrDefault(0L).coerceAtLeast(0L)
+            streamSourceIndex = index
+            streamSource = source
+            streamPlayedRecorded = false
+            streamTitleKeyFor(d)?.let { streamServerService.recordStreamChoice(it, source.sourceKey) }
+            _state.update {
+                it.copy(
+                    streamOptions = streamOptions(sources, index),
+                    activeStreamIndex = index,
+                )
+            }
+            viewModelScope.launch(WholphinDispatchers.Main) {
+                player.setMediaItem(streamMediaItem(item, source), position)
+                player.prepare()
+                player.play()
+            }
         }
 
         private suspend fun playStream(
@@ -837,9 +923,18 @@ class PlaybackViewModel
             libraryCopyId = libraryItem?.id
             streamEpisodeId = libraryItem?.id
             followLibraryEnabled = follow && d.followLibrary && d.tmdbId != null
-            val source = d.sources().first()
+            val sources = d.sources()
+            val source = sources.firstOrNull()
+            if (source == null) {
+                _state.update {
+                    it.copy(loading = LoadingState.Error(context.getString(R.string.tmdb_stream_unavailable)))
+                }
+                return
+            }
+            streamSources = sources
+            streamSourceIndex = 0
             streamSource = source
-            streamSourceTried = 0
+            streamPlayedRecorded = false
             liveDirectUrl = source.url
             // A resumed stream keeps the player it already has: rebuilding it would cost the
             // whole setup again in the middle of a failed hand-over.
@@ -851,26 +946,15 @@ class PlaybackViewModel
                 Timber.w("Stream started without a player, ignoring")
                 return
             }
-            val mediaItem =
-                MediaItem
-                    .Builder()
-                    .setMediaId(item.id.toString())
-                    .setMediaMetadata(item.toMediaMetadata(null))
-                    .setUri(source.url.toUri())
-                    .liveEdge()
-                    .apply {
-                        // The server's playlists are HLS; a direct file is sniffed from its URL.
-                        if (source.url.contains(".m3u8", ignoreCase = true)) {
-                            setMimeType(MimeTypes.APPLICATION_M3U8)
-                        }
-                        streamHeaders(d, source.headers)?.let { setRequestMetadata(it) }
-                    }.build()
+            val mediaItem = streamMediaItem(item, source)
             _state.update {
                 it.copy(
                     loading = LoadingState.Success,
                     isLiveTv = false,
                     liveDirectSource = false,
                     liveDirectSourceAvailable = false,
+                    streamOptions = streamOptions(sources, 0),
+                    activeStreamIndex = 0,
                     currentPlayback =
                         CurrentPlayback(
                             item = item,
@@ -1104,7 +1188,12 @@ class PlaybackViewModel
                     val libraryItem = BaseItem(response.content)
                     currentItem = PlaylistItem.Media(libraryItem)
                     itemId = libraryItem.id
-                    _state.update { it.copy(currentPlayback = it.currentPlayback?.copy(item = libraryItem)) }
+                    _state.update {
+                        it.copy(
+                            currentPlayback = it.currentPlayback?.copy(item = libraryItem),
+                            streamOptions = emptyList(),
+                        )
+                    }
                     changeStreams(
                         item = libraryItem,
                         sourceId = null,
@@ -1148,26 +1237,23 @@ class PlaybackViewModel
             item: BaseItem,
         ): Boolean {
             if (state.value.liveDirectSource) return false
-            val tried = streamSourceTried
-            val next = d.fallbackUrls.drop(tried).firstOrNull() ?: return false
             // A PBS video has nothing else to try: its address was resolved just before it was
             // opened, and a second failure goes straight to the message.
             if (!PbsPlayback.mayAdvanceSource(d.pbsVideoId, hasAnotherSource = true)) return false
-            streamSourceTried = tried + 1
-            Timber.w("Stream source failed, trying source %s of %s", streamSourceTried, d.handledUrls.size)
-            player.setMediaItem(
-                MediaItem
-                    .Builder()
-                    .setMediaId(item.id.toString())
-                    .setMediaMetadata(item.toMediaMetadata(null))
-                    .setUri(next.toUri())
-                    .liveEdge()
-                    .apply {
-                        if (next.contains(".m3u8", ignoreCase = true)) {
-                            setMimeType(MimeTypes.APPLICATION_M3U8)
-                        }
-                    }.build(),
-            )
+            val nextIndex = streamSourceIndex + 1
+            val next = streamSources.getOrNull(nextIndex) ?: return false
+            val position = runCatching { player.currentPosition }.getOrDefault(0L).coerceAtLeast(0L)
+            streamSourceIndex = nextIndex
+            streamSource = next
+            streamPlayedRecorded = false
+            Timber.w("Stream source failed, trying source %s of %s", nextIndex + 1, streamSources.size)
+            _state.update {
+                it.copy(
+                    streamOptions = streamOptions(streamSources, nextIndex),
+                    activeStreamIndex = nextIndex,
+                )
+            }
+            player.setMediaItem(streamMediaItem(item, next), position)
             player.prepare()
             player.play()
             return true
@@ -3162,6 +3248,11 @@ class PlaybackViewModel
             // the screen; nothing about the stream itself is retried.
             val streamed = streamDestination
             if (streamed != null && !switchingToLibrary) {
+                // Remember that this source broke, so the next open of this title does not put
+                // it first again.
+                streamTitleKeyFor(streamed)?.let { titleKey ->
+                    streamSource?.sourceKey?.let { key -> streamServerService.recordStreamFailure(titleKey, key) }
+                }
                 // The server offered more than one source and they are not equally alive. The
                 // next one is tried before the viewer is told the title cannot be played.
                 if (advanceStreamSource(streamed, item)) return
@@ -3688,6 +3779,14 @@ class PlaybackViewModel
             // the library's from here on.
             if (isPlaying && switchingToLibrary) {
                 handoverReady = true
+            }
+            if (isPlaying && isStreamingSource() && !streamPlayedRecorded) {
+                streamPlayedRecorded = true
+                val d = streamDestination
+                val sourceKey = streamSource?.sourceKey
+                if (d != null && !sourceKey.isNullOrBlank()) {
+                    streamTitleKeyFor(d)?.let { streamServerService.recordStreamPlayed(it, sourceKey) }
+                }
             }
         }
 

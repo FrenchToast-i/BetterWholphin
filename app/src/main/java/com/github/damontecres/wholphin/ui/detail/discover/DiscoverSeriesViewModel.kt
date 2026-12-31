@@ -384,7 +384,20 @@ class DiscoverSeriesViewModel
                         navigationManager.navigateTo(Destination.Playback(local.id, local.resumeMs))
                         return@launchIO
                     }
-                    if (streamServerService.baseUrl() != null) {
+                    val canRequest = userConfig.firstOrNull().canRequestTv
+                    val seasonInFlight =
+                        state.value.seasons.any {
+                            it.season.seasonNumber == episode.seasonNumber &&
+                                (
+                                    it.availability == SeerrAvailability.PENDING ||
+                                        it.availability == SeerrAvailability.PROCESSING
+                                )
+                        }
+                    val streamAvailable = streamServerService.baseUrl() != null
+                    // Requesting comes first when the viewer can ask for the season. Streaming is
+                    // the fallback while that request is in flight, or when the viewer may not
+                    // request at all.
+                    if (streamAvailable && (seasonInFlight || !canRequest)) {
                         val tmdbItem =
                             tv.toTmdbItem().copy(
                                 season = episode.seasonNumber,
@@ -396,7 +409,7 @@ class DiscoverSeriesViewModel
                         }
                         return@launchIO
                     }
-                    if (userConfig.firstOrNull().canRequestTv) {
+                    if (canRequest) {
                         _state.update { it.copy(episodeRequestSeason = episode.seasonNumber) }
                     } else {
                         showToast(context, context.getString(R.string.unavailable))

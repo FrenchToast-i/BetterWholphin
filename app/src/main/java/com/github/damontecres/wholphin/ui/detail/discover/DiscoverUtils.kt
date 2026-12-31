@@ -174,6 +174,8 @@ suspend fun streamTmdbItem(
             followLibrary = true,
             headers = first.headers.map { (name, value) -> "$name=$value" },
             fallbackUrls = sources.drop(1).map { it.url },
+            sourceLabels = sources.map { it.label },
+            sourceKeys = sources.map { it.sourceKey },
             handledUrls = sources.map { it.url },
         ),
     )
