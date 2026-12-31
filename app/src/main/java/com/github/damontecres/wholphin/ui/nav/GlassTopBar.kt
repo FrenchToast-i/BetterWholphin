@@ -502,21 +502,14 @@ fun GlassTopBar(
                     10.dp
             ).coerceAtLeast(1.dp)
         // The anchor pill (the focused one while walking the bar, otherwise the selected one)
-        // starts the row, so the left edge is always a whole pill and never the tail of a
-        // neighbour (the "es" of Favorites beside Kids). When the tail from the anchor fits
-        // with room to spare, move the start further left while the whole tail still fits and
-        // add a trailing spacer equal to the spare room, so the row fills the capsule with clean
-        // pills at both edges. Only when the tail overflows the right edge does a neighbour get
-        // cut there, and the eased edge fade covers that.
-        fun cleanScrollTarget(index: Int): Int {
-            var target = index
-            if (widthFrom(target) <= scrollViewport) {
-                while (target > 0 && widthFrom(target - 1) <= scrollViewport) {
-                    target--
-                }
-            }
-            return target
-        }
+        // always starts the row, so the left edge is a whole pill and never the tail of a
+        // neighbour (the "es" of Favorites beside Kids). Backing the start further left when
+        // the measured tail seemed to fit put a cut neighbour at the left edge on the movie
+        // detail page: the text measurer reports labels a few dp narrower than the pills draw,
+        // so the real tail overflowed while the estimate said it fit. A trailing spacer equal to
+        // the measured room keeps the row filling the capsule when the tail is short; any
+        // overflow to the right is covered by the eased edge fade.
+        fun cleanScrollTarget(index: Int): Int = index.coerceIn(0, barItems.lastIndex.coerceAtLeast(0))
         // The focused pill is the anchor while the viewer walks the bar, so a stopped arrow press
         // also lands on a clean left edge; otherwise the page's own pill anchors the row.
         val scrollAnchor = focusedPillIndex ?: selectedItemIndex
@@ -629,17 +622,42 @@ fun GlassTopBar(
                                         drawContent()
                                         val width = size.width
                                         if (width <= 0f) return@drawWithContent
-                                        // The left edge is always a full pill at rest, so it
-                                        // takes only a short fade. The right edge can cut a
-                                        // neighbour at any letter; its fade is wider and eased so
-                                        // a sliver like "S" or "Recording" near the edge is gone
-                                        // instead of reading as a clipped label.
-                                        val lead = 10.dp.toPx().coerceAtMost(width / 4f)
+                                        // A pill resting at the start of the row takes only a
+                                        // short left fade. When the row's own scroll (focus
+                                        // bring-into-view can nudge the list after the anchor
+                                        // scroll) leaves the first pill partly off the left
+                                        // edge, the same wide eased fade as the right edge
+                                        // covers it, so no "es" tail of Favorites shows beside
+                                        // Kids.
                                         val trail = 56.dp.toPx().coerceAtMost(width / 2f)
+                                        val cutStart =
+                                            listState.layoutInfo.visibleItemsInfo
+                                                .firstOrNull()
+                                                ?.let { it.offset < 0 } == true
+                                        val lead =
+                                            if (cutStart) {
+                                                trail
+                                            } else {
+                                                10.dp.toPx().coerceAtMost(width / 4f)
+                                            }
                                         val stops =
                                             buildList {
-                                                add(0f to Color.Transparent)
-                                                add((lead / width).coerceAtMost(0.5f) to Color.Black)
+                                                if (cutStart) {
+                                                    val end = (lead / width).coerceAtMost(0.5f)
+                                                    // Fully clear for the first quarter of the
+                                                    // fade: a 10-14dp sliver of the cut pill
+                                                    // must vanish, not survive at 6% alpha.
+                                                    add(0f to Color.Transparent)
+                                                    add(end * 0.25f to Color.Transparent)
+                                                    add(end * 0.5f to Color.Black.copy(alpha = 0.28f))
+                                                    add(end * 0.75f to Color.Black.copy(alpha = 0.68f))
+                                                    add(end to Color.Black)
+                                                } else {
+                                                    add(0f to Color.Transparent)
+                                                    add(
+                                                        (lead / width).coerceAtMost(0.5f) to Color.Black,
+                                                    )
+                                                }
                                                 if (overflowing) {
                                                     val start = 1f - trail / width
                                                     add(start to Color.Black)
