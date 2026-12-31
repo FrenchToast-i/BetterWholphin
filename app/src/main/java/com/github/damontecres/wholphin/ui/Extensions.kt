@@ -237,7 +237,10 @@ fun RequestOrRestoreFocus(
 }
 
 @Composable
-fun Modifier.enableMarquee(focused: Boolean): Modifier {
+fun Modifier.enableMarquee(
+    focused: Boolean,
+    spacingFraction: Float = 1f / 3f,
+): Modifier {
     // Nothing while unfocused. `basicMarquee` measures its child with unbounded width so it
     // can scroll it, which also removes the ellipsis a `Text` would otherwise draw: every long
     // caption was hard-clipped mid-letter ("Ant-Man Collectic", "The Avengers Col") instead of
@@ -254,7 +257,7 @@ fun Modifier.enableMarquee(focused: Boolean): Modifier {
         // scroll with the rest of the moving backdrop while the viewer is pressing keys;
         // reduced motion keeps the label still. Classic and Expressive keep the stock marquee even
         // when the shared clock is provided for the app-wide Christmas dressing.
-        return Modifier.glassMarquee(clock)
+        return Modifier.glassMarquee(clock, spacingFraction = spacingFraction)
     }
     return this.basicMarquee(
         initialDelayMillis = 250,

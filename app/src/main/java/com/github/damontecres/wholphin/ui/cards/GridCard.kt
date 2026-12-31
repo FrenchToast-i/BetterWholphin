@@ -164,7 +164,11 @@ fun GridCard(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp)
-                            .enableMarquee(focusedAfterDelay),
+                            // A full slot of gap between the scrolling copies leaves one
+                            // readable piece of a long title on screen at a time; the stock
+                            // third-of-a-slot gap showed the tail and the next start side by
+                            // side ("troit Lions   Ne") on narrow grid cards.
+                            .enableMarquee(focusedAfterDelay, spacingFraction = 1f),
                 )
                 Text(
                     text = item?.subtitle ?: "",
