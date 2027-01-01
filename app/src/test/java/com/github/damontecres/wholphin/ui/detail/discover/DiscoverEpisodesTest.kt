@@ -1,6 +1,8 @@
 package com.github.damontecres.wholphin.ui.detail.discover
 
 import com.github.damontecres.wholphin.api.seerr.model.Season
+import com.github.damontecres.wholphin.data.model.RequestStatus
+import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -54,5 +56,93 @@ class DiscoverEpisodesTest {
     fun defaultSeasonIsNullWithoutEpisodes() {
         assertNull(defaultSeasonNumber(emptyList()))
         assertNull(defaultSeasonNumber(listOf(season(0, 0), season(1, 0))))
+    }
+
+    @Test
+    fun episodeInLibraryIsAvailable() {
+        assertEquals(
+            DiscoverEpisodeStatus.AVAILABLE,
+            discoverEpisodeStatus(
+                inLibrary = true,
+                requestStatus = RequestStatus.PENDING,
+                availability = SeerrAvailability.PENDING,
+            ),
+        )
+    }
+
+    @Test
+    fun pendingRequestShowsRequested() {
+        assertEquals(
+            DiscoverEpisodeStatus.REQUESTED,
+            discoverEpisodeStatus(
+                inLibrary = false,
+                requestStatus = RequestStatus.PENDING,
+                availability = SeerrAvailability.UNKNOWN,
+            ),
+        )
+    }
+
+    @Test
+    fun approvedRequestShowsProcessing() {
+        assertEquals(
+            DiscoverEpisodeStatus.PROCESSING,
+            discoverEpisodeStatus(
+                inLibrary = false,
+                requestStatus = RequestStatus.APPROVED,
+                availability = SeerrAvailability.PROCESSING,
+            ),
+        )
+    }
+
+    @Test
+    fun availableSeasonShowsAvailable() {
+        assertEquals(
+            DiscoverEpisodeStatus.AVAILABLE,
+            discoverEpisodeStatus(
+                inLibrary = false,
+                requestStatus = RequestStatus.COMPLETED,
+                availability = SeerrAvailability.AVAILABLE,
+            ),
+        )
+    }
+
+    @Test
+    fun unresistedEpisodeIsRequestable() {
+        assertEquals(
+            DiscoverEpisodeStatus.REQUESTABLE,
+            discoverEpisodeStatus(
+                inLibrary = false,
+                requestStatus = RequestStatus.UNKNOWN,
+                availability = SeerrAvailability.UNKNOWN,
+            ),
+        )
+    }
+
+    @Test
+    fun tapPlaysLibraryEpisodeBeforeRequesting() {
+        assertEquals(
+            DiscoverEpisodeTapAction.PLAY,
+            discoverEpisodeTapAction(inLibrary = true, canRequest = true, streamConfigured = true),
+        )
+    }
+
+    @Test
+    fun tapOnMissingEpisodeRequestsFirst() {
+        assertEquals(
+            DiscoverEpisodeTapAction.REQUEST,
+            discoverEpisodeTapAction(inLibrary = false, canRequest = true, streamConfigured = true),
+        )
+    }
+
+    @Test
+    fun tapFallsBackToStreamWithoutRequestPermission() {
+        assertEquals(
+            DiscoverEpisodeTapAction.STREAM,
+            discoverEpisodeTapAction(inLibrary = false, canRequest = false, streamConfigured = true),
+        )
+        assertEquals(
+            DiscoverEpisodeTapAction.NONE,
+            discoverEpisodeTapAction(inLibrary = false, canRequest = false, streamConfigured = false),
+        )
     }
 }

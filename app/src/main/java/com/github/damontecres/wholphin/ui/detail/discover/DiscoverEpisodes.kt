@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.LocalContentColor
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
@@ -40,6 +41,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.Season
+import com.github.damontecres.wholphin.data.model.RequestStatus
 import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.components.Button
@@ -225,17 +227,73 @@ fun DiscoverSeasonChip(
     }
 }
 
-/** One episode row: still, number, title, air date and short overview. */
+/** What the viewer can do with one episode, from the library and Seerr's season answer. */
+enum class DiscoverEpisodeStatus {
+    REQUESTABLE,
+    REQUESTED,
+    PROCESSING,
+    AVAILABLE,
+}
+
+/**
+ * The episode status shown on the row. A library copy wins because it plays now; otherwise the
+ * season's request status is used before Seerr's availability, since an in-flight request still
+ * reports the season as unavailable.
+ */
+fun discoverEpisodeStatus(
+    inLibrary: Boolean,
+    requestStatus: RequestStatus?,
+    availability: SeerrAvailability?,
+): DiscoverEpisodeStatus {
+    if (inLibrary) return DiscoverEpisodeStatus.AVAILABLE
+    return when (requestStatus) {
+        RequestStatus.PENDING -> DiscoverEpisodeStatus.REQUESTED
+        RequestStatus.APPROVED -> DiscoverEpisodeStatus.PROCESSING
+        RequestStatus.COMPLETED -> DiscoverEpisodeStatus.AVAILABLE
+        else ->
+            when (availability) {
+                SeerrAvailability.PENDING -> DiscoverEpisodeStatus.REQUESTED
+                SeerrAvailability.PROCESSING -> DiscoverEpisodeStatus.PROCESSING
+                SeerrAvailability.AVAILABLE -> DiscoverEpisodeStatus.AVAILABLE
+                else -> DiscoverEpisodeStatus.REQUESTABLE
+            }
+    }
+}
+
+/** What tapping an episode row does. Library playback wins, then the request path, then stream. */
+enum class DiscoverEpisodeTapAction {
+    PLAY,
+    REQUEST,
+    STREAM,
+    NONE,
+}
+
+fun discoverEpisodeTapAction(
+    inLibrary: Boolean,
+    canRequest: Boolean,
+    streamConfigured: Boolean,
+): DiscoverEpisodeTapAction =
+    when {
+        inLibrary -> DiscoverEpisodeTapAction.PLAY
+        canRequest -> DiscoverEpisodeTapAction.REQUEST
+        streamConfigured -> DiscoverEpisodeTapAction.STREAM
+        else -> DiscoverEpisodeTapAction.NONE
+    }
+
+/** One episode row: still, number, title, air date, status and the stream side button. */
 @Composable
 fun DiscoverEpisodeRow(
     episode: DiscoverEpisode,
     availableInLibrary: Boolean,
+    status: DiscoverEpisodeStatus,
     streamConfigured: Boolean,
-    canRequest: Boolean,
+    streaming: Boolean,
     onClick: () -> Unit,
+    onStreamClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val glass = LocalLiquidGlass.current
     ListItem(
         selected = false,
         onClick = onClick,
@@ -272,19 +330,53 @@ fun DiscoverEpisodeRow(
             }
         },
         trailingContent = {
-            val glyph =
-                when {
-                    availableInLibrary || streamConfigured -> R.string.fa_play
-                    canRequest -> R.string.fa_download
-                    else -> null
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            ) {
+                val statusLabel =
+                    when (status) {
+                        DiscoverEpisodeStatus.REQUESTED -> R.string.tmdb_requested
+                        DiscoverEpisodeStatus.PROCESSING -> R.string.processing
+                        DiscoverEpisodeStatus.AVAILABLE -> R.string.discover_episode_available
+                        DiscoverEpisodeStatus.REQUESTABLE -> null
+                    }
+                if (statusLabel != null) {
+                    Text(
+                        text = stringResource(statusLabel),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = LocalContentColor.current.copy(alpha = 0.72f),
+                        maxLines = 1,
+                    )
                 }
-            if (glyph != null) {
-                Text(
-                    text = stringResource(glyph),
-                    fontFamily = FontAwesome,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
+                // The side button is the fallback stream; the row click goes to the request path.
+                if (streamConfigured && !availableInLibrary) {
+                    Button(
+                        onClick = onStreamClick,
+                        enabled = !streaming,
+                        glassFilled = glass,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        contentHeight = 30.dp,
+                        interactionSource = remember { MutableInteractionSource() },
+                    ) {
+                        if (!streaming) {
+                            Text(
+                                text = stringResource(R.string.fa_play),
+                                fontFamily = FontAwesome,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        Text(
+                            text =
+                                stringResource(
+                                    if (streaming) R.string.loading else R.string.tmdb_stream,
+                                ),
+                            maxLines = 1,
+                            modifier = if (!streaming) Modifier.padding(start = 6.dp) else Modifier,
+                        )
+                    }
+                }
             }
         },
         colors = glassListItemColors(),
