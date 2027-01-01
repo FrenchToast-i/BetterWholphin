@@ -89,11 +89,17 @@ jobs:
 
       - name: Verify signature
         run: |
-          find app/build/outputs/apk -maxdepth 1 -name 'Wholphin*.apk' -print0 |
-            xargs -0 -n1 "$ANDROID_SDK_ROOT/build-tools/37.0.0/apksigner" verify --print-certs
-          # This exists to catch an unsigned release, which cannot install over an earlier one.
-          find app/build/outputs/apk -maxdepth 1 -name 'Wholphin*.apk' -print0 |
-            xargs -0 -n1 echo "checked"
+          # Every APK must be signed, and never with the Android debug key: a debug-signed release
+          # installs as a different app and no earlier release can update to it.
+          for apk in app/build/outputs/apk/Wholphin*.apk; do
+            echo "== $apk"
+            certs="$("$ANDROID_SDK_ROOT/build-tools/37.0.0/apksigner" verify --print-certs "$apk")"
+            echo "$certs"
+            if echo "$certs" | grep -q "CN=Android Debug"; then
+              echo "::error::$apk is signed with the Android debug key, not the BetterWholphin release key"
+              exit 1
+            fi
+          done
 
       - name: Publish
         env:
