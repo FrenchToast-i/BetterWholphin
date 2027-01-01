@@ -27,7 +27,9 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.ui.ifElse
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import kotlinx.coroutines.delay
@@ -72,11 +74,18 @@ fun SkipIndicator(
 
     // A smoked disc keeps the arrow and count readable over bright frames; bare white ink on
     // white snow (or a bright wall) disappeared completely.
+    val glass = LocalLiquidGlass.current
     Box(
         modifier =
             modifier
                 .size(55.dp, 55.dp)
-                .background(Color.Black.copy(alpha = 0.55f), CircleShape),
+                .then(
+                    if (glass) {
+                        Modifier.glassPlayerDeck(shape = CircleShape)
+                    } else {
+                        Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                    },
+                ),
     ) {
         Image(
             modifier =

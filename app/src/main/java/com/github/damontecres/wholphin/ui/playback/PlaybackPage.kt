@@ -105,6 +105,7 @@ import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings.
 import com.github.damontecres.wholphin.ui.seasonEpisode
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
@@ -1031,20 +1032,22 @@ fun PlaybackPageContent(
                             .fillMaxHeight(1 - playerSize)
                             .fillMaxWidth(.66f)
                             .align(Alignment.BottomCenter)
-                            .background(
-                                // Over video there is nothing to refract, so glass mode uses the
-                                // player's smoked tint instead of the theme's opaque surface.
+                            .then(
                                 if (LocalLiquidGlass.current) {
-                                    Color.Black.copy(alpha = 0.62f)
+                                    // Over video there is nothing to refract, so glass mode uses the
+                                    // player deck's smoked fallback instead of a flat tint.
+                                    Modifier.glassPlayerDeck(shape = RoundedCornerShape(16.dp))
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
+                                    Modifier.background(
+                                        MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp),
+                                        shape =
+                                            if (LocalMaterialExpressive.current) {
+                                                ExpressiveTokens.cardShape
+                                            } else {
+                                                RoundedCornerShape(8.dp)
+                                            },
+                                    )
                                 },
-                                shape =
-                                    if (LocalMaterialExpressive.current) {
-                                        ExpressiveTokens.cardShape
-                                    } else {
-                                        RoundedCornerShape(if (LocalLiquidGlass.current) 16.dp else 8.dp)
-                                    },
                             ),
                 )
             }

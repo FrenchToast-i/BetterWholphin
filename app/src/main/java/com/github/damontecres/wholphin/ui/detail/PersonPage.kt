@@ -532,7 +532,13 @@ fun PersonHeader(
                 Modifier
 //                    .fillMaxWidth(.25f)
                     .weight(1f)
-                    .clip(if (LocalMaterialExpressive.current) ExpressiveTokens.panelShape else RoundedCornerShape(10)),
+                    .clip(
+                        when {
+                            LocalLiquidGlass.current -> RoundedCornerShape(GlassTokens.cardRadius)
+                            LocalMaterialExpressive.current -> ExpressiveTokens.panelShape
+                            else -> RoundedCornerShape(10)
+                        },
+                    ),
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),

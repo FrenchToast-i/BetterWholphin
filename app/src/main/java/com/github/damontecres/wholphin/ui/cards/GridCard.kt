@@ -137,7 +137,7 @@ fun GridCard(
                     Modifier
                         .fillMaxWidth()
                         .aspectRatio(imageAspectRatio.coerceAtLeast(AspectRatios.MIN))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .background(if (liquidGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant),
             )
         }
         val titleEnter =

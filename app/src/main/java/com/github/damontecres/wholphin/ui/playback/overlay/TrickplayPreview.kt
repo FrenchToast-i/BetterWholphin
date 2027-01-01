@@ -1,6 +1,9 @@
 package com.github.damontecres.wholphin.ui.playback.overlay
 
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,15 +53,22 @@ fun TrickplayPreview(
         val resources = LocalResources.current
         val seekProgressSec = seekProgressMs / 1000L
         val seekText = remember(seekProgressSec) { resources.formatDuration(seekProgressSec.seconds) }
+        val glass = LocalLiquidGlass.current
         Text(
             text = seekText,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = if (glass) Color.White else MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.labelLarge,
             modifier =
                 Modifier
-                    .background(
-                        Color.Black.copy(alpha = 0.6f),
-                        shape = if (LocalMaterialExpressive.current) ExpressiveTokens.pillShape else RoundedCornerShape(4.dp),
+                    .then(
+                        if (glass) {
+                            Modifier.glassPlayerDeck(shape = GlassTokens.barItemShape)
+                        } else {
+                            Modifier.background(
+                                Color.Black.copy(alpha = 0.6f),
+                                shape = if (LocalMaterialExpressive.current) ExpressiveTokens.pillShape else RoundedCornerShape(4.dp),
+                            )
+                        },
                     ).padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }

@@ -38,8 +38,10 @@ import com.github.damontecres.wholphin.ui.cards.ChapterCard
 import com.github.damontecres.wholphin.ui.components.HiddenFocusBox
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlin.time.Duration.Companion.milliseconds
@@ -194,6 +196,7 @@ internal fun OverlayRowHeading(
     )
 }
 
+@Composable
 internal fun Modifier.overlayHeadingChip(): Modifier =
-    background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+    glassPlayerDeck(shape = GlassTokens.barItemShape)
         .padding(horizontal = 12.dp, vertical = 4.dp)

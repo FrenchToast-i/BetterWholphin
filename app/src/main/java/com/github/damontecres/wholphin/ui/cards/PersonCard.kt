@@ -175,14 +175,20 @@ fun PersonCard(
                     Box(
                         modifier =
                             Modifier
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .background(
+                                    if (glass) {
+                                        Color.White.copy(alpha = 0.12f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    },
+                                )
                                 .fillMaxSize()
                                 .align(Alignment.Center),
                     ) {
                         Text(
                             text = stringResource(R.string.fa_user),
                             fontFamily = FontAwesome,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (glass) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 64.sp,
                             textAlign = TextAlign.Center,
                             modifier =

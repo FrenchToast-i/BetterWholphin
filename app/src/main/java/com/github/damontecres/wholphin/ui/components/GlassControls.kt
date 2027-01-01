@@ -40,6 +40,7 @@ import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
+import com.github.damontecres.wholphin.ui.theme.glassCapsule
 import com.github.damontecres.wholphin.ui.theme.glassInteractive
 
 /**
@@ -390,9 +391,7 @@ fun <T> GlassSegmentedControl(
         modifier =
             modifier
                 .height(segmentHeight + 8.dp)
-                .clip(GlassTokens.barShape)
-                .background(Color.Black.copy(alpha = 0.22f))
-                .border(1.dp, GlassSliderDefaults.trackRim, GlassTokens.barShape)
+                .glassCapsule(shape = GlassTokens.barShape)
                 .padding(horizontal = horizontalPadding, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,

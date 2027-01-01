@@ -800,6 +800,7 @@ fun PlaybackButton(
         enabled = enabled,
         onClick = onClick,
 //        shape = ButtonDefaults.shape(CircleShape),
+        glassFilled = glass,
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = AppColors.TransparentBlack25,
@@ -892,6 +893,7 @@ fun PlaybackFaButton(
         enabled = enabled,
         onClick = onClick,
 //        shape = ButtonDefaults.shape(CircleShape),
+        glassFilled = glass,
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = AppColors.TransparentBlack25,

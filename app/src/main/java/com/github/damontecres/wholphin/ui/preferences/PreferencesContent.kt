@@ -507,9 +507,13 @@ fun PreferencesContent(
                                     .padding(bottom = 12.dp)
                                     .ifElse(
                                         glass,
-                                        Modifier
-                                            .clip(RoundedCornerShape(GlassTokens.rowRadius))
-                                            .background(Color(0xFF3A2410).copy(alpha = 0.72f)),
+                                        Modifier.glassSurface(
+                                            shape = RoundedCornerShape(GlassTokens.rowRadius),
+                                            backdrop = null,
+                                            tint = Color(0xFF3A2410).copy(alpha = 0.72f),
+                                            elevation = GlassTokens.islandElevation,
+                                            scrim = 0f,
+                                        ),
                                     ),
                         ) {
                             Text(

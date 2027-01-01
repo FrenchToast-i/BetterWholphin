@@ -51,6 +51,8 @@ import com.github.damontecres.wholphin.ui.components.BasicDialog
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.SearchEditTextBox
 import com.github.damontecres.wholphin.ui.components.VoiceSearchButton
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import kotlinx.coroutines.delay
 import org.jellyfin.sdk.model.api.BaseItemKind
 
@@ -70,6 +72,7 @@ fun SearchForContent(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val state by viewModel.state.collectAsState()
+    val glass = LocalLiquidGlass.current
 
     var query by rememberSaveable { mutableStateOf("") }
     val searchFocusRequester = remember { FocusRequester() }
@@ -117,6 +120,7 @@ fun SearchForContent(
         Text(
             text = stringResource(R.string.search_for, title),
             style = MaterialTheme.typography.titleLarge,
+            color = if (glass) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -156,6 +160,7 @@ fun SearchForContent(
                         triggerImmediateSearch(spokenText)
                     },
                     voiceInputManager = viewModel.voiceInputManager,
+                    glass = glass,
                 )
 
                 SearchEditTextBox(
@@ -166,6 +171,8 @@ fun SearchForContent(
                     },
                     onSearchClick = { triggerImmediateSearch(query) },
                     readOnly = !isSearchActive,
+                    glass = glass,
+                    height = if (glass) GlassTokens.pillHeight else 40.dp,
                     modifier =
                         Modifier
                             .focusRequester(textFieldFocusRequester)

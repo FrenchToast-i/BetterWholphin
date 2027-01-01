@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
@@ -42,7 +43,9 @@ import com.github.damontecres.wholphin.ui.LocalImageUrlService
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.logCoilError
+import com.github.damontecres.wholphin.ui.components.GlassProgressBar
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import org.jellyfin.sdk.model.api.ImageType
 
@@ -161,17 +164,24 @@ fun BoxScope.ItemCardImageFallback(
     modifier: Modifier = Modifier,
 ) {
     // TODO options for overriding fallback
+    val glass = LocalLiquidGlass.current
     Box(
         modifier =
             modifier
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(
+                    if (glass) {
+                        Color.White.copy(alpha = 0.12f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                )
                 .fillMaxSize()
                 .align(Alignment.TopCenter),
     ) {
         if (useFallbackText && name.isNotNullOrBlank()) {
             Text(
                 text = name,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (glass) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
                 modifier =
                     Modifier
@@ -185,7 +195,7 @@ fun BoxScope.ItemCardImageFallback(
                 contentScale = ContentScale.Fit,
                 colorFilter =
                     ColorFilter.tint(
-                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (glass) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
                         BlendMode.SrcIn,
                     ),
                 modifier =
@@ -207,6 +217,7 @@ fun ItemCardImageOverlay(
     modifier: Modifier = Modifier,
 ) {
     val badgeShape = if (LocalMaterialExpressive.current) ExpressiveTokens.pillShape else RoundedCornerShape(25)
+    val glass = LocalLiquidGlass.current
     Box(modifier = modifier.fillMaxSize()) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -270,16 +281,26 @@ fun ItemCardImageOverlay(
         }
 
         if (watchedPercent != null && watchedPercent > 0 && watchedPercent < 100) {
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .background(
-                            MaterialTheme.colorScheme.tertiary,
-                        ).clip(RectangleShape)
-                        .height(Cards.playedPercentHeight)
-                        .fillMaxWidth((watchedPercent / 100.0).toFloat()),
-            )
+            if (glass) {
+                GlassProgressBar(
+                    progress = (watchedPercent / 100.0).toFloat(),
+                    height = Cards.playedPercentHeight,
+                    activeColor = Color.White,
+                    trackColor = Color.Black.copy(alpha = 0.34f),
+                    modifier = Modifier.align(Alignment.BottomStart),
+                )
+            } else {
+                Box(
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .background(
+                                MaterialTheme.colorScheme.tertiary,
+                            ).clip(RectangleShape)
+                            .height(Cards.playedPercentHeight)
+                            .fillMaxWidth((watchedPercent / 100.0).toFloat()),
+                )
+            }
         }
     }
 }

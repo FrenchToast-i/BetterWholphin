@@ -67,6 +67,7 @@ import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
 import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
 import com.github.damontecres.wholphin.ui.preferences.glassListItemShape
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
@@ -221,6 +222,7 @@ fun PlaylistList(
                 EditTextBox(
                     value = playlistName,
                     onValueChange = { playlistName = it },
+                    glass = LocalLiquidGlass.current,
                     keyboardOptions =
                         KeyboardOptions(
                             capitalization = KeyboardCapitalization.Words,
@@ -250,6 +252,7 @@ fun PlaylistList(
                         onCreatePlaylist.invoke(playlistName)
                     },
                     enabled = playlistName.isNotNullOrBlank(),
+                    glassFilled = LocalLiquidGlass.current,
                     modifier = Modifier,
                 ) {
                     Text(text = stringResource(R.string.submit))
@@ -336,6 +339,8 @@ fun PlaylistDialog(
                         onSearch.invoke(query)
                     }
                 },
+                glass = glass,
+                height = if (glass) GlassTokens.pillHeight else 40.dp,
                 modifier =
                     Modifier
                         .fillMaxWidth()

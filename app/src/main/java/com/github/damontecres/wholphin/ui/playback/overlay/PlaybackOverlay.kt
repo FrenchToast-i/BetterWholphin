@@ -68,7 +68,9 @@ import com.github.damontecres.wholphin.ui.playback.LiveGame
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
 import com.github.damontecres.wholphin.ui.playback.StreamOption
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
+import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import org.jellyfin.sdk.model.api.ImageType
@@ -494,8 +496,14 @@ fun PlaybackOverlay(
                     Modifier
                         .align(Alignment.TopStart)
                         .heightIn(max = height)
-                        .padding(bottom = 10.dp)
-                        .background(Color.Black.copy(alpha = 0.68f))
+                        .padding(bottom = 16.dp)
+                        .then(
+                            if (LocalLiquidGlass.current) {
+                                Modifier.glassPlayerDeck(shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                            } else {
+                                Modifier.background(Color.Black.copy(alpha = 0.68f))
+                            },
+                        )
                         .padding(8.dp)
                         .onFocusChanged {
                             if (it.hasFocus) {

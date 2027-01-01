@@ -66,9 +66,14 @@ fun GenreCard(
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
-    val background = rememberIdColor(genreId).copy(alpha = .6f)
-    val expressive = LocalMaterialExpressive.current
     val glass = LocalLiquidGlass.current
+    val background =
+        if (glass) {
+            Color.Black.copy(alpha = 0.30f)
+        } else {
+            rememberIdColor(genreId).copy(alpha = .6f)
+        }
+    val expressive = LocalMaterialExpressive.current
     Card(
         modifier =
             modifier.then(
@@ -140,7 +145,7 @@ fun GenreCard(
             ) {
                 Text(
                     text = name ?: "",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (glass) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,

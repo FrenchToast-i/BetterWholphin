@@ -190,6 +190,7 @@ fun ShuffleButton(
         enabled = enabled,
         onClick = onClick,
 //        shape = ButtonDefaults.shape(CircleShape),
+        glassFilled = glass,
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor =
@@ -247,6 +248,7 @@ fun RepeatButton(
         enabled = enabled,
         onClick = onClick,
 //        shape = ButtonDefaults.shape(CircleShape),
+        glassFilled = glass,
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor =

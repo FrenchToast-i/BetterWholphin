@@ -69,10 +69,15 @@ fun StudioCard(
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
-    val background = rememberIdColor(studioId).copy(alpha = .4f)
+    val glass = LocalLiquidGlass.current
+    val background =
+        if (glass) {
+            Color.Black.copy(alpha = 0.30f)
+        } else {
+            rememberIdColor(studioId).copy(alpha = .4f)
+        }
     var error by remember { mutableStateOf(false) }
     val expressive = LocalMaterialExpressive.current
-    val glass = LocalLiquidGlass.current
     Card(
         modifier =
             modifier.then(
@@ -147,7 +152,7 @@ fun StudioCard(
                 ) {
                     Text(
                         text = name ?: "",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (glass) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,

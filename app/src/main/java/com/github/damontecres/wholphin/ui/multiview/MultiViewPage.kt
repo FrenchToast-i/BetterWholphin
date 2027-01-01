@@ -93,6 +93,7 @@ import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
+import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -289,8 +290,15 @@ fun MultiViewPage(
                                 maxLines = 1,
                                 modifier =
                                     Modifier
-                                        .clip(RoundedCornerShape(percent = 50))
-                                        .background(Color.Black.copy(alpha = 0.62f))
+                                        .then(
+                                            if (glass) {
+                                                Modifier.glassPlayerDeck(shape = GlassTokens.barItemShape)
+                                            } else {
+                                                Modifier
+                                                    .clip(RoundedCornerShape(percent = 50))
+                                                    .background(Color.Black.copy(alpha = 0.62f))
+                                            },
+                                        )
                                         .padding(horizontal = 14.dp, vertical = 6.dp),
                             )
                         }
@@ -301,8 +309,15 @@ fun MultiViewPage(
                             maxLines = 1,
                             modifier =
                                 Modifier
-                                    .clip(RoundedCornerShape(percent = 50))
-                                    .background(Color.Black.copy(alpha = 0.52f))
+                                    .then(
+                                        if (glass) {
+                                            Modifier.glassPlayerDeck(shape = GlassTokens.barItemShape)
+                                        } else {
+                                            Modifier
+                                                .clip(RoundedCornerShape(percent = 50))
+                                                .background(Color.Black.copy(alpha = 0.52f))
+                                        },
+                                    )
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
@@ -816,8 +831,21 @@ private fun WallTileCard(
                         modifier =
                             Modifier
                                 .align(Alignment.Center)
-                                .clip(if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(12.dp))
-                                .background(Color.Black.copy(alpha = 0.45f))
+                                .then(
+                                    if (glass) {
+                                        Modifier.glassPlayerDeck(shape = GlassTokens.barItemShape)
+                                    } else {
+                                        Modifier
+                                            .clip(
+                                                if (expressive) {
+                                                    ExpressiveTokens.cardShape
+                                                } else {
+                                                    RoundedCornerShape(12.dp)
+                                                },
+                                            )
+                                            .background(Color.Black.copy(alpha = 0.45f))
+                                    },
+                                )
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
                         // No spinner animation here: on a wall of connecting tiles the endless
@@ -975,12 +1003,20 @@ private fun WallTileCard(
 
 @Composable
 private fun WallLiveBadge(modifier: Modifier = Modifier) {
+    val glass = LocalLiquidGlass.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             modifier
-                .clip(RoundedCornerShape(percent = 50))
-                .background(Color.Black.copy(alpha = 0.62f))
+                .then(
+                    if (glass) {
+                        Modifier.glassPlayerDeck(shape = GlassTokens.barItemShape)
+                    } else {
+                        Modifier
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(Color.Black.copy(alpha = 0.62f))
+                    },
+                )
                 .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Box(
