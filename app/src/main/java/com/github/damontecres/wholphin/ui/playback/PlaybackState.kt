@@ -41,6 +41,10 @@ data class PlaybackState(
     val liveDirectSourceAvailable: Boolean = false,
     /** The server may re-encode this title; the bitrate menu only means something then. */
     val transcodingAllowed: Boolean = false,
+    /** The best few stream sources, best first, shown in the player's debug info when streaming. */
+    val streamOptions: List<StreamOption> = emptyList(),
+    /** Index into [streamOptions] (and the ranked source list) that is playing now. */
+    val activeStreamIndex: Int = 0,
 ) {
     val hasNext: Boolean get() = (playlistIndex + 1) < playlist.items.size
     val hasPrevious: Boolean get() = playlistIndex > 0
@@ -74,4 +78,12 @@ data class AnalyticsState(
 data class SubtitleSearchState(
     val status: SubtitleSearchStatus = SubtitleSearchStatus.Inactive,
     val language: String = Locale.current.language,
+)
+
+/** One row in the player's debug stream list: a codename and a short description. */
+data class StreamOption(
+    val index: Int,
+    val codename: String,
+    val label: String,
+    val active: Boolean,
 )

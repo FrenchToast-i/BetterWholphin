@@ -20,7 +20,8 @@ class StreamServerServiceTest {
     private val base = "http://192.168.1.88:8080"
 
     // Nothing under test reaches the network: only `resolve` uses the client.
-    private val service = StreamServerService(OkHttpClient(), mockk(relaxed = true), mockk(relaxed = true))
+    private val service =
+        StreamServerService(OkHttpClient(), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
 
     private fun entry(
         url: String,

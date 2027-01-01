@@ -67,6 +67,7 @@ import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.CurrentPlayback
 import com.github.damontecres.wholphin.ui.playback.LiveGame
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
+import com.github.damontecres.wholphin.ui.playback.StreamOption
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
@@ -99,6 +100,9 @@ fun PlaybackOverlay(
     onSeekBarChange: (Long) -> Unit,
     showDebugInfo: Boolean,
     currentPlayback: CurrentPlayback?,
+    /** The best few stream sources, best first; empty when not streaming. */
+    streamOptions: List<StreamOption> = emptyList(),
+    onSelectStream: (Int) -> Unit = {},
     currentSegment: MediaSegmentDto?,
     analyticsState: AnalyticsState,
     queue: List<PlaylistItem>,
@@ -484,6 +488,8 @@ fun PlaybackOverlay(
             PlaybackDebugOverlay(
                 analyticsState = analyticsState,
                 currentPlayback = currentPlayback,
+                streamOptions = streamOptions,
+                onSelectStream = onSelectStream,
                 modifier =
                     Modifier
                         .align(Alignment.TopStart)

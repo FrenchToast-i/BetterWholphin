@@ -291,6 +291,8 @@ fun DiscoverEpisodeRow(
     onClick: () -> Unit,
     onStreamClick: () -> Unit,
     modifier: Modifier = Modifier,
+    canRequest: Boolean = true,
+    streamInFlight: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val glass = LocalLiquidGlass.current

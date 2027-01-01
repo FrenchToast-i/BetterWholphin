@@ -52,6 +52,7 @@ class StreamServerService
         @param:StandardOkHttpClient private val client: OkHttpClient,
         private val preferences: DataStore<AppPreferences>,
         private val accountPreferencesService: AccountPreferencesService,
+        private val streamPicker: StreamPicker,
     ) {
         /** The configured base URL, or null when the feature is off. */
         val baseUrlFlow: Flow<String?> =
@@ -92,7 +93,15 @@ class StreamServerService
                     }
                     StreamSourcePolicy.episodeUrl(base, item.id, season, episode)
                 }
-            return fetch(base, route)
+            val result = fetch(base, route)
+            return when (result) {
+                is StreamResult.Playable -> {
+                    val ranked = streamPicker.rank(item, result.sources)
+                    if (ranked.isEmpty()) StreamResult.Unavailable else StreamResult.Playable(ranked)
+                }
+
+                StreamResult.Unavailable -> StreamResult.Unavailable
+            }
         }
 
         /**
@@ -105,7 +114,45 @@ class StreamServerService
         private fun proxied(
             base: String,
             target: StreamTarget,
-        ): StreamResult.Playable.Source = StreamResult.Playable.Source(playableUrl(base, target.url, target.headers))
+            entry: StreamEntry,
+        ): StreamResult.Playable.Source {
+            val host = target.url.toHttpUrlOrNull()?.host
+            val providerPart = entry.provider?.takeIf { it.isNotBlank() } ?: entry.providerName?.takeIf { it.isNotBlank() } ?: host
+            return StreamResult.Playable.Source(
+                url = playableUrl(base, target.url, target.headers),
+                provider = entry.provider,
+                providerName = entry.providerName,
+                protocol = entry.type,
+                declaredQuality = entry.quality,
+                upstreamUrl = target.url,
+                upstreamHost = host,
+                sourceKey = if (providerPart != null && host != null) "$providerPart|$host" else providerPart.orEmpty(),
+                releaseGroup = entry.releaseGroup,
+                width = entry.width,
+                height = entry.height,
+                bitrateBps = entry.bitrate,
+                audioLanguages = entry.language?.takeIf { it.isNotBlank() }?.let { setOf(it) }.orEmpty(),
+                fileSizeBytes = entry.size,
+                durationMinutes = entry.durationMinutes,
+                seeders = entry.seeders,
+            )
+        }
+
+        /** Remember that the viewer picked a source for a title, or that it played or failed. */
+        fun recordStreamChoice(
+            titleKey: String,
+            sourceKey: String,
+        ) = streamPicker.recordChoice(titleKey, sourceKey)
+
+        fun recordStreamPlayed(
+            titleKey: String,
+            sourceKey: String,
+        ) = streamPicker.recordPlayed(titleKey, sourceKey)
+
+        fun recordStreamFailure(
+            titleKey: String,
+            sourceKey: String,
+        ) = streamPicker.recordFailure(titleKey, sourceKey)
 
         internal suspend fun fetch(
             base: String,
@@ -124,8 +171,8 @@ class StreamServerService
                         val answer = answerFormat.decodeFromString<StreamResponse>(body)
                         val sources =
                             answer.entries
-                                .mapNotNull { resolved(it) }
-                                .map { proxied(base, it) }
+                                .mapNotNull { entry -> resolved(entry)?.let { entry to it } }
+                                .map { (entry, target) -> proxied(base, target, entry) }
                         if (sources.isEmpty()) StreamResult.Unavailable else StreamResult.Playable(sources)
                     }
                 } catch (e: Exception) {
@@ -255,10 +302,31 @@ sealed interface StreamResult {
         /**
          * One source: the URL to open. Its entry's headers are already inside [url], because the
          * proxy is what applies them; [headers] is kept for a source opened without the proxy.
+         *
+         * The remaining fields are the facts the picker used and the label the debug list shows.
          */
         data class Source(
             val url: String,
             val headers: List<Pair<String, String>> = emptyList(),
+            val provider: String? = null,
+            val providerName: String? = null,
+            val protocol: String? = null,
+            val declaredQuality: String? = null,
+            val upstreamUrl: String? = null,
+            val upstreamHost: String? = null,
+            val sourceKey: String = "",
+            val label: String = "",
+            val codename: String = "",
+            val score: Int = 0,
+            val releaseGroup: String? = null,
+            val width: Int? = null,
+            val height: Int? = null,
+            val bitrateBps: Long? = null,
+            val audioLanguages: Set<String> = emptySet(),
+            val fileSizeBytes: Long? = null,
+            val durationMinutes: Int? = null,
+            val seeders: Int? = null,
+            val health: Float? = null,
         )
     }
 
@@ -293,6 +361,17 @@ internal data class StreamEntry(
     val url: String? = null,
     val type: String? = null,
     val token: String? = null,
+    val provider: String? = null,
+    val providerName: String? = null,
+    val quality: String? = null,
+    val releaseGroup: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val bitrate: Long? = null,
+    val language: String? = null,
+    val size: Long? = null,
+    val durationMinutes: Int? = null,
+    val seeders: Int? = null,
 )
 
 /** One entry's address, decoded, with the headers the source asks for. */

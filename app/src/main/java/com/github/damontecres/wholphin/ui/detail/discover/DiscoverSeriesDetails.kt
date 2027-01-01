@@ -500,6 +500,8 @@ fun DiscoverSeriesDetailsContent(
                                             ),
                                         streamConfigured = streamConfigured,
                                         streaming = streaming,
+                                        canRequest = canRequest,
+                                        streamInFlight = seasonInFlight,
                                         onClick = { onClickEpisode(episode) },
                                         onStreamClick = { onStreamEpisode(episode) },
                                         modifier =
