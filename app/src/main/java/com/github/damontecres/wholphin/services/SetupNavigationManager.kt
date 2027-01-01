@@ -22,10 +22,26 @@ class SetupNavigationManager
         var backStack: MutableList<SetupDestination> = mutableStateListOf(SetupDestination.Loading)
 
         /**
-         * Go to the specified [SetupDestination]
+         * Go to the specified [SetupDestination], replacing the whole setup history.
          */
         fun navigateTo(destination: SetupDestination) {
-            backStack[0] = destination
+            backStack.clear()
+            backStack.add(destination)
+            log()
+        }
+
+        /**
+         * Open [destination] on top of what is already showing, so Back returns to it.
+         *
+         * The profile capsule opens the account switcher from inside the app; pushing it above
+         * the running app means Back closes the picker and returns to the page the viewer was
+         * on. Replacing the stack instead popped the only entry and left the app on a blank
+         * setup screen (or dropped out to the television launcher).
+         */
+        fun push(destination: SetupDestination) {
+            if (backStack.lastOrNull() != destination) {
+                backStack.add(destination)
+            }
             log()
         }
 

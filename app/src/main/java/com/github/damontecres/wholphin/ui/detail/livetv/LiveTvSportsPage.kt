@@ -160,6 +160,8 @@ fun LiveTvSportsPage(
                 }
             SplitGamesPlanner
                 .liveGames(games, now)
+                // Filler blocks (a 48-hour "NFL GameDay") are on air, not live games.
+                .filterNot { it.isPlaceholder }
                 .map { game ->
                     MultiViewViewModel.WallGame(
                         channelId = game.channelId,

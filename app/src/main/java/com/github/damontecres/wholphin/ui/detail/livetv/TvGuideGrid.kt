@@ -114,7 +114,9 @@ fun TvGuideGrid(
     val tvPrefs = preferences.interfacePreferences.liveTvPreferences
     var showViewOptions by remember { mutableStateOf(false) }
     var focusedChannel by remember { mutableStateOf<TvChannel?>(null) }
-    var hourWidth by rememberSaveable { mutableIntStateOf(if (dense) 300 else 240) }
+    // TV cells get more width than the 300dp default: a full fixture title fits in a half-hour
+    // column, so long programme names stop ending in an ellipsis.
+    var hourWidth by rememberSaveable { mutableIntStateOf(if (dense) 360 else 240) }
     var jumpRequest by remember { mutableStateOf<GuideJump?>(null) }
 
     when (val st = state.loading) {
@@ -208,7 +210,7 @@ fun TvGuideGrid(
                             onTonight = { jumpRequest = GuideJump.TONIGHT },
                             onTomorrow = { jumpRequest = GuideJump.TOMORROW },
                             onZoomIn = { hourWidth = (hourWidth - 60).coerceAtLeast(120) },
-                            onZoomOut = { hourWidth = (hourWidth + 60).coerceAtMost(360) },
+                            onZoomOut = { hourWidth = (hourWidth + 60).coerceAtMost(420) },
                             onViewOptions = { showViewOptions = true },
                             modifier =
                                 Modifier.padding(
@@ -324,9 +326,9 @@ private const val LONG_PROGRAMME_HOURS = 8f
 
 private val epgGuideDimensions =
     ProgramGuideDimensions(
-        timelineHourWidth = 300.dp,
+        timelineHourWidth = 360.dp,
         timelineHeight = 24.dp,
-        channelWidth = 166.dp,
+        channelWidth = 204.dp,
         channelHeight = 44.dp,
         // One pixel of time, not a stripe through the programme titles.
         currentTimeWidth = 1.dp,
@@ -336,7 +338,7 @@ val tvGuideDimensions =
     ProgramGuideDimensions(
         timelineHourWidth = 240.dp,
         timelineHeight = 28.dp,
-        channelWidth = 120.dp,
+        channelWidth = 140.dp,
         channelHeight = 56.dp,
         currentTimeWidth = 2.dp,
     )
@@ -346,13 +348,14 @@ val tvGuideDimensions =
  *
  * Glass mode draws the channel name at a readable two-line size, and a sports tuner names its
  * channels after the fixture — "Washington Commanders at New York Giants" does not fit 120dp at
- * any legible size. The 30dp comes out of the timeline, which is 24 hours wide and can spare it.
+ * any legible size. The 64dp comes out of the timeline, which is 24 hours wide and can spare it;
+ * the dense guide got the same widening (166dp to 204dp) so names fit in both guides.
  */
 private val glassGuideDimensions =
     ProgramGuideDimensions(
         timelineHourWidth = 240.dp,
         timelineHeight = 28.dp,
-        channelWidth = 150.dp,
+        channelWidth = 184.dp,
         channelHeight = 56.dp,
         currentTimeWidth = 2.dp,
     )
@@ -360,7 +363,7 @@ private val glassGuideDimensions =
 private fun guideZoomLabel(hourWidth: Int): String =
     when {
         hourWidth <= 120 -> "1x"
-        hourWidth <= 180 -> "2x"
+        hourWidth <= 240 -> "2x"
         else -> "3x"
     }
 
@@ -721,6 +724,9 @@ internal fun TvGuideGridContent(
                     program = program,
                     now = now,
                     colorCode = preferences.colorCodePrograms,
+                    // The dense schedule row is tall enough for a second title line, so a long
+                    // fixture wraps instead of truncating inside its cell.
+                    maxTitleLines = if (flat) 2 else 1,
                     onClick = {
                         onClickProgram.invoke(programIndex, program)
                     },

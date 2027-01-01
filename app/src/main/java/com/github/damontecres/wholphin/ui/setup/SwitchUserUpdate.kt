@@ -90,7 +90,7 @@ fun SwitchUserUpdateSection(
         if (expressive) {
             MaterialTheme.colorScheme.onSurfaceVariant
         } else {
-            Color.White.copy(alpha = 0.66f)
+            Color.White.copy(alpha = 0.84f)
         }
 
     fun openDownloadPage() {

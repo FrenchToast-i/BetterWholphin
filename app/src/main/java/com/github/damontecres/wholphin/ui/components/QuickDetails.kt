@@ -135,7 +135,10 @@ private fun rememberQuickDetailsLine(
             line +=
                 buildAnnotatedString {
                     dot()
-                    append(resources.getString(R.string.ends_at, formatTime(context, end)))
+                    // Keep the finish time together as one unbreakable phrase, so a wrapped
+                    // metadata line puts the whole "• Ends at 6:11 PM" on the next line instead
+                    // of leaving the bullet alone at the end of the first.
+                    append(resources.getString(R.string.ends_at, formatTime(context, end)).replace(' ', '\u00A0'))
                 }
         }
         line

@@ -177,7 +177,7 @@ private fun GlassUserList(
         Text(
             text = stringResource(R.string.profiles).uppercase(),
             style = GlassType.sectionLabel,
-            color = Color.White.copy(alpha = 0.52f),
+            color = Color.White.copy(alpha = 0.86f),
             modifier = Modifier.padding(start = 24.dp, top = 4.dp, bottom = 8.dp),
         )
         LazyColumn(
@@ -303,7 +303,7 @@ private fun GlassProfileRow(
                 Text(
                     text = subtitle,
                     style = GlassType.settingsSummary,
-                    color = Color.White.copy(alpha = if (isCurrentUser) 0.78f else 0.48f),
+                    color = Color.White.copy(alpha = if (isCurrentUser) 0.95f else 0.82f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -320,7 +320,7 @@ private fun GlassProfileRow(
                 Text(
                     text = "\u203A",
                     style = GlassType.chevron,
-                    color = Color.White.copy(alpha = 0.32f),
+                    color = Color.White.copy(alpha = 0.56f),
                 )
             }
         }
@@ -339,7 +339,7 @@ private fun GlassAddProfileRow(
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = Color.Transparent,
-                contentColor = Color.White.copy(alpha = 0.72f),
+                contentColor = Color.White.copy(alpha = 0.88f),
                 focusedContainerColor = Color.White,
                 focusedContentColor = Color.Black,
             ),
@@ -387,7 +387,7 @@ private fun GlassServerRow(
         colors =
             ClickableSurfaceDefaults.colors(
                 containerColor = Color.Transparent,
-                contentColor = Color.White.copy(alpha = 0.55f),
+                contentColor = Color.White.copy(alpha = 0.86f),
                 focusedContainerColor = Color.White.copy(alpha = 0.12f),
                 focusedContentColor = Color.White,
             ),

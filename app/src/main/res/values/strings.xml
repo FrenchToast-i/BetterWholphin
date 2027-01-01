@@ -147,6 +147,8 @@
     <string name="search">Search</string>
     <string name="glass_search_hint">Search movies, shows, people, and more</string>
     <string name="glass_search_placeholder">Search your library</string>
+    <string name="search_library_title">Search your library</string>
+    <string name="search_library_hint">Type a film, series, or episode name above to search what you own.</string>
     <string name="recent_searches">Recent searches</string>
     <string name="clear_recent_searches">Clear</string>
     <string name="searching">Searching…</string>

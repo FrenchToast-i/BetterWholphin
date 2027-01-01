@@ -67,6 +67,7 @@ fun Program(
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     cellHeight: Dp = GuideCellHeight,
+    maxTitleLines: Int = 1,
 ) {
     val startedBeforeGuide = program.start.isBefore(guideStart)
     val title =
@@ -158,6 +159,10 @@ fun Program(
             // A thin block cannot carry a still and its title; in that case the title wins.
             val showLeadingArt =
                 startedBeforeGuide && !program.imageUrl.isNullOrBlank() && maxWidth >= 150.dp
+            // The tail of a game that began before the guide window can be only a few minutes
+            // wide (10 minutes is 60dp). At 14sp it broke mid-word into "St." / "Loui..."; a
+            // smaller label fits more of the title in the same narrow block.
+            val narrowCell = maxWidth < 92.dp
             Row(Modifier.fillMaxSize()) {
                 if (showLeadingArt) {
                     AsyncImage(
@@ -178,10 +183,10 @@ fun Program(
                     Text(
                         text = title,
                         color = LocalContentColor.current,
-                        fontSize = 14.sp,
-                        lineHeight = 16.sp,
+                        fontSize = if (narrowCell) 11.sp else 14.sp,
+                        lineHeight = if (narrowCell) 12.5.sp else 16.sp,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
+                        maxLines = if (narrowCell) 2 else maxTitleLines,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -316,8 +321,8 @@ fun Channel(
                 } else {
                     Text(
                         text = channel.name.orEmpty(),
-                        fontSize = 12.sp,
-                        lineHeight = 13.5.sp,
+                        fontSize = 11.sp,
+                        lineHeight = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,

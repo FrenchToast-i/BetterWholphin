@@ -446,6 +446,14 @@ fun DiscoverSeriesDetailsContent(
                     val seasonNumber = selectedSeason
                     val seasonState = seasonNumber?.let { episodeSeasons[it] }
                     val seasonRequest = seasons.firstOrNull { it.season.seasonNumber == seasonNumber }
+                    val seasonInFlight =
+                        seasons.any {
+                            it.season.seasonNumber == seasonNumber &&
+                                (
+                                    it.availability == SeerrAvailability.PENDING ||
+                                        it.availability == SeerrAvailability.PROCESSING
+                                )
+                        }
                     if (seasonNumber != null) {
                         val rowModifier =
                             Modifier

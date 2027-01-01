@@ -236,7 +236,9 @@ class NavDrawerViewModel
         fun navigateToSetup(userList: SetupDestination) {
             viewModelScope.launchDefault {
                 musicService.stop()
-                setupNavigationManager.navigateTo(userList)
+                // Push above the running app so Back closes the profile picker instead of
+                // leaving the app on an empty setup stack.
+                setupNavigationManager.push(userList)
             }
         }
     }

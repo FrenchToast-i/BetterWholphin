@@ -17,6 +17,7 @@ import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.preferences.AppPreferences
+import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.FavoriteWatchManager
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LiveTvCache
@@ -109,6 +110,7 @@ class LiveTvViewModel
         private val liveTvService: LiveTvService,
         private val liveTvCache: LiveTvCache,
         private val liveStreamWarmup: LiveStreamWarmup,
+        private val backdropService: BackdropService,
     ) : ViewModel() {
         private lateinit var channelsIdToIndex: Map<UUID, Int>
         private val mutex = Mutex()
@@ -872,6 +874,20 @@ class LiveTvViewModel
                     delay(120)
                     liveStreamWarmup.warm(channelId)
                 }
+        }
+
+        /**
+         * Give the Sports page its own backdrop from the focused (or featured) fixture.
+         *
+         * Sports fixtures are not library items, so nothing else submits art for them and the
+         * glass shell kept whatever the last page showed (the Home hero). The fixture poster is
+         * the same two-team art the feature card draws, so the page now changes with the game
+         * under focus instead of borrowing the previous page's picture.
+         */
+        fun showSportsBackdrop(program: TvProgram) {
+            viewModelScope.launchDefault {
+                backdropService.submit("sports_${program.id}", program.imageUrl)
+            }
         }
 
         /**

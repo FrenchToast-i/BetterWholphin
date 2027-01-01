@@ -105,6 +105,8 @@ fun TmdbTrendingSection(
     onFindInLibrary: ((TmdbItem) -> Unit)? = null,
     /** Applied to the first poster, so D-pad Down from the field can reach the shelf. */
     firstFocusRequester: FocusRequester? = null,
+    /** Shown instead of the shelf when no TMDB key is configured. */
+    noKeyContent: (@Composable () -> Unit)? = null,
     viewModel: TmdbTrendingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -139,9 +141,11 @@ fun TmdbTrendingSection(
             TmdbMessage(stringResource(R.string.tmdb_unavailable), modifier)
         }
 
-        TmdbTrendingViewModel.State.Loading,
-        TmdbTrendingViewModel.State.NoKey,
-        -> {}
+        TmdbTrendingViewModel.State.NoKey -> {
+            noKeyContent?.invoke()
+        }
+
+        TmdbTrendingViewModel.State.Loading -> {}
     }
 
     details?.let { item ->

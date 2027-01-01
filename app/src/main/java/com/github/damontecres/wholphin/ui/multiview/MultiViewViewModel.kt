@@ -103,6 +103,9 @@ class MultiViewViewModel
         enum class EmptyReason {
             NO_LIVE_GAMES,
             LOAD_FAILED,
+
+            /** Real games are on air, but none of their streams answered. */
+            STREAMS_UNAVAILABLE,
         }
 
         sealed interface TileStatus {
@@ -295,7 +298,12 @@ class MultiViewViewModel
                         val snapshot = liveSportsService.refreshIfStale()
                         if (generation != loadGeneration) return@launch
                         val now = LocalDateTime.now()
-                        val live = SplitGamesPlanner.liveGames(snapshot.games, now)
+                        val live =
+                            SplitGamesPlanner
+                                .liveGames(snapshot.games, now)
+                                // A multi-hour filler block is on air but is not a game; the
+                                // wall is for live games only.
+                                .filterNot { it.isPlaceholder }
                         // The guide lists channels that have no stream right now, so a tile is only
                         // given to a game whose source answers as live. A wall of dead tiles is
                         // worse than a wall with fewer pictures.
@@ -348,10 +356,13 @@ class MultiViewViewModel
                                     mode = mode,
                                     availableGames = available,
                                     emptyReason =
-                                        if (snapshot.failed && live.isEmpty()) {
-                                            EmptyReason.LOAD_FAILED
-                                        } else {
-                                            EmptyReason.NO_LIVE_GAMES
+                                        when {
+                                            snapshot.failed && live.isEmpty() -> EmptyReason.LOAD_FAILED
+                                            // Games are on air but no stream answered: saying
+                                            // "no live games" here contradicts a Sports page
+                                            // that is listing them.
+                                            live.isNotEmpty() -> EmptyReason.STREAMS_UNAVAILABLE
+                                            else -> EmptyReason.NO_LIVE_GAMES
                                         },
                                 )
                             return@launch

@@ -2,9 +2,15 @@ package com.github.damontecres.wholphin.ui.cards
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -102,11 +108,31 @@ fun Modifier.glassCardMotion(
     pressScale: Float = 0.95f,
 ): Modifier {
     if (!LocalLiquidGlass.current) return this
+    val focused by interactionSource.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(radius)
     return glassInteractive(
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(radius),
+        shape = shape,
         focusScale = focusScale,
         pressScale = pressScale,
+    ).then(
+        // The white focus rim alone disappears on a bright poster or a snowy thumbnail.
+        // A slim dark halo just outside the card gives the rim something to sit on, so the
+        // focused tile stays readable over any artwork. It is invisible against dark art,
+        // where the rim already reads.
+        if (focused) {
+            Modifier.drawBehind {
+                val halo = 2.dp.toPx()
+                drawRoundRect(
+                    color = Color.Black.copy(alpha = 0.55f),
+                    topLeft = Offset(-halo, -halo),
+                    size = Size(size.width + halo * 2f, size.height + halo * 2f),
+                    cornerRadius = CornerRadius(radius.toPx() + halo),
+                )
+            }
+        } else {
+            Modifier
+        },
     )
 }
 
