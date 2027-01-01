@@ -120,8 +120,8 @@ fun ViewMoreCard(
             colors =
                 CardDefaults.colors(
                     containerColor =
-                        if (LocalLiquidGlass.current) {
-                            Color.White.copy(alpha = 0.10f)
+                        if (liquidGlass) {
+                            Color.Black.copy(alpha = 0.34f)
                         } else {
                             MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
                         },
@@ -133,7 +133,7 @@ fun ViewMoreCard(
             ) {
                 Icon(
                     imageVector = Icons.Default.ArrowForward,
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = if (liquidGlass) Color.White else MaterialTheme.colorScheme.onSurface,
                     contentDescription = "View more",
                     modifier = Modifier.fillMaxSize(.66f),
                 )

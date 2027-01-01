@@ -56,6 +56,7 @@ import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.formatTime
 import com.github.damontecres.wholphin.ui.theme.WholphinTheme
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.ui.util.Clock
 import com.github.damontecres.wholphin.ui.util.LocalClock
@@ -215,9 +216,15 @@ fun NextUpCard(
                 modifier =
                     Modifier
                         .align(Alignment.Center)
-                        .background(
-                            AppColors.TransparentBlack50,
-                            shape = CircleShape,
+                        .then(
+                            if (LocalLiquidGlass.current) {
+                                Modifier.glassPlayerDeck(shape = CircleShape)
+                            } else {
+                                Modifier.background(
+                                    AppColors.TransparentBlack50,
+                                    shape = CircleShape,
+                                )
+                            },
                         ),
             ) {
                 if (timeLeft != null && timeLeft > Duration.ZERO) {

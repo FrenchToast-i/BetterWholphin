@@ -381,6 +381,7 @@ internal fun TransportKey(
     large: Boolean = false,
 ) {
     val size = if (large) 54.dp else 40.dp
+    val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
     val idleFill =
         if (expressive) {
@@ -397,6 +398,39 @@ internal fun TransportKey(
             large -> if (expressive) MaterialTheme.colorScheme.onPrimary else Color.Black
             else -> Color.White
         }
+    if (glass) {
+        com.github.damontecres.wholphin.ui.components.Button(
+            onClick = onClick,
+            enabled = enabled,
+            glassProminent = large,
+            glassFilled = !large,
+            contentPadding = PaddingValues(0.dp),
+            contentHeight = size,
+            interactionSource = interactionSource,
+            modifier =
+                Modifier
+                    .focusProperties { canFocus = enabled }
+                    .height(size)
+                    .width(size),
+        ) {
+            TransportGlyph(
+                glyph = glyph,
+                fontSize = if (large) 22.sp else 16.sp,
+                ink =
+                    when {
+                        !enabled ->
+                            if (large) {
+                                Color.Black.copy(alpha = 0.45f)
+                            } else {
+                                Color.White.copy(alpha = 0.38f)
+                            }
+                        large || focused -> Color.Black
+                        else -> Color.White
+                    },
+            )
+        }
+        return
+    }
     androidx.tv.material3.Button(
         onClick = onClick,
         enabled = enabled,

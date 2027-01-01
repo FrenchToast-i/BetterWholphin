@@ -402,10 +402,12 @@ fun InstallUpdatePageContent(
                         R.string.download_and_update
                     },
                 onClick = onInstallRelease,
+                glassFilled = glass,
             )
             TextButton(
                 stringRes = R.string.cancel,
                 onClick = onCancel,
+                glassFilled = glass,
             )
         }
     }
@@ -459,7 +461,7 @@ fun DownloadDialog(
                 Text(
                     text = stringResource(R.string.downloading),
                     fontSize = 24.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (LocalLiquidGlass.current) Color.White else MaterialTheme.colorScheme.onSurface,
                 )
                 if (progress != null) {
                     if (LocalMaterialExpressive.current) {
@@ -497,7 +499,7 @@ fun DownloadDialog(
                 Text(
                     text = "$bytes / $size",
                     fontSize = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (LocalLiquidGlass.current) Color.White else MaterialTheme.colorScheme.onSurface,
                 )
             }
         }

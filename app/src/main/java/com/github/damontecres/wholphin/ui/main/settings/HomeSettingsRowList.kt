@@ -41,6 +41,7 @@ import com.github.damontecres.wholphin.services.HomeRowConfigDisplay
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.rememberInt
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveAnimateItem
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -246,6 +247,7 @@ fun HomeRowConfigContent(
                 Button(
                     onClick = { onClickMove.invoke(MoveDirection.UP) },
                     enabled = moveUpAllowed,
+                    glassFilled = LocalLiquidGlass.current,
                 ) {
                     Text(
                         text = stringResource(R.string.fa_caret_up),
@@ -255,6 +257,7 @@ fun HomeRowConfigContent(
                 Button(
                     onClick = { onClickMove.invoke(MoveDirection.DOWN) },
                     enabled = moveDownAllowed,
+                    glassFilled = LocalLiquidGlass.current,
                 ) {
                     Text(
                         text = stringResource(R.string.fa_caret_down),
@@ -264,6 +267,7 @@ fun HomeRowConfigContent(
                 Button(
                     onClick = onClickDelete,
                     enabled = deleteAllowed,
+                    glassFilled = LocalLiquidGlass.current,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,

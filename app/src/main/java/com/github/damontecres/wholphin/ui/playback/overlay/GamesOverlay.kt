@@ -54,8 +54,10 @@ import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.LiveGame
 import com.github.damontecres.wholphin.ui.playback.LiveGameSwitch
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
 import com.github.damontecres.wholphin.ui.util.ProgramTime
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import java.time.LocalDateTime
@@ -183,6 +185,7 @@ private fun GameCard(
             ProgramTime.shortMinutes(game.minutesLeftAt(now)),
         )
     val interactionSource = remember { MutableInteractionSource() }
+    val glass = LocalLiquidGlass.current
     Card(
         onClick = onClick,
         modifier = modifier.width(GAME_CARD_WIDTH).aspectRatio(16f / 9f).glassCardMotion(interactionSource),
@@ -198,13 +201,21 @@ private fun GameCard(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.30f),
-                                Color.Black.copy(alpha = 0.72f),
-                            ),
-                        ),
+                    .then(
+                        if (glass) {
+                            Modifier.glassPlayerDeck(
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(GlassTokens.cardRadius),
+                            )
+                        } else {
+                            Modifier.background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.30f),
+                                        Color.Black.copy(alpha = 0.72f),
+                                    ),
+                                ),
+                            )
+                        },
                     ),
         ) {
             game.imageUrl?.let { imageUrl ->

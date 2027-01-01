@@ -189,6 +189,7 @@ fun SwitchUserUpdateSection(
                         TextButton(
                             stringRes = R.string.open_download_page,
                             onClick = { openDownloadPage() },
+                            glassFilled = true,
                         )
                     }
                 } else {
@@ -276,10 +277,12 @@ fun SwitchUserUpdateSection(
                     TextButton(
                         stringRes = R.string.check_for_updates,
                         onClick = { viewModel.init() },
+                        glassFilled = true,
                     )
                     TextButton(
                         stringRes = R.string.open_download_page,
                         onClick = { openDownloadPage() },
+                        glassFilled = true,
                     )
                 }
             }
@@ -303,6 +306,7 @@ fun SwitchUserUpdateSection(
                         stringRes = R.string.check_for_updates,
                         onClick = { viewModel.init() },
                         contentHeight = 30.dp,
+                        glassFilled = true,
                     )
                 }
             }

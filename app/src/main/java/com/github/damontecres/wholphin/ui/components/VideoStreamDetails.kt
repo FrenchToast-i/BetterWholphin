@@ -3,6 +3,7 @@ package com.github.damontecres.wholphin.ui.components
 import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import androidx.annotation.StringRes
@@ -191,22 +192,28 @@ fun StreamLabel(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         modifier =
             modifier
-                .background(
-                    // On glass the tonal container is a lavender widget from the theme the
-                    // viewer turned off: the label becomes a small glass chip in the same
-                    // white-alpha and rounded-square language as the bar's pills.
-                    color =
-                        if (glass) {
-                            Color.White.copy(alpha = 0.16f)
-                        } else {
-                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .5f)
-                        },
-                    shape =
-                        when {
-                            glass -> GlassTokens.barItemShape
-                            expressive -> ExpressiveTokens.pillShape
-                            else -> RoundedCornerShape(4.dp)
-                        },
+                .then(
+                    if (glass) {
+                        // A small pane of the same glass over artwork, using the fallback
+                        // material so it does not cost a backdrop sample per label.
+                        Modifier.glassSurface(
+                            shape = GlassTokens.barItemShape,
+                            backdrop = null,
+                            tint = Color.Black.copy(alpha = 0.26f),
+                            elevation = GlassTokens.islandElevation,
+                            scrim = 0f,
+                        )
+                    } else {
+                        Modifier.background(
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .5f),
+                            shape =
+                                if (expressive) {
+                                    ExpressiveTokens.pillShape
+                                } else {
+                                    RoundedCornerShape(4.dp)
+                                },
+                        )
+                    },
                 ).padding(
                     horizontal = if (glass) 8.dp else 6.dp,
                     vertical = 4.dp,

@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
@@ -61,19 +63,24 @@ fun FocusableItemRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
+    val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current
     val background by animateColorAsState(
-        if (expressive) {
-            if (focused) MaterialTheme.colorScheme.secondary else Color.Transparent
-        } else if (focused) {
-            MaterialTheme.colorScheme.border.copy(alpha = .25f)
-        } else {
-            Color.Transparent
+        when {
+            glass -> if (focused) Color.White.copy(alpha = 0.14f) else Color.Transparent
+            expressive -> if (focused) MaterialTheme.colorScheme.secondary else Color.Transparent
+            focused -> MaterialTheme.colorScheme.border.copy(alpha = .25f)
+            else -> Color.Transparent
         },
         animationSpec = if (expressive) expressiveEffectsSpec() else spring(),
         label = "focusableRowBackground",
     )
-    val rowShape = if (expressive) ExpressiveTokens.cardShape else RoundedCornerShape(8.dp)
+    val rowShape =
+        when {
+            glass -> GlassTokens.barItemShape
+            expressive -> ExpressiveTokens.cardShape
+            else -> RoundedCornerShape(8.dp)
+        }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier =

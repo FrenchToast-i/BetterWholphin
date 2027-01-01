@@ -62,8 +62,10 @@ import com.github.damontecres.wholphin.ui.components.glassMenuRowColors
 import com.github.damontecres.wholphin.ui.components.glassMenuRowGlow
 import com.github.damontecres.wholphin.ui.components.glassMenuRowShape
 import com.github.damontecres.wholphin.ui.multiview.SplitGamesPlanner.WallMode
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
+import com.github.damontecres.wholphin.ui.theme.glassSurface
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.tryRequestFocus
@@ -171,7 +173,7 @@ private fun LayoutChoiceCard(
         }
     val container =
         when {
-            glass -> Color.White.copy(alpha = if (focused) 0.20f else 0.08f)
+            glass -> Color.Transparent
             expressive -> {
                 if (focused) {
                     MaterialTheme.colorScheme.secondaryContainer
@@ -212,12 +214,7 @@ private fun LayoutChoiceCard(
             glass -> Color.White.copy(alpha = 0.92f)
             else -> MaterialTheme.colorScheme.primary
         }
-    val idleRim =
-        if (glass) {
-            Color.White.copy(alpha = 0.20f)
-        } else {
-            Color.Transparent
-        }
+    val idleRim = Color.Transparent
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
@@ -228,7 +225,7 @@ private fun LayoutChoiceCard(
                 contentColor = content,
                 focusedContainerColor = container,
                 focusedContentColor = content,
-                pressedContainerColor = if (glass) Color.White.copy(alpha = 0.26f) else container,
+                pressedContainerColor = if (glass) Color.White.copy(alpha = 0.10f) else container,
                 pressedContentColor = content,
             ),
         scale = ClickableSurfaceDefaults.scale(scale = 1f, focusedScale = 1f, pressedScale = 1f),
@@ -244,17 +241,30 @@ private fun LayoutChoiceCard(
                 focusedBorder = Border(border = BorderStroke(2.dp, focusRim), shape = shape),
             ),
         modifier =
-            modifier.then(
-                if (expressive) {
-                    Modifier.expressiveScale(
-                        interactionSource = interactionSource,
-                        focusedScale = 1.035f,
-                        pressedScale = 0.98f,
-                    )
-                } else {
-                    Modifier
-                },
-            ),
+            modifier
+                .then(
+                    if (glass) {
+                        Modifier.glassSurface(
+                            shape = shape,
+                            backdrop = null,
+                            tint = Color.Black.copy(alpha = if (focused) 0.42f else 0.28f),
+                            elevation = GlassTokens.islandElevation,
+                            scrim = 0f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ).then(
+                    if (expressive) {
+                        Modifier.expressiveScale(
+                            interactionSource = interactionSource,
+                            focusedScale = 1.035f,
+                            pressedScale = 0.98f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

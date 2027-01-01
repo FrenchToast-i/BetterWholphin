@@ -47,6 +47,7 @@ import com.github.damontecres.wholphin.ui.preferences.glassListItemColors
 import com.github.damontecres.wholphin.ui.preferences.glassListItemGlow
 import com.github.damontecres.wholphin.ui.preferences.glassListItemScale
 import com.github.damontecres.wholphin.ui.preferences.glassListItemShape
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveScale
 import com.github.damontecres.wholphin.ui.toBaseItems
@@ -288,6 +289,7 @@ fun RemovedListItem(
         Button(
             onClick = onClickRemove,
             enabled = removedEnabled,
+            glassFilled = LocalLiquidGlass.current,
         ) {
             Icon(
                 imageVector = Icons.Default.Delete,

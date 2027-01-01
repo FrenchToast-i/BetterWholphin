@@ -25,6 +25,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.ui.PreviewTvSpec
 import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.skipStringRes
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.PreviewInteractionSource
@@ -64,6 +65,7 @@ fun SkipSegmentButton(
         }
     Button(
         onClick = onClick,
+        glassFilled = LocalLiquidGlass.current,
         modifier =
             modifier.drawBehind {
                 val px = 6.dp.toPx()

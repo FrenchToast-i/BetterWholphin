@@ -444,7 +444,12 @@ private fun VoiceSearchOverlay(
                             shape = ButtonDefaults.shape(RoundedCornerShape(50)),
                             colors =
                                 OutlinedButtonDefaults.colors(
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    contentColor =
+                                        if (LocalLiquidGlass.current) {
+                                            Color.White
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
                                 ),
                         ) {
                             Text(
@@ -459,7 +464,12 @@ private fun VoiceSearchOverlay(
             Text(
                 text = stringResource(R.string.press_back_to_cancel),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = HINT_TEXT_ALPHA),
+                color =
+                    if (LocalLiquidGlass.current) {
+                        Color.White.copy(alpha = HINT_TEXT_ALPHA)
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = HINT_TEXT_ALPHA)
+                    },
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
