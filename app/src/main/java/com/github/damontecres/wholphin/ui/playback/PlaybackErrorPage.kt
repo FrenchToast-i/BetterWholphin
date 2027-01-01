@@ -37,7 +37,7 @@ import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.theme.glassEnter
 import com.github.damontecres.wholphin.ui.theme.glassSurface
-import com.github.damontecres.wholphin.ui.tryRequestFocus
+import com.github.damontecres.wholphin.ui.requestFocusWhenReady
 import com.github.damontecres.wholphin.util.LoadingState
 
 /**
@@ -68,7 +68,9 @@ fun PlaybackErrorPage(
         }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(canTranscode) {
-        focusRequester.tryRequestFocus()
+        // The action button is composed after the card; retry so the first focus request does
+        // not fail silently and leave the page with no visible focus.
+        focusRequester.requestFocusWhenReady()
     }
     BackHandler(onBack = onBack)
     Box(
@@ -147,7 +149,7 @@ fun PlaybackErrorPage(
             Text(
                 text = stringResource(R.string.playback_error_back_hint),
                 style = if (glass) GlassType.meta else MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.62f),
+                color = Color.White.copy(alpha = 0.78f),
             )
         }
     }

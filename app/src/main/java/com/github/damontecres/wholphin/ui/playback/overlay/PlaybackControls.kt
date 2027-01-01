@@ -82,7 +82,6 @@ import com.github.damontecres.wholphin.ui.components.Button
 import com.github.damontecres.wholphin.ui.components.SelectedLeadingContent
 import com.github.damontecres.wholphin.ui.components.TextButton
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
-import com.github.damontecres.wholphin.ui.components.glassMenuRowColors
 import com.github.damontecres.wholphin.ui.components.glassMenuRowGlow
 import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
 import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
@@ -91,6 +90,8 @@ import com.github.damontecres.wholphin.ui.formatDuration
 import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
+import com.github.damontecres.wholphin.ui.playback.playbackMenuRowColors
+import com.github.damontecres.wholphin.ui.playback.playbackPopupSurface
 import com.github.damontecres.wholphin.ui.seekBack
 import com.github.damontecres.wholphin.ui.seekForward
 import com.github.damontecres.wholphin.ui.skipStringRes
@@ -105,6 +106,7 @@ import com.github.damontecres.wholphin.ui.theme.expressiveEffectsSpec
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
 import com.github.damontecres.wholphin.ui.theme.glassPlayerDeck
+import com.github.damontecres.wholphin.ui.requestFocusWhenReady
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import kotlinx.coroutines.delay
@@ -188,6 +190,8 @@ fun PlaybackControls(
     initialFocusRequester: FocusRequester = remember { FocusRequester() },
     /** Where Down from the transport lands (the Chapters/Queue chip below the deck). */
     downFocusRequester: FocusRequester? = null,
+    /** The Settings key, reached after the chip and from the end of the transport order. */
+    settingsFocusRequester: FocusRequester = remember { FocusRequester() },
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     /**
      * A tuner channel has no timeline to scrub. Drawing the aim bar over it left the viewer with
@@ -203,8 +207,14 @@ fun PlaybackControls(
     onRecord: () -> Unit = {},
     /** Live TV: the channel list, over the picture the viewer is already watching. */
     onShowChannelGuide: () -> Unit = {},
+    /** Chapter start times in milliseconds, drawn as ticks on the seek bar. */
+    chapterPositions: List<Long> = emptyList(),
 ) {
     val scope = rememberCoroutineScope()
+    val previousFocusRequester = remember { FocusRequester() }
+    val seekBarFocusRequester = remember { FocusRequester() }
+    val chapterFocus = downFocusRequester
+    val seekBarFocus = if (!isLive && seekEnabled) seekBarFocusRequester else null
 
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val onControllerInteraction = {
@@ -264,6 +274,10 @@ fun PlaybackControls(
                 seekBack = seekBack,
                 seekForward = seekForward,
                 sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                chapterPositions = chapterPositions,
+                focusRequester = seekBarFocusRequester,
+                upFocusTarget = FocusRequester.Cancel,
+                downFocusTarget = initialFocusRequester,
                 modifier =
                     Modifier
                         .padding(vertical = 0.dp)
@@ -310,6 +324,10 @@ fun PlaybackControls(
                     player.seekToDefaultPosition()
                     player.play()
                 },
+                settingsFocusRequester = settingsFocusRequester,
+                settingsRightFocusRequester = if (previousEnabled) previousFocusRequester else initialFocusRequester,
+                settingsUpFocusRequester = seekBarFocus,
+                settingsDownFocusRequester = chapterFocus ?: initialFocusRequester,
                 modifier = Modifier.align(Alignment.CenterStart),
             )
 
@@ -324,6 +342,10 @@ fun PlaybackControls(
                 seekBack = seekBack,
                 seekForward = seekForward,
                 skipBackOnResume = skipBackOnResume,
+                previousFocusRequester = previousFocusRequester,
+                seekBarFocusRequester = seekBarFocus,
+                chapterFocusRequester = chapterFocus,
+                settingsFocusRequester = settingsFocusRequester,
                 modifier = Modifier.align(Alignment.Center),
             )
 
@@ -370,6 +392,10 @@ fun SeekBar(
     modifier: Modifier = Modifier,
     sleepTimerRemainingSeconds: Int? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    chapterPositions: List<Long> = emptyList(),
+    focusRequester: FocusRequester? = null,
+    upFocusTarget: FocusRequester? = null,
+    downFocusTarget: FocusRequester? = null,
 ) {
     var bufferedProgress by remember(player) { mutableFloatStateOf(player.bufferedPosition.toFloat() / player.duration) }
     var position by remember(player) { mutableLongStateOf(player.currentPosition) }
@@ -400,6 +426,10 @@ fun SeekBar(
             durationMs = player.duration,
             seekBack = seekBack,
             seekForward = seekForward,
+            chapterPositions = chapterPositions,
+            focusRequester = focusRequester,
+            upFocusTarget = upFocusTarget,
+            downFocusTarget = downFocusTarget,
         )
         SeekTimecodes(
             positionMs = position,
@@ -475,7 +505,7 @@ fun SeekTimecodes(
     }
 }
 
-val buttonSpacing = 12.dp
+val buttonSpacing = 16.dp
 
 @Composable
 fun LeftPlaybackButtons(
@@ -491,6 +521,10 @@ fun LeftPlaybackButtons(
     liveOffsetMs: Long? = null,
     onReplay: () -> Unit = {},
     onGoLive: () -> Unit = {},
+    settingsFocusRequester: FocusRequester? = null,
+    settingsRightFocusRequester: FocusRequester? = null,
+    settingsUpFocusRequester: FocusRequester? = null,
+    settingsDownFocusRequester: FocusRequester? = null,
 ) {
     Row(
         modifier = modifier.focusGroup(),
@@ -563,7 +597,20 @@ fun LeftPlaybackButtons(
             },
             enabled = true,
             onControllerInteraction = onControllerInteraction,
-            modifier = Modifier,
+            modifier =
+                Modifier
+                    .then(
+                        if (settingsFocusRequester != null) {
+                            Modifier.focusRequester(settingsFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    ).focusProperties {
+                        left = FocusRequester.Cancel
+                        if (settingsRightFocusRequester != null) right = settingsRightFocusRequester
+                        if (settingsUpFocusRequester != null) up = settingsUpFocusRequester
+                        if (settingsDownFocusRequester != null) down = settingsDownFocusRequester
+                    },
         )
     }
 }
@@ -634,7 +681,24 @@ fun PlaybackButtons(
     skipBackOnResume: Duration?,
     seekForward: Duration,
     modifier: Modifier = Modifier,
+    previousFocusRequester: FocusRequester? = null,
+    seekBarFocusRequester: FocusRequester? = null,
+    chapterFocusRequester: FocusRequester? = null,
+    settingsFocusRequester: FocusRequester? = null,
 ) {
+    // Up from any transport key lands on the seek bar; Down lands on the Chapters/Queue chip
+    // when there is one, otherwise on Settings. Left from Previous stops instead of leaping
+    // across the deck to Settings.
+    fun Modifier.transportFocus(): Modifier =
+        focusProperties {
+            if (seekBarFocusRequester != null) up = seekBarFocusRequester
+            if (chapterFocusRequester != null) {
+                down = chapterFocusRequester
+            } else if (settingsFocusRequester != null) {
+                down = settingsFocusRequester
+            }
+        }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
             modifier = modifier.focusGroup(),
@@ -648,6 +712,16 @@ fun PlaybackButtons(
                 },
                 enabled = previousEnabled,
                 onControllerInteraction = onControllerInteraction,
+                modifier =
+                    Modifier
+                        .then(
+                            if (previousFocusRequester != null) {
+                                Modifier.focusRequester(previousFocusRequester)
+                            } else {
+                                Modifier
+                            },
+                        ).focusProperties { left = FocusRequester.Cancel }
+                        .transportFocus(),
             )
             PlaybackButton(
                 iconRes = R.drawable.baseline_fast_rewind_24,
@@ -656,9 +730,19 @@ fun PlaybackButtons(
                     player.seekBack(seekBack)
                 },
                 onControllerInteraction = onControllerInteraction,
+                modifier =
+                    Modifier
+                        .focusProperties {
+                            left =
+                                if (previousEnabled && previousFocusRequester != null) {
+                                    previousFocusRequester
+                                } else {
+                                    FocusRequester.Cancel
+                                }
+                        }.transportFocus(),
             )
             PlaybackButton(
-                modifier = Modifier.focusRequester(initialFocusRequester),
+                modifier = Modifier.focusRequester(initialFocusRequester).transportFocus(),
                 iconRes = if (showPlay) R.drawable.baseline_play_arrow_24 else R.drawable.baseline_pause_24,
                 onClick = {
                     onControllerInteraction.invoke()
@@ -680,6 +764,7 @@ fun PlaybackButtons(
                     player.seekForward(seekForward)
                 },
                 onControllerInteraction = onControllerInteraction,
+                modifier = Modifier.transportFocus(),
             )
             PlaybackButton(
                 iconRes = R.drawable.baseline_skip_next_24,
@@ -689,6 +774,7 @@ fun PlaybackButtons(
                 },
                 enabled = nextEnabled,
                 onControllerInteraction = onControllerInteraction,
+                modifier = Modifier.transportFocus(),
             )
         }
     }
@@ -719,7 +805,7 @@ fun PlaybackButton(
                 containerColor = AppColors.TransparentBlack25,
                 focusedContainerColor = if (expressive) MaterialTheme.colorScheme.secondary else selectedColor,
             ),
-        contentPadding = PaddingValues(4.dp),
+        contentPadding = PaddingValues(6.dp),
         interactionSource = interactionSource,
         modifier =
             modifier
@@ -727,7 +813,7 @@ fun PlaybackButton(
                 // take focus: tv-material still lets a disabled surface hold focus and draws only a
                 // faint grey ring, so the D-pad stops on a dead key with no white focus signal.
                 .focusProperties { canFocus = enabled }
-                .size(36.dp, 36.dp)
+                .size(44.dp, 44.dp)
                 .onFocusChanged {
                     focused = it.isFocused
                     onControllerInteraction.invoke()
@@ -811,12 +897,12 @@ fun PlaybackFaButton(
                 containerColor = AppColors.TransparentBlack25,
                 focusedContainerColor = if (expressive) MaterialTheme.colorScheme.secondary else selectedColor,
             ),
-        contentPadding = PaddingValues(4.dp),
+        contentPadding = PaddingValues(6.dp),
         interactionSource = interactionSource,
         modifier =
             modifier
                 .focusProperties { canFocus = enabled }
-                .size(36.dp, 36.dp)
+                .size(44.dp, 44.dp)
                 .onFocusChanged {
                     focused = it.isFocused
                     onControllerInteraction.invoke()
@@ -824,7 +910,7 @@ fun PlaybackFaButton(
     ) {
         Text(
             text = stringResource(iconRes),
-            fontSize = 18.sp,
+            fontSize = 20.sp,
             fontFamily = FontAwesome,
             textAlign = TextAlign.Center,
             color =
@@ -859,7 +945,15 @@ fun <T> BottomDialog(
     header: String? = null,
 ) {
     val initialIndex =
-        remember(choices, currentChoice) { choices.indexOfFirstOrNull { it == currentChoice } } ?: 0
+        remember(choices, currentChoice) {
+            val current = choices.indexOfFirstOrNull { it == currentChoice }
+            when {
+                current != null && choices.getOrNull(current)?.enabled != false -> current
+                // Do not land focus on a disabled row: Settings opens on Playback Speed when the
+                // backend cannot change speed, which left Select doing nothing until Down.
+                else -> choices.indexOfFirst { it.enabled }.takeIf { it >= 0 } ?: 0
+            }
+        }
     val listState =
         rememberLazyListState(
             initialFirstVisibleItemIndex = initialIndex,
@@ -867,11 +961,9 @@ fun <T> BottomDialog(
     val focusRequesters = remember(choices.size) { List(choices.size) { FocusRequester() } }
     val bringIntoViewRequesters =
         remember(choices.size) { List(choices.size) { BringIntoViewRequester() } }
-    if (currentChoice != null) {
-        LaunchedEffect(Unit) {
-            bringIntoViewRequesters.getOrNull(initialIndex)?.bringIntoView()
-            focusRequesters.getOrNull(initialIndex)?.tryRequestFocus()
-        }
+    LaunchedEffect(Unit) {
+        bringIntoViewRequesters.getOrNull(initialIndex)?.bringIntoView()
+        focusRequesters.getOrNull(initialIndex)?.requestFocusWhenReady()
     }
     // TODO enforcing a width ends up ignore the gravity
     Dialog(
@@ -894,16 +986,20 @@ fun <T> BottomDialog(
                     .wrapContentSize()
                     .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
                     .padding(8.dp)
-                    .glassDialogSurface(
-                        shape =
-                            if (glass) {
-                                GlassTokens.panelShape
-                            } else if (expressive) {
-                                ExpressiveTokens.panelShape
-                            } else {
-                                RoundedCornerShape(8.dp)
-                            },
-                        classicElevation = 1.dp,
+                    .then(
+                        if (glass) {
+                            Modifier.playbackPopupSurface()
+                        } else {
+                            Modifier.glassDialogSurface(
+                                shape =
+                                    if (expressive) {
+                                        ExpressiveTokens.panelShape
+                                    } else {
+                                        RoundedCornerShape(8.dp)
+                                    },
+                                classicElevation = 1.dp,
+                            )
+                        },
                     ),
         ) {
             LazyColumn(
@@ -941,7 +1037,7 @@ fun <T> BottomDialog(
                         selected = choice == currentChoice,
                         enabled = choice.enabled,
                         shape = glassMenuRowShape(),
-                        colors = glassMenuRowColors(),
+                        colors = playbackMenuRowColors(),
                         glow = glassMenuRowGlow(),
                         onClick = {
                             onDismissRequest()
@@ -965,6 +1061,7 @@ fun <T> BottomDialog(
                         interactionSource = interactionSource,
                         modifier =
                             Modifier
+                                .focusProperties { canFocus = choice.enabled }
                                 .bringIntoViewRequester(bringIntoViewRequesters[index])
                                 .focusRequester(focusRequesters[index]),
                     )

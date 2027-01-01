@@ -5,7 +5,6 @@ import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.ExpressiveTokens
 import com.github.damontecres.wholphin.ui.theme.expressiveEnter
 import com.github.damontecres.wholphin.ui.components.glassDialogSurface
-import com.github.damontecres.wholphin.ui.components.glassMenuRowColors
 import com.github.damontecres.wholphin.ui.components.glassMenuRowShape
 import com.github.damontecres.wholphin.ui.components.selectKeyPressGuard
 import com.github.damontecres.wholphin.ui.theme.backdropOverlayGuard
@@ -15,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentSize
@@ -48,6 +48,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.tv.material3.ListItem
+import androidx.tv.material3.ListItemColors
 import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -57,6 +58,8 @@ import com.github.damontecres.wholphin.data.model.TrackIndex
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.ui.AppColors
 import com.github.damontecres.wholphin.ui.components.SelectedLeadingContent
+import com.github.damontecres.wholphin.ui.requestFocusWhenReady
+import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.formatMaxBitrate
 import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
 import com.github.damontecres.wholphin.ui.playback.overlay.BottomDialog
@@ -78,12 +81,37 @@ enum class PlaybackDialogType {
     LIVE_SOURCE,
 }
 
+/**
+ * Row colours for the playback popups (captions, audio, settings, speed, bitrate, sleep timer).
+ *
+ * These menus sit over the player deck and video, where the general glass menu's dark focus wash
+ * is nearly invisible on the smoked pane, while the current choice's white slab reads like the
+ * focused row. Here the focused row takes the same lit white slab with dark ink as every other
+ * glass button, and the current choice only gets a faint wash and its leading dot.
+ */
+@Composable
+internal fun playbackMenuRowColors(): ListItemColors =
+    if (LocalLiquidGlass.current) {
+        ListItemDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = Color.White,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Color.Black,
+            pressedContainerColor = Color.White.copy(alpha = 0.86f),
+            pressedContentColor = Color.Black,
+            selectedContainerColor = Color.White.copy(alpha = 0.14f),
+            selectedContentColor = Color.White,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Color.White.copy(alpha = 0.38f),
+        )
+    } else {
+        ListItemDefaults.colors()
+    }
+
 @Composable
 private fun expressiveDialogItemColors() =
     if (LocalLiquidGlass.current) {
-        // The same row treatment as every other glass menu: transparent at rest, a dark wash
-        // on focus, and the current choice as a light slab with dark ink.
-        glassMenuRowColors()
+        playbackMenuRowColors()
     } else if (LocalMaterialExpressive.current) {
         ListItemDefaults.colors(
             containerColor = Color.Transparent,
@@ -124,10 +152,17 @@ private fun expressiveDialogItemShape() =
  * elevation slab. Expressive keeps its spring entrance and large radius; classic keeps its slab.
  */
 @Composable
-private fun Modifier.playbackPopupSurface(): Modifier {
+internal fun Modifier.playbackPopupSurface(): Modifier {
     val glass = LocalLiquidGlass.current
     val expressive = LocalMaterialExpressive.current && !glass
-    if (glass) return this.glassDialogSurface()
+    if (glass) {
+        // The dialog fallback tops out at 62% smoke, which still let the deck underneath show
+        // through these menus. A quiet dark backing keeps the labels on a solid pane while the
+        // glass rim and lift stay on top.
+        return this
+            .background(Color.Black.copy(alpha = 0.72f), GlassTokens.panelShape)
+            .glassDialogSurface()
+    }
     return this
         .then(if (expressive) Modifier.expressiveEnter(fromScale = 0.94f) else Modifier)
         .background(
@@ -187,6 +222,7 @@ fun PlaybackDialog(
             SubtitleChoiceBottomDialog(
                 choices = settings.subtitleStreams,
                 currentChoice = settings.subtitleIndex,
+                header = stringResource(R.string.subtitles),
                 hasDownloadPermission = settings.hasSubtitleDownloadPermission,
                 onDismissRequest = {
                     onControllerInteraction.invoke()
@@ -278,6 +314,7 @@ fun PlaybackDialog(
             BottomDialog(
                 choices = options,
                 currentChoice = null,
+                header = stringResource(R.string.settings),
                 onDismissRequest = onDismissRequest,
                 onSelectChoice = { _, choice ->
                     if (choice.data == PlaybackDialogType.DEBUG) {
@@ -294,6 +331,7 @@ fun PlaybackDialog(
             StreamChoiceBottomDialog(
                 choices = settings.audioStreams,
                 currentChoice = settings.audioIndex,
+                header = stringResource(R.string.audio),
                 onDismissRequest = {
                     onControllerInteraction.invoke()
                     onDismissRequest.invoke()
@@ -317,6 +355,7 @@ fun PlaybackDialog(
             BottomDialog(
                 choices = choices,
                 currentChoice = choices.firstOrNull { it.data == settings.playbackSpeed },
+                header = stringResource(R.string.playback_speed),
                 onDismissRequest = {
                     onControllerInteraction.invoke()
                     onDismissRequest.invoke()
@@ -340,6 +379,7 @@ fun PlaybackDialog(
             BottomDialog(
                 choices = choices,
                 currentChoice = choices.firstOrNull { it.data == settings.contentScale },
+                header = stringResource(R.string.video_scale),
                 onDismissRequest = {
                     onControllerInteraction.invoke()
                     onDismissRequest.invoke()
@@ -404,6 +444,7 @@ fun PlaybackDialog(
             BottomDialog(
                 choices = choices,
                 currentChoice = choices.firstOrNull { it.data == settings.maxBitrate },
+                header = stringResource(R.string.max_bitrate),
                 onDismissRequest = {
                     onControllerInteraction.invoke()
                     onDismissRequest.invoke()
@@ -453,9 +494,10 @@ fun SubtitleChoiceBottomDialog(
     onDismissRequest: () -> Unit,
     onSelectChoice: (Int) -> Unit,
     onSelectSearch: () -> Unit,
-    gravity: Int,
-    hasDownloadPermission: Boolean,
-    currentChoice: Int? = null,
+                gravity: Int,
+                hasDownloadPermission: Boolean,
+                currentChoice: Int? = null,
+                header: String? = null,
 ) {
     val numberBefore = 2
     val initialChoice =
@@ -473,7 +515,7 @@ fun SubtitleChoiceBottomDialog(
     LaunchedEffect(Unit) {
         val focusRequester =
             initialChoice?.let { choiceFocusRequesters.getOrNull(it) } ?: firstFocusRequester
-        focusRequester.tryRequestFocus()
+        focusRequester.requestFocusWhenReady()
     }
     // TODO enforcing a width ends up ignore the gravity
     Dialog(
@@ -495,7 +537,16 @@ fun SubtitleChoiceBottomDialog(
                     .padding(8.dp)
                     .playbackPopupSurface(),
         ) {
-            LazyColumn(
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                header?.let { title ->
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (LocalLiquidGlass.current) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+                LazyColumn(
                 state = listState,
                 modifier =
                     Modifier
@@ -620,6 +671,7 @@ fun SubtitleChoiceBottomDialog(
                                 },
                     )
                 }
+                }
             }
         }
     }
@@ -632,13 +684,14 @@ fun StreamChoiceBottomDialog(
     onSelectChoice: (Int, SimpleMediaStream) -> Unit,
     gravity: Int,
     currentChoice: Int? = null,
+    header: String? = null,
 ) {
     val focusRequesters = remember(choices.size) { List(choices.size) { FocusRequester() } }
     LaunchedEffect(Unit) {
         if (choices.isNotEmpty()) {
             val target =
                 choices.indexOfFirstOrNull { it.index == currentChoice } ?: 0
-            focusRequesters.getOrNull(target)?.tryRequestFocus()
+            focusRequesters.getOrNull(target)?.requestFocusWhenReady()
         }
     }
     // TODO enforcing a width ends up ignore the gravity
@@ -661,7 +714,16 @@ fun StreamChoiceBottomDialog(
                     .padding(8.dp)
                     .playbackPopupSurface(),
         ) {
-            LazyColumn(
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                header?.let { title ->
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (LocalLiquidGlass.current) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+                LazyColumn(
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -694,6 +756,7 @@ fun StreamChoiceBottomDialog(
                         interactionSource = interactionSource,
                         modifier = Modifier.focusRequester(focusRequesters[index]),
                     )
+                }
                 }
             }
         }

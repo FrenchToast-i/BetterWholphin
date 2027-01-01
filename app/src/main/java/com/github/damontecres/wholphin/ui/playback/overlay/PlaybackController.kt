@@ -37,10 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import com.github.damontecres.wholphin.ui.theme.GlassTokens
 import com.github.damontecres.wholphin.ui.theme.GlassType
 import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
-import com.github.damontecres.wholphin.ui.theme.glassCapsule
 import com.github.damontecres.wholphin.ui.theme.LocalMaterialExpressive
 import com.github.damontecres.wholphin.ui.theme.LocalReduceMotion
 import com.github.damontecres.wholphin.ui.theme.expressiveSpatialSpec
@@ -51,6 +49,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
+import com.github.damontecres.wholphin.data.model.Chapter
 import com.github.damontecres.wholphin.data.model.WatchParty
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.components.Button
@@ -96,12 +95,14 @@ fun PlaybackController(
     showRecord: Boolean = false,
     onRecord: () -> Unit = {},
     onShowChannelGuide: () -> Unit = {},
+    chapters: List<Chapter> = emptyList(),
 ) {
-    // Down from the transport lands on the Chapters/Queue chip below the deck and Up from the
-    // chip returns to the play/pause key. The overlay's auto-hide puts focus back on the
-    // transport, so this order is what makes the chip reachable with the D-pad.
+    // Down from the transport lands on the Chapters/Queue chip below the deck. Up from the chip
+    // goes to Settings, and Right from Settings returns to the transport, so focus cannot leap
+    // from Previous across the deck to Settings.
     val transportFocusRequester = remember { FocusRequester() }
     val rowChipFocusRequester = remember { FocusRequester() }
+    val settingsFocusRequester = remember { FocusRequester() }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
@@ -133,8 +134,10 @@ fun PlaybackController(
             showRecord = showRecord,
             onRecord = onRecord,
             onShowChannelGuide = onShowChannelGuide,
+            chapters = chapters,
             initialFocusRequester = transportFocusRequester,
             downFocusRequester = rowChipFocusRequester.takeIf { nextState != null },
+            settingsFocusRequester = settingsFocusRequester,
             modifier = Modifier,
         )
         when (nextState) {
@@ -149,6 +152,7 @@ fun PlaybackController(
                     style = if (glass) GlassType.rowTitle else MaterialTheme.typography.titleLarge,
                     color =
                         when {
+                            glass && chipFocused -> Color.Black
                             glass -> Color.White
                             else -> MaterialTheme.colorScheme.onSurface
                         },
@@ -157,10 +161,12 @@ fun PlaybackController(
                             .padding(start = 24.dp, top = 4.dp, bottom = 4.dp)
                             .then(
                                 if (glass) {
+                                    // Match the deck's focus signal: a white slab with dark ink,
+                                    // rather than the purple capsule highlight used elsewhere.
                                     Modifier
-                                        .glassCapsule(
+                                        .background(
+                                            color = if (chipFocused) Color.White else Color.Black.copy(alpha = 0.55f),
                                             shape = RoundedCornerShape(12.dp),
-                                            highlight = { if (chipFocused) GlassTokens.focusHighlight else null },
                                         ).padding(horizontal = 12.dp, vertical = 4.dp)
                                 } else {
                                     Modifier
@@ -170,7 +176,8 @@ fun PlaybackController(
                             // switch sent the viewer straight back into the row.
                             ).focusRequester(rowChipFocusRequester)
                             .focusProperties {
-                                up = transportFocusRequester
+                                up = settingsFocusRequester
+                                down = FocusRequester.Cancel
                             }.onFocusChanged {
                                 if (it.isFocused) controllerViewState.pulseControls()
                             }.clickable(
@@ -226,6 +233,8 @@ fun Controller(
     onShowChannelGuide: () -> Unit = {},
     initialFocusRequester: FocusRequester = remember { FocusRequester() },
     downFocusRequester: FocusRequester? = null,
+    settingsFocusRequester: FocusRequester = remember { FocusRequester() },
+    chapters: List<Chapter> = emptyList(),
 ) {
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     val glass = LocalLiquidGlass.current
@@ -354,6 +363,7 @@ fun Controller(
             seekEnabled = seekEnabled,
             initialFocusRequester = initialFocusRequester,
             downFocusRequester = downFocusRequester,
+            settingsFocusRequester = settingsFocusRequester,
             seekBarInteractionSource = seekBarInteractionSource,
             seekBarIntervals = 16,
             seekBack = seekBack,
@@ -368,6 +378,7 @@ fun Controller(
             onShowGames = onShowGames,
             showRecord = showRecord,
             onRecord = onRecord,
+            chapterPositions = chapters.map { it.position.inWholeMilliseconds },
         )
     }
 }
