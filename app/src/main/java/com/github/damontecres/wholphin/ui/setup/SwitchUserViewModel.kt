@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.ui.setup
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.R
@@ -9,6 +10,7 @@ import com.github.damontecres.wholphin.data.JellyfinServerDao
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinServer
 import com.github.damontecres.wholphin.data.model.JellyfinUser
+import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.services.ImageUrlService
 import com.github.damontecres.wholphin.services.LocalAutoSetupService
 import com.github.damontecres.wholphin.services.NavigationManager
@@ -30,6 +32,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.Jellyfin
@@ -58,6 +61,7 @@ class SwitchUserViewModel
         val setupNavigationManager: SetupNavigationManager,
         val imageUrlService: ImageUrlService,
         val localAutoSetupService: LocalAutoSetupService,
+        private val preferences: DataStore<AppPreferences>,
         @Assisted val server: JellyfinServer,
     ) : ViewModel() {
         @AssistedFactory
@@ -88,11 +92,13 @@ class SwitchUserViewModel
                 try {
                     val serverUsers = getUsers()
                     val (serverVersion, supported) = checkServerVersion()
+                    val signInAutomatically = preferences.data.first().signInAutomatically
                     // The picker is also the in-app account switcher: when a profile is already
                     // signed in on this server, auto sign-in would immediately sign back into the
                     // most recent saved profile and leave the picker before the viewer can choose.
                     val alreadySignedIn =
                         serverRepository.current.value?.server?.id == server.id
+                    val shouldAutoSignIn = signInAutomatically && !alreadySignedIn
                     _state.update {
                         it.copy(
                             loading = LoadingState.Success,
@@ -100,12 +106,13 @@ class SwitchUserViewModel
                             serverVersion = serverVersion,
                             serverVersionSupported = supported,
                             autoSignInStatus =
-                                if (alreadySignedIn) null else "Signing in automatically…",
+                                if (shouldAutoSignIn) "Signing in automatically…" else null,
                         )
                     }
-                    if (!alreadySignedIn) {
-                        // Local account first: saved unprotected token, then a no-password profile.
-                        // Protected profiles are skipped and the picker waits for the viewer.
+                    if (shouldAutoSignIn) {
+                        // Only the last active account is tried, and only when it is unprotected
+                        // with a saved token. A missing or protected account leaves the picker
+                        // waiting for the viewer instead of choosing another profile.
                         val signedIn =
                             localAutoSetupService.tryAutoSignIn(server) { status ->
                                 _state.update { it.copy(autoSignInStatus = status) }
