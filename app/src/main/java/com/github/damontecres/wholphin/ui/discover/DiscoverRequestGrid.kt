@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,6 +40,7 @@ import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.detail.CardGrid
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.nav.Destination
+import com.github.damontecres.wholphin.ui.theme.LocalLiquidGlass
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.DiscoverMovieRequestHandler
@@ -272,6 +274,11 @@ fun DiscoverRequestGrid(
         ),
 ) {
     val state by viewModel.state.collectAsState()
+    val glass = LocalLiquidGlass.current
+    // A single-medium grid does not need a type badge on every poster; the tab already says it.
+    val showTypeBadge =
+        destination.type != DiscoverRequestType.DISCOVER_MOVIES &&
+            destination.type != DiscoverRequestType.DISCOVER_TV
 
     var showHeader by rememberSaveable { mutableStateOf(state.startIndex < 6) }
     Column(
@@ -325,6 +332,7 @@ fun DiscoverRequestGrid(
                             item = item,
                             onClick = onClick,
                             onLongClick = onLongClick,
+                            showOverlay = showTypeBadge,
                             modifier = mod,
                             width = Dp.Unspecified,
                         )
@@ -334,7 +342,15 @@ fun DiscoverRequestGrid(
                         showHeader = index < columns
                         positionCallback.invoke(columns, index)
                     },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .then(
+                                // Headroom for the focused card's scale so the first and last
+                                // columns are not clipped at the grid edge; the header row above
+                                // is indented the same 16dp.
+                                if (glass) Modifier.padding(horizontal = 16.dp) else Modifier,
+                            ),
                 )
             }
         }

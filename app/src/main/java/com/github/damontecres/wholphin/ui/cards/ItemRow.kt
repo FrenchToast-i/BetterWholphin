@@ -63,6 +63,12 @@ fun <T> ItemRow(
     firstCardFocusRequester: FocusRequester? = null,
     /** Routes D-pad Up from every card in the row (for the top result row, back to the field). */
     upFocusRequester: FocusRequester? = null,
+    /**
+     * Edge padding inside the row in glass mode. The shell already insets the page, so this
+     * defaults to zero; rows whose focused card scales past its bounds pass enough padding to
+     * keep the focus motion from being clipped.
+     */
+    glassEdgePadding: Dp = 0.dp,
 ) {
     val state = rememberLazyListState()
     val firstFocus = remember { FocusRequester() }
@@ -72,7 +78,7 @@ fun <T> ItemRow(
     // card then starts on the same vertical line as the hero above it and the page title, instead
     // of sitting one row-gap to the right of everything else.
     val glass = LocalLiquidGlass.current
-    val edgePadding = if (glass) 0.dp else horizontalPadding
+    val edgePadding = if (glass) glassEdgePadding else horizontalPadding
 
     val currentOnClickItem by rememberUpdatedState(onClickItem)
     val currentOnLongClickItem by rememberUpdatedState(onLongClickItem)

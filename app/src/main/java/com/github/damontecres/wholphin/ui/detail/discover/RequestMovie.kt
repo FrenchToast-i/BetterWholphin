@@ -94,12 +94,15 @@ fun RequestMovie(
 
         LoadingState.Success -> {
             val focusRequester = remember { FocusRequester() }
-            LaunchedEffect(Unit) { focusRequester.tryRequestFocus() }
+            val hasOptions =
+                data.profiles.isNotEmpty() || data.rootFolders.isNotEmpty() ||
+                    data.profiles4k.isNotEmpty() || data.rootFolders4k.isNotEmpty()
+            LaunchedEffect(Unit) {
+                if (!hasOptions) focusRequester.tryRequestFocus()
+            }
             val requestStr = stringResource(R.string.request)
             val request4kStr = stringResource(R.string.request_4k)
-            if (data.profiles.isEmpty() && data.rootFolders.isEmpty() &&
-                data.profiles4k.isEmpty() && data.rootFolders4k.isEmpty()
-            ) {
+            if (!hasOptions) {
                 // Both enabled, show choice
                 if (requestEnabled && request4kEnabled) {
                     val items =
@@ -138,7 +141,7 @@ fun RequestMovie(
                     request4kEnabled = request4kEnabled,
                     movie = movie,
                     onSubmit = onSubmit,
-                    modifier = modifier.focusRequester(focusRequester),
+                    modifier = modifier,
                 )
             }
         }
@@ -178,6 +181,8 @@ private fun RequestMovieWithOptions(
     }
     val profiles = remember(is4k, data) { if (is4k) data.profiles4k else data.profiles }
     val folders = remember(is4k, data) { if (is4k) data.rootFolders4k else data.rootFolders }
+    val submitFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { submitFocus.tryRequestFocus("submit") }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
@@ -212,6 +217,7 @@ private fun RequestMovieWithOptions(
                         onClick = {
                             onSubmit.invoke(MovieRequest(data, movie.id, is4k, profile?.id, folder?.path))
                         },
+                        modifier = Modifier.focusRequester(submitFocus),
                     )
                 }
             }

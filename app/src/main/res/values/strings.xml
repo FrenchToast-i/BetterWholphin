@@ -1194,6 +1194,11 @@
     <string name="seerr_request_badge_pending">Requested</string>
     <string name="seerr_request_badge_processing">Downloading</string>
     <string name="seerr_request_badge_partial">Partly here</string>
+    <string name="seerr_request_badge_available">Available</string>
+    <string name="seerr_no_requests_title">No requests yet</string>
+    <string name="seerr_no_requests_message">Request a movie or show from Discover and it will appear here.</string>
+    <string name="discover_search_placeholder">Search movies and shows to request</string>
+    <string name="discover_search_no_results_message">Nothing on Discover matches “%1$s”</string>
     <string name="tmdb_search_heading">Also on TMDB</string>
     <string name="tmdb_because_watching">Because you\'re watching %1$s</string>
     <string name="tmdb_find_in_library">Search your library</string>
